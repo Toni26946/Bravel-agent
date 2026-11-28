@@ -31,6 +31,7 @@ import whatsapp_meni  # WhatsApp izbornik/upravljačka ploča za vozače/radnike
 import whatsapp_podsjetnici  # automatski tjedni podsjetnici vozačima (predlošci)
 import whatsapp_paljenje  # potvrda vozača na paljenje kamiona (živa evidencija; iza flaga)
 import whatsapp_odlazak  # odlazak s baze → vozač upiše koju prikolicu vuče (iza flaga)
+import whatsapp_stajanje  # stajanje > 10 min → vozaču uputa da provjeri prikolicu (iza flaga)
 import whatsapp_mozak  # prijave kvarova aplikacija → moj-mozak → agent u oblaku (iza MOZAK_WA_KLJUC)
 import whatsapp_dostava  # statusi isporuke WhatsApp poruka (neisporučeni nalozi → Telegram)
 import dolasci    # obavijest vlasnicima kad kamion stigne na istovar (iza flaga DOLASCI_ON)
@@ -1165,6 +1166,12 @@ def check_reminders():
             except Exception as e:
                 monitoring.warning(f"Odlazak tick: {e}", source="wa_odlazak")
 
+            # --- stajanje > 10 min izvan baze → upozorenje: provjeri prikolicu ---
+            try:
+                whatsapp_stajanje.tick()
+            except Exception as e:
+                monitoring.warning(f"Stajanje tick: {e}", source="wa_stajanje")
+
             # --- dolazak kamiona na istovar → obavijest vlasnicima (iza DOLASCI_ON) ---
             try:
                 dolasci.tick()
@@ -2103,7 +2110,7 @@ _WA_STATUS_EMOJI = {
 
 _WA_NASI = {"potvrda_racuna", "podsjetnik_racun", "podsjetnik_voznje",
             "poruka_dispecera", "podsjetnik_opci", "potvrda_vozila",
-            "prikolica_odlazak"}
+            "prikolica_odlazak", "provjera_prikolice"}
 
 
 def _wa_predlosci_jedna_waba(waba_id, naziv_wabe):
@@ -2204,6 +2211,13 @@ _WA_PREDLOSCI_DEF = [
          "example": {"body_text": [["Ivan", "GB363", "Radiona Bravel"]]}},
         {"type": "BUTTONS", "buttons": [
             {"type": "QUICK_REPLY", "text": "Bez prikolice"}]}]},
+    # Stajanje > 10 min izvan baze → provjeri spoj prikolice (whatsapp_stajanje.py, Veljko #459).
+    {"name": "provjera_prikolice", "category": "UTILITY", "language": "hr", "components": [
+        {"type": "BODY",
+         "text": "Bok {{1}}, kamion {{2}} stoji više od {{3}} minuta. Prije nastavka vožnje "
+                 "OBAVEZNO provjeri je li prikolica / poluprikolica ispravno zakopčana. Sretan put!",
+         "example": {"body_text": [["Ivan", "GB363", "10"]]}},
+        {"type": "FOOTER", "text": "Bravel d.o.o."}]},
 ]
 
 
@@ -2742,6 +2756,9 @@ if __name__ == "__main__":
     # dnevnik prikapčanja Radnih naloga. Iza prekidača WHATSAPP_ODLAZAK_ON (default OFF).
     whatsapp_odlazak.konfiguriraj(db, _flota_os_get, _flota_os_post,
                                   whatsapp_paljenje._telefon_za_ime)
+    # Stajanje > 10 min izvan baze → vozaču uputa da provjeri spoj prikolice.
+    # Iza prekidača WHATSAPP_STAJANJE_ON (default OFF).
+    whatsapp_stajanje.konfiguriraj(db, _flota_os_get, whatsapp_paljenje._telefon_za_ime)
 
     # Obavijest kad kamion stigne na istovar (Flota OS ture + GPS) → chat Podrška.
     # Iza prekidača DOLASCI_ON (default OFF) — bez njega samo miruje. Obavijesti se
