@@ -590,7 +590,16 @@ def pregledi(
     q = db.query(RegistarVozila)
     q = q.filter(RegistarVozila.status == StatusVozila.prodano) if odjavljena \
         else q.filter(RegistarVozila.status != StatusVozila.prodano)
-    return [RegistarVozilaOut.model_validate(r) for r in q.all()]
+    redovi = q.all()
+    # Vozač uz vozilo = živi zadnji vozač iz Flote (isti kao na ostalim ekranima), NE stari
+    # jednokratni uvoz iz GS-a u registru — ondje su bili vozači koji više ne rade (#463).
+    zivi = zadnji_vozaci.za_gbove(db, [r.gb for r in redovi], {r.gb: r for r in redovi})
+    out = []
+    for r in redovi:
+        o = RegistarVozilaOut.model_validate(r)
+        o.vozac = zivi.get(r.gb)
+        out.append(o)
+    return out
 
 
 @router.post("/pregledi/{gb}/odjava", response_model=RegistarVozilaOut)

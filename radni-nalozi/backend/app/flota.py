@@ -8,7 +8,7 @@ import asyncio
 import logging
 import math
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import httpx
 
@@ -235,6 +235,18 @@ _VOZAC_TTL = 1800               # 30 min
 _VOZAC_MAKS_PO_CIKLUSU = 40
 
 
+_VOZAC_SVJEZ_DANA = 60          # stariji „zadnji vozač" se ne prikazuje (#463)
+
+
+def _vozac_svjez(datum) -> bool:
+    """Je li zadnja vožnja/potvrda unutar _VOZAC_SVJEZ_DANA dana. Nepoznat datum → nije."""
+    try:
+        d = date.fromisoformat(str(datum or "").strip()[:10])
+    except ValueError:
+        return False
+    return (date.today() - d).days <= _VOZAC_SVJEZ_DANA
+
+
 def zadnji_vozac(gb: str | None) -> str | None:
     """Ime zadnjeg vozača kamiona iz keša (bez mreže). Nepoznat/zastario GB stavi u red."""
     gb = str(gb or "").strip()
@@ -276,6 +288,8 @@ async def osvjezi_zadnje_vozace() -> int:
             if not isinstance(d, dict) or d.get("greska"):
                 continue
             ime = (d.get("vozac") or "").strip() or None
+            if ime and not _vozac_svjez(d.get("datum")):
+                ime = None   # nije vozio > _VOZAC_SVJEZ_DANA → vjerojatno više ne radi (Veljko 28.11.2026., #463)
             _vozaci_kes[gb] = (time.monotonic(), ime)
             _vozaci_trazeni.discard(gb)
             dohvaceno += 1
