@@ -4,7 +4,7 @@ import asyncio
 import os
 import sys
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -60,7 +60,11 @@ def test_osvjezi_puni_kes(monkeypatch):
     class Odg:
         status_code = 200
         def __init__(self, gb): self.gb = gb
-        def json(self): return {"gb": self.gb, "vozac": "Novak Marko" if self.gb == "7" else None}
+        def json(self):
+            if self.gb == "9":   # zadnja vožnja prije 200 dana → ne prikazuje se (#463)
+                return {"gb": "9", "vozac": "Bivši Vozač", "datum": "2026-01-01"}
+            return {"gb": self.gb, "vozac": "Novak Marko" if self.gb == "7" else None,
+                    "datum": date.today().isoformat()}
 
     class Klijent:
         def __init__(self, **kw): pass
@@ -70,10 +74,11 @@ def test_osvjezi_puni_kes(monkeypatch):
 
     monkeypatch.setattr(flota.httpx, "AsyncClient", Klijent)
     monkeypatch.setattr(flota.settings, "flota_service_key", "x")
-    flota._vozaci_trazeni.update({"7", "8"})
-    assert asyncio.run(flota.osvjezi_zadnje_vozace()) == 2
+    flota._vozaci_trazeni.update({"7", "8", "9"})
+    assert asyncio.run(flota.osvjezi_zadnje_vozace()) == 3
     assert flota.zadnji_vozac("7") == "Novak Marko"
     assert flota.zadnji_vozac("8") is None and "8" not in flota._vozaci_trazeni
+    assert flota.zadnji_vozac("9") is None and "9" not in flota._vozaci_trazeni
 
 
 def test_plan_vraca_vozaca_za_kamion_i_prikolicu():

@@ -3,11 +3,16 @@
 Kamion (i sve što nije priključno): zadnji vozač iz Flota OS-a (keš u `flota`, bez
 čekanja mreže; nepoznat GB ide u red pozadinske petlje), rezerva je ime iz registra.
 Priključno vozilo: vozač sa ZADNJEG prikapčanja u dnevniku (ili zadnji vozač kamiona
-na koji je bilo prikačeno, ako ime nije upisano)."""
+na koji je bilo prikačeno, ako ime nije upisano).
+
+Veljko 28.11.2026. (#463): „to su vozači koji uglavnom više ne rade" — zato se NE uzima
+stari jednokratni uvoz iz registra (`RegistarVozila.vozac`, GS „VOZACI DODJELJENI
+KAMIONIMA"), Flotin vozač stariji od 60 dana se ne prikazuje (`flota._vozac_svjez`), a
+odjavljena vozila (status prodano) nemaju vozača."""
 from sqlalchemy.orm import Session
 
 from . import flota
-from .models import DnevnikPrikapcanja, RegistarVozila, VrstaDogadaja, je_prikljucno_vozilo
+from .models import DnevnikPrikapcanja, RegistarVozila, StatusVozila, VrstaDogadaja, je_prikljucno_vozilo
 
 
 def _kljuc(gb: str) -> str:
@@ -29,12 +34,12 @@ def za_gbove(db: Session, gbovi, reg_map: dict | None = None) -> dict:
     prikljucna: list = []
     for gb in gbovi:
         rv = reg_map.get(gb) or reg_map.get(_kljuc(gb))
+        if rv is not None and rv.status == StatusVozila.prodano:
+            continue   # odjavljeno / izašlo iz flote → nema „zadnjeg vozača"
         if rv is not None and je_prikljucno_vozilo(rv.kategorija):
             prikljucna.append(gb)
             continue
         ime = flota.zadnji_vozac(gb)
-        if not ime and rv is not None:
-            ime = (rv.vozac or "").strip() or None   # rezerva: ime iz registra (sync s Flotom)
         if ime:
             out[gb] = ime
     if prikljucna:
