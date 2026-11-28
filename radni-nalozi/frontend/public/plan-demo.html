@@ -1473,6 +1473,28 @@
     b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
     window.addEventListener("blur", function(){ pusti(); });
   })();
+  // Auto-skrol (WhatsApp #460): dok se kartica povlači blizu gornjeg ili donjeg ruba okvira
+  // <main>, okvir se sam skrola — tako se kartica može odvući do radnika koji se ne vide.
+  // Brzina raste što je prst/miš bliže rubu (i iza njega). Nakon svakog pomaka skrola
+  // ponovno se izračuna mjesto kartice (ponovi), jer se ispod prsta pojavio drugi redak.
+  function _autoSkrol(ponovi){
+    var main=document.querySelector("main"), zadnja=null, raf=0, MAKS=22;
+    function korak(){
+      raf=0; if(!zadnja||!main) return;
+      var r=main.getBoundingClientRect(), zona=Math.min(90, r.height/4), dy=0;
+      if(zadnja.y < r.top+zona) dy=-Math.ceil(MAKS*Math.min(1,(r.top+zona-zadnja.y)/zona));
+      else if(zadnja.y > r.bottom-zona) dy=Math.ceil(MAKS*Math.min(1,(zadnja.y-(r.bottom-zona))/zona));
+      if(!dy) return;
+      var prije=main.scrollTop; main.scrollTop=prije+dy;
+      if(main.scrollTop===prije) return;           // već na vrhu/dnu
+      if(ponovi) ponovi(zadnja.x, zadnja.y);
+      raf=requestAnimationFrame(korak);
+    }
+    return {
+      pomak:function(x,y){ zadnja={x:x,y:y}; if(!raf) raf=requestAnimationFrame(korak); },
+      stop:function(){ zadnja=null; if(raf) cancelAnimationFrame(raf); raf=0; }
+    };
+  }
   function _plan_commit_red(){
     var cont=document.getElementById("plan-norm"); if(!cont) return;
     var ids=[]; cont.querySelectorAll(".card.nalog").forEach(function(c){ var id=parseInt(c.getAttribute("data-nid"),10); if(id) ids.push(id); });
@@ -1488,14 +1510,19 @@
     // Slušatelji na DOCUMENT (ne na ručku): pointer tijekom povlačenja ide po elementu
     // ispod kursora, a i setPointerCapture se otpusti kad karticu premjestimo u DOM-u.
     // touch-action:none na ručki spriječi skrol na dodir pa potezi dolaze kao pointermove.
-    function onMove(ev){
-      if(ev.cancelable) ev.preventDefault();
-      var y=ev.clientY, cards=cont.querySelectorAll(".card.nalog"), before=null;
+    function postavi(x,y){
+      var cards=cont.querySelectorAll(".card.nalog"), before=null;
       for(var i=0;i<cards.length;i++){ var c=cards[i]; if(c===card) continue; var r=c.getBoundingClientRect(); if(y < r.top + r.height/2){ before=c; break; } }
       if(before){ if(card.nextSibling!==before) cont.insertBefore(card, before); }
       else if(cont.lastChild!==card){ cont.appendChild(card); }
     }
+    var skrol=_autoSkrol(postavi);
+    function onMove(ev){
+      if(ev.cancelable) ev.preventDefault();
+      postavi(ev.clientX, ev.clientY); skrol.pomak(ev.clientX, ev.clientY);
+    }
     function end(){
+      skrol.stop();
       document.removeEventListener("pointermove",onMove,true);
       document.removeEventListener("pointerup",end,true);
       document.removeEventListener("pointercancel",end,true);
@@ -1520,14 +1547,19 @@
     if(!cont||!row) return;
     e.preventDefault(); e.stopPropagation();
     _drag=true; row.classList.add("dragging");
-    function onMove(ev){
-      if(ev.cancelable) ev.preventDefault();
-      var y=ev.clientY, rows=cont.querySelectorAll(".prio-row"), before=null;
+    function postavi(x,y){
+      var rows=cont.querySelectorAll(".prio-row"), before=null;
       for(var i=0;i<rows.length;i++){ var c=rows[i]; if(c===row) continue; var r=c.getBoundingClientRect(); if(y < r.top + r.height/2){ before=c; break; } }
       if(before){ if(row.nextSibling!==before) cont.insertBefore(row, before); }
       else if(cont.lastChild!==row){ cont.appendChild(row); }
     }
+    var skrol=_autoSkrol(postavi);
+    function onMove(ev){
+      if(ev.cancelable) ev.preventDefault();
+      postavi(ev.clientX, ev.clientY); skrol.pomak(ev.clientX, ev.clientY);
+    }
     function end(){
+      skrol.stop();
       document.removeEventListener("pointermove",onMove,true);
       document.removeEventListener("pointerup",end,true);
       document.removeEventListener("pointercancel",end,true);
@@ -1617,24 +1649,28 @@
     var izvor=cont;                       // redak (mehaničar) iz kojeg je kartica krenula
     var gotovo=false;
     card.style.pointerEvents="none";      // da elementFromPoint vidi redak ISPOD kartice
-    function onMove(ev){
-      if(ev.cancelable) ev.preventDefault();
-      var pt = ev.touches ? _prstNaKartici(ev.touches) : ev; if(!pt) return;
+    function postavi(x,y){
       // Kartica smije i u redak DRUGOG mehaničara (redak ispod prsta/miša).
-      var pod=document.elementFromPoint(pt.clientX, pt.clientY);
+      var pod=document.elementFromPoint(x, y);
       var red=pod && pod.closest(".rad-row"), novi=red && red.querySelector(".rad-cells[data-rid]");
       if(novi && novi!==cont){ cont=novi; }
-      var x=pt.clientX, cells=cont.querySelectorAll(".rad-cell:not(.prazno)"), before=null;
+      var cells=cont.querySelectorAll(".rad-cell:not(.prazno)"), before=null;
       for(var i=0;i<cells.length;i++){ var c=cells[i]; if(c===card) continue; var r=c.getBoundingClientRect(); if(x < r.left + r.width/2){ before=c; break; } }
       if(before){ if(card.nextSibling!==before) cont.insertBefore(card, before); }
       else if(cont.lastChild!==card){ cont.appendChild(card); }
       var ph=cont.querySelector(".rad-cell.prazno"); if(ph) ph.style.display="none";
     }
+    var skrol=_autoSkrol(postavi);
+    function onMove(ev){
+      if(ev.cancelable) ev.preventDefault();
+      var pt = ev.touches ? _prstNaKartici(ev.touches) : ev; if(!pt) return;
+      postavi(pt.clientX, pt.clientY); skrol.pomak(pt.clientX, pt.clientY);
+    }
     function end(ev){
       if(gotovo) return;
       // Na mobitelu se diže palac s ✋ — povlačenje traje dok se ne digne prst s kartice.
       if(ev && ev.changedTouches && ev.type==="touchend" && !_prstNaKartici(ev.changedTouches)) return;
-      gotovo=true;
+      gotovo=true; skrol.stop();
       document.removeEventListener("pointermove",onMove,true);
       document.removeEventListener("pointerup",end,true);
       document.removeEventListener("pointercancel",end,true);
