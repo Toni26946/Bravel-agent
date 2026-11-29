@@ -2,7 +2,9 @@
 
 Na kraju radnog vremena (pon–pet 15:00, subota 14:00; nedjeljom ništa) svakom
 mehaničaru koji AKTIVNO radi (mjerač teče) pošalje se WhatsApp s linkom ?kraj=1
-gdje bira: „Ostajem dulje" ili „Gotov za danas". Ako u `CEKANJE_MIN` minuta nema
+gdje bira: „Ostajem dulje" ili „Gotov za danas". Pon–pet u 17:00 ide DRUGI krug
+(Veljko 29.11.2026., #471: iznimno se radi do 17:00) — svakome tko i tada još ima
+otvoren status (rekao „Ostajem dulje" ili je počeo raditi poslije 15 h). Ako u `CEKANJE_MIN` minuta nema
 odgovora → njegovi pokrenuti zadaci se automatski zatvore kao „Nije gotovo"
 (pauza, čuvaju vrijeme).
 
@@ -43,6 +45,15 @@ def _kraj_sat(hr: datetime) -> int | None:
     return None
 
 
+def _krugovi(hr: datetime) -> list[int]:
+    """Sati u kojima se pita: redovni kraj smjene + pon–pet produženi kraj u 17:00
+    (#471 — tko je ostao dulje, iznimno radi do 17 h)."""
+    sat = _kraj_sat(hr)
+    if sat is None:
+        return []
+    return [sat, 17] if hr.weekday() <= 4 else [sat]
+
+
 def _aktivni_radnici(db) -> list[Korisnik]:
     """Mehaničari koji trenutno rade (NJIHOV mjerač teče — kod zajedničke operacije
     gleda se svaki posebno)."""
@@ -66,28 +77,34 @@ def _poruka(db, r: Korisnik) -> str:
     return _PORUKA.format(zadatak="")
 
 
-def _tik(db) -> None:
-    now = datetime.now(timezone.utc)
+def _tik(db, now: datetime | None = None) -> None:
+    now = now or datetime.now(timezone.utc)
     hr = _hr_now()
     offset = hr.replace(tzinfo=None) - now.replace(tzinfo=None)   # HR = UTC + offset
-    sat = _kraj_sat(hr)
     test_mod = bool((settings.dispecer_test_broj or "").strip())
 
-    def pitano_danas(link: MehanicarLink) -> bool:
+    def pitano_hr(link: MehanicarLink) -> datetime | None:
+        """Kad je pitan, u HR vremenu (naivno) — ili None."""
         if not link.smjena_pitano:
-            return False
+            return None
         p = link.smjena_pitano
         if p.tzinfo is None:
             p = p.replace(tzinfo=timezone.utc)
-        return (p + offset).date() == hr.date()
+        return (p + offset).replace(tzinfo=None)
 
-    # 1) Inicijalno pitanje — unutar prozora [kraj, kraj+_PROZOR_H) i ako još radi.
-    if sat is not None and hr.hour == sat and hr.minute < _PROZOR_MIN:
+    def pitano_danas(link: MehanicarLink) -> bool:
+        p = pitano_hr(link)
+        return p is not None and p.date() == hr.date()
+
+    # 1) Pitanje — unutar prozora [krug, krug+_PROZOR_MIN) i ako još radi. Krugovi:
+    #    redovni kraj (15/14 h) i pon–pet 17 h; u svakom krugu najviše jednom.
+    sat = next((k for k in _krugovi(hr) if hr.hour == k and hr.minute < _PROZOR_MIN), None)
+    if sat is not None:
         for r in _aktivni_radnici(db):
             link = db.query(MehanicarLink).filter(MehanicarLink.radnik_id == r.id,
                                                   MehanicarLink.aktivan.is_(True)).first()
-            if link and pitano_danas(link):
-                continue
+            if link and pitano_danas(link) and pitano_hr(link).hour >= sat:
+                continue   # u ovom krugu je već pitan
             # gb nije bitan za ovu poruku (poruka_override)
             rez = posalji_poveznicu(db, r, "", "", settings.javni_url,
                                     poruka_override=_poruka(db, r), link_suffix="?kraj=1")

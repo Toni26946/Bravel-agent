@@ -140,8 +140,12 @@ def test_ponavlja_salje_svaki_radni_dan_jednom():
 
     auto_mod._tik_ponavlja(db)
     db.refresh(z)
-    assert norme.get_postavka(db, KLJUC_AUTO_PON_ZADNJE) == danas  # dan obrađen (i vikendom)
-    if not nedjelja:
+    if nedjelja:
+        # nedjeljom _tik_ponavlja odmah izađe (ništa ne šalje ni ne označava dan)
+        assert norme.get_postavka(db, KLJUC_AUTO_PON_ZADNJE) is None
+        assert z.ceka_potvrdu is not True
+    else:
+        assert norme.get_postavka(db, KLJUC_AUTO_PON_ZADNJE) == danas  # dan obrađen
         assert z.ceka_potvrdu is True                              # radni dan → poslano
     assert norme.get_postavka(db, KLJUC_AUTO_PON_ON) == "1"        # ostaje upaljeno (ponavlja se)
 
