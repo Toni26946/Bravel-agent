@@ -384,10 +384,12 @@ def _stanje(db: Session, radnik: Korisnik) -> dict:
         return {"pregledar": True, "ime": radnik.ime, "popis": _popis(db, radnik)}
     red = _red(db, radnik)
     if not red:
-        return {"nema": True, "ime": radnik.ime}
+        return {"nema": True, "ime": radnik.ime, "opci_radovi": OPCI_RADOVI}
     n, op, z = red[0]
     voz = n.vozilo
     vozilo = " ".join(x for x in [(voz.marka if voz else None), (voz.model if voz else None)] if x)
+    if _je_gb_radiona(_gb(n)):
+        vozilo = NAZIV_RADIONA   # GB 400 nije vozilo nego opći radovi radione (#480)
     return {
         "ime": radnik.ime,
         "zadatak_id": z.id,
@@ -404,6 +406,8 @@ def _stanje(db: Session, radnik: Korisnik) -> dict:
         "odgodjeno": z.razlog_prekida in ("dijelovi", "nedostupan"),
         # 📺 Upute iz videa — samo gotove (obrada/greška mehaničaru ništa ne znače)
         "video": _video(z),
+        # 🏭 Opći radovi radione (GB 400) — radnik sam odabere posao i pokrene vrijeme (#480)
+        "opci_radovi": OPCI_RADOVI,
     }
 
 
@@ -471,7 +475,7 @@ def z_pocinjem(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     red = _red(db, link.radnik)
     if not red:
         db.commit()
-        return {"nema": True, "ime": link.radnik.ime}
+        return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
     z.ceka_potvrdu = False
     z.razlog_prekida = None
@@ -488,6 +492,105 @@ def z_pocinjem(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     provjeri_zalihu(db, link.radnik)   # krenuo iz pripreme → javi poslovođi ako je zaliha niska
     db.commit()
     return _stanje(db, link.radnik)
+
+
+# --- 🏭 RADIONA – opći radovi (GB 400) — Veljko #439, Toni 30.11.2026. odabrao a) ---------
+# GB 400 je sabirni nalog radione za poslove bez vozila (čišćenje, alat, roba…). Radnik
+# na svojoj stranici odabere posao s gotovog popisa i vrijeme se pokrene kao kod naloga.
+# Obračun se NE mijenja: posao je običan zadatak na otvorenom nalogu GB 400.
+GB_RADIONA = "400"
+NAZIV_RADIONA = "🏭 RADIONA – opći radovi"
+OPCI_RADOVI = [
+    "Čišćenje radione",
+    "Čišćenje parkinga i okoliša",
+    "Održavanje alata i opreme",
+    "Preuzimanje i slaganje robe",
+    "Odlazak po dijelove / materijal",
+    "Prikopčavanje, otkopčavanje, dovažanje i odvažanje",
+    "Pranje vozila",
+    "Ostali radovi u radioni",
+]
+
+
+def _je_gb_radiona(gb) -> bool:
+    g = str(gb or "").strip()
+    return (g.lstrip("0") or g) == GB_RADIONA
+
+
+class OpciRadIn(BaseModel):
+    uredjaj: str
+    posao: str
+
+
+def _nalog_radione(db: Session) -> Nalog | None:
+    """Otvoreni sabirni nalog GB 400 (u radu prije otvorenog, pa najnoviji)."""
+    kandidati = []
+    for n in db.query(Nalog).filter(Nalog.status.in_((StatusNaloga.u_radu, StatusNaloga.otvoren))).all():
+        if _je_gb_radiona(_gb(n)):
+            kandidati.append(n)
+    if not kandidati:
+        return None
+    kandidati.sort(key=lambda n: (n.status != StatusNaloga.u_radu, -(n.id or 0)))
+    return kandidati[0]
+
+
+@router.post("/z/{token}/opci-rad")
+def z_opci_rad(token: str, p: OpciRadIn, db: Session = Depends(get_db)):
+    """Radnik sam pokrene opći posao radione (GB 400): zadatak s odabranim poslom na
+    otvorenom nalogu GB 400, dodijeljen njemu, mjerač odmah teče. Ako mu već teče drugi
+    opći posao, taj se zatvara kao gotov; posao na VOZILU mora prvo sam zatvoriti
+    (Gotovo / Nije gotovo), da mu se tuđi raspored ne mijenja ispod ruke."""
+    link = _ucitaj(db, token, p.uredjaj)
+    radnik = link.radnik
+    posao = (p.posao or "").strip()
+    if posao not in OPCI_RADOVI:
+        raise HTTPException(status_code=400, detail="Nepoznat posao radione")
+    nalog = _nalog_radione(db)
+    if nalog is None:
+        db.commit()
+        raise HTTPException(status_code=409,
+                            detail="Nema otvorenog naloga za GB 400 (radiona). Javi poslovođi.")
+    red = _red(db, radnik)
+    for (n, _op, z) in red:
+        if not radi_na(z, radnik.id):
+            continue
+        if not _je_gb_radiona(_gb(n)):
+            db.commit()
+            raise HTTPException(status_code=409, detail=(
+                f"Još ti teče vrijeme na GB {_gb(n)}. Prvo stisni „Gotovo” ili „Nije gotovo”."))
+        if z.operacija.kategorija == posao:
+            db.commit()
+            return _stanje(db, radnik)   # isti posao već teče — ništa
+        # Drugi opći posao → zatvori njegov dio kao gotov (prešao je na novi posao).
+        _zavrsi_radnika(z, radnik.id)
+        if _svi_radnici_gotovi(z):
+            _zaustavi_mjerac(z)
+            z.gotovo = True
+            z.zavrseno = datetime.now(timezone.utc)
+            z.zavrsio_id = radnik.id
+    # Operacija = odabrani posao (postojeća ili nova).
+    op = next((o for o in nalog.operacije if o.kategorija == posao), None)
+    if op is None:
+        op = Operacija(kategorija=posao, redoslijed=len(nalog.operacije))
+        nalog.operacije.append(op)
+        db.flush()
+    # Njegov nezavršeni zadatak na tom poslu se nastavlja, inače novi.
+    z = next((x for x in op.zadaci if not x.gotovo and any(r.id == radnik.id for r in x.radnici)
+              and not any(v.radnik_id == radnik.id and v.gotovo for v in x.vremena)), None)
+    if z is None:
+        z = Zadatak(opis=posao, redoslijed=len(op.zadaci))
+        z.radnici = [radnik]
+        op.zadaci.append(z)
+        db.flush()
+    z.ceka_potvrdu = False
+    z.razlog_prekida = None
+    z.prekid_vrijeme = None
+    _pokreni_mjerac(db, z, odjavi_druge=False, radnik_id=radnik.id)
+    db.flush()
+    _auto_status_naloga(db, nalog, radnik)
+    db.commit()
+    log.info("Dispečer: %s pokrenuo opći rad radione „%s” (nalog %s)", radnik.ime, posao, nalog.broj)
+    return _stanje(db, radnik)
 
 
 def _pripremi_sljedeci(db: Session, radnik: Korisnik) -> None:
@@ -525,7 +628,7 @@ def z_gotovo(token: str, p: UredjajIn, request: Request, db: Session = Depends(g
     red = _red(db, link.radnik)
     if not red:
         db.commit()
-        return {"nema": True, "ime": link.radnik.ime}
+        return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
     # Operacija s 2+ mehaničara: „Gotovo" završava SAMO njegov dio; cijela operacija je
     # gotova tek kad SVI dodijeljeni kliknu Gotovo (dotad drugi i dalje radi — ne odjavljuje se).
@@ -578,7 +681,7 @@ def z_dijelovi(token: str, p: DijeloviIn, request: Request, db: Session = Depend
     red = _red(db, link.radnik)
     if not red:
         db.commit()
-        return {"nema": True, "ime": link.radnik.ime}
+        return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
     _zaustavi_mjerac(z)
     z.ceka_potvrdu = False
@@ -628,7 +731,7 @@ def z_nedostupan(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     red = _red(db, link.radnik)
     if not red:
         db.commit()
-        return {"nema": True, "ime": link.radnik.ime}
+        return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
     _zaustavi_mjerac(z)
     z.ceka_potvrdu = False
@@ -651,7 +754,7 @@ def z_nije_gotovo(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     red = _red(db, link.radnik)
     if not red:
         db.commit()
-        return {"nema": True, "ime": link.radnik.ime}
+        return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
     _zatvori_kao_nije_gotovo(z)    # zabilježi vrijeme i zaustavi (ostaje u pauzi)
     db.flush()
@@ -1075,6 +1178,7 @@ button{border:0;border-radius:14px;padding:18px;font-size:19px;font-weight:700;c
 .b-foto:disabled,.b-posalji:disabled{opacity:.5}
 .b-poc:disabled,.b-got:disabled,.b-dij:disabled,.b-ned:disabled,.b-nije:disabled{opacity:.5}
 .b-stavka{background:#1f7a39} .b-stavka:disabled{opacity:.5}
+.b-opci{background:#37474f} .b-opci-p{background:#1f7a39;font-size:17px;padding:15px;text-align:left} .b-opci-p:disabled{opacity:.5}
 .vu summary{font-weight:800;font-size:17px;color:#0d47a1;cursor:pointer;list-style:none}
 .vu summary::-webkit-details-marker{display:none}
 .vu .vu-str::after{content:" ▾";} .vu[open] .vu-str::after{content:" ▴";}
@@ -1130,9 +1234,9 @@ function operacija(k,opis){k=(k||'').trim();if(!k||k.toUpperCase()==='RAZNO'||St
 function udalj(m){if(m==null)return'';return m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m)+' m';}
 // --- Jezici: HR / EN / UK (mehaničari su često s ukrajinskog govornog područja) ---
 var I18N={
- hr:{zadatak:"radni zadatak",nemaVise:"Nemaš više zadataka.",javiPoslovodji:"Javi poslovođi.",gotovDanas:"Gotov za danas.",spremljeno1:"Vrijeme je spremljeno. Vidimo se sutra!",zabiljezeno:"Zabilježeno — zadatak <b>nije dovršen</b> (pauza).",spremljeno2:"Vrijeme je spremljeno. Doviđenja!",noviZadatak:"🆕 Stigao novi zadatak!",mjeracRadi:"▶ mjerač radi",uRedu:"još {n} u redu",poc:"Počinjem",got:"Gotovo",dij:"Nemam dijelova",ned:"Nedostupan",nije:"Nije gotovo",nemaPregleda:"Nema otvorenih pregleda.",sveGotovo:"Sve je gotovo. 👍",tvojiPregledi:"Tvoji pregledi:",rok:"Rok:",gotovoKv:"✓ Gotovo",oznaciGotovo:"Označiti kao gotovo — GB {gb}?",nijeZaTebe:"Ova poveznica nije za tebe",greska:"Greška",kojiDio:"Koji dio nedostaje? (upiši naziv)",krajVremena:"Kraj radnog vremena.",jeLiGotov:"Je li zadatak gotov?",gotovIliOstajes:"Jesi gotov za danas ili ostaješ dulje?",ostajem:"Ostajem dulje",ostajemProba:"Ostajem dulje. (proba) Nastavljaš s radom kao inače.",slikaDio:"Slikaj dio",posalji:"Pošalji",odustani:"Odustani",vNaslov:"Upute iz videa",vKoraci:"Koraci",vDijelovi:"Dijelovi",vAlat:"Alat",vMomenti:"Momenti pritezanja",vUpoz:"Pazi:",vPogledaj:"Pogledaj cijeli video"},
- en:{zadatak:"work task",nemaVise:"No more tasks.",javiPoslovodji:"Tell the foreman.",gotovDanas:"Done for today.",spremljeno1:"Your time is saved. See you tomorrow!",zabiljezeno:"Noted — task <b>not finished</b> (paused).",spremljeno2:"Your time is saved. Goodbye!",noviZadatak:"🆕 New task!",mjeracRadi:"▶ timer running",uRedu:"{n} more in queue",poc:"Start",got:"Done",dij:"No parts",ned:"Unavailable",nije:"Not finished",nemaPregleda:"No open inspections.",sveGotovo:"All done. 👍",tvojiPregledi:"Your inspections:",rok:"Due:",gotovoKv:"✓ Done",oznaciGotovo:"Mark as done — GB {gb}?",nijeZaTebe:"This link is not for you",greska:"Error",kojiDio:"Which part is missing? (type the name)",krajVremena:"End of working hours.",jeLiGotov:"Is the task finished?",gotovIliOstajes:"Are you done for today or staying longer?",ostajem:"Staying longer",ostajemProba:"Staying longer. (test) You keep working as usual.",slikaDio:"Photograph part",posalji:"Send",odustani:"Cancel",vNaslov:"Video instructions",vKoraci:"Steps",vDijelovi:"Parts",vAlat:"Tools",vMomenti:"Tightening torques",vUpoz:"Caution:",vPogledaj:"Watch full video"},
- uk:{zadatak:"робоче завдання",nemaVise:"Більше немає завдань.",javiPoslovodji:"Повідом майстра.",gotovDanas:"Готово на сьогодні.",spremljeno1:"Час збережено. До завтра!",zabiljezeno:"Записано — завдання <b>не завершено</b> (пауза).",spremljeno2:"Час збережено. До побачення!",noviZadatak:"🆕 Нове завдання!",mjeracRadi:"▶ таймер працює",uRedu:"ще {n} у черзі",poc:"Починаю",got:"Готово",dij:"Немає запчастин",ned:"Недоступний",nije:"Не завершено",nemaPregleda:"Немає відкритих оглядів.",sveGotovo:"Усе готово. 👍",tvojiPregledi:"Твої огляди:",rok:"Термін:",gotovoKv:"✓ Готово",oznaciGotovo:"Позначити як готово — GB {gb}?",nijeZaTebe:"Це посилання не для тебе",greska:"Помилка",kojiDio:"Якої запчастини бракує? (введи назву)",krajVremena:"Кінець робочого часу.",jeLiGotov:"Завдання виконано?",gotovIliOstajes:"Ти завершив на сьогодні чи залишаєшся довше?",ostajem:"Залишаюся довше",ostajemProba:"Залишаюся довше. (тест) Працюєш як завжди.",slikaDio:"Сфотографувати деталь",posalji:"Надіслати",odustani:"Скасувати",vNaslov:"Інструкції з відео",vKoraci:"Кроки",vDijelovi:"Запчастини",vAlat:"Інструмент",vMomenti:"Моменти затягування",vUpoz:"Увага:",vPogledaj:"Дивитися все відео"}
+ hr:{opci:"🏭 RADIONA – opći radovi",opciOdaberi:"Odaberi posao — vrijeme kreće odmah:",natrag:"Natrag",zadatak:"radni zadatak",nemaVise:"Nemaš više zadataka.",javiPoslovodji:"Javi poslovođi.",gotovDanas:"Gotov za danas.",spremljeno1:"Vrijeme je spremljeno. Vidimo se sutra!",zabiljezeno:"Zabilježeno — zadatak <b>nije dovršen</b> (pauza).",spremljeno2:"Vrijeme je spremljeno. Doviđenja!",noviZadatak:"🆕 Stigao novi zadatak!",mjeracRadi:"▶ mjerač radi",uRedu:"još {n} u redu",poc:"Počinjem",got:"Gotovo",dij:"Nemam dijelova",ned:"Nedostupan",nije:"Nije gotovo",nemaPregleda:"Nema otvorenih pregleda.",sveGotovo:"Sve je gotovo. 👍",tvojiPregledi:"Tvoji pregledi:",rok:"Rok:",gotovoKv:"✓ Gotovo",oznaciGotovo:"Označiti kao gotovo — GB {gb}?",nijeZaTebe:"Ova poveznica nije za tebe",greska:"Greška",kojiDio:"Koji dio nedostaje? (upiši naziv)",krajVremena:"Kraj radnog vremena.",jeLiGotov:"Je li zadatak gotov?",gotovIliOstajes:"Jesi gotov za danas ili ostaješ dulje?",ostajem:"Ostajem dulje",ostajemProba:"Ostajem dulje. (proba) Nastavljaš s radom kao inače.",slikaDio:"Slikaj dio",posalji:"Pošalji",odustani:"Odustani",vNaslov:"Upute iz videa",vKoraci:"Koraci",vDijelovi:"Dijelovi",vAlat:"Alat",vMomenti:"Momenti pritezanja",vUpoz:"Pazi:",vPogledaj:"Pogledaj cijeli video"},
+ en:{opci:"🏭 WORKSHOP – general work",opciOdaberi:"Choose a job — the timer starts right away:",natrag:"Back",zadatak:"work task",nemaVise:"No more tasks.",javiPoslovodji:"Tell the foreman.",gotovDanas:"Done for today.",spremljeno1:"Your time is saved. See you tomorrow!",zabiljezeno:"Noted — task <b>not finished</b> (paused).",spremljeno2:"Your time is saved. Goodbye!",noviZadatak:"🆕 New task!",mjeracRadi:"▶ timer running",uRedu:"{n} more in queue",poc:"Start",got:"Done",dij:"No parts",ned:"Unavailable",nije:"Not finished",nemaPregleda:"No open inspections.",sveGotovo:"All done. 👍",tvojiPregledi:"Your inspections:",rok:"Due:",gotovoKv:"✓ Done",oznaciGotovo:"Mark as done — GB {gb}?",nijeZaTebe:"This link is not for you",greska:"Error",kojiDio:"Which part is missing? (type the name)",krajVremena:"End of working hours.",jeLiGotov:"Is the task finished?",gotovIliOstajes:"Are you done for today or staying longer?",ostajem:"Staying longer",ostajemProba:"Staying longer. (test) You keep working as usual.",slikaDio:"Photograph part",posalji:"Send",odustani:"Cancel",vNaslov:"Video instructions",vKoraci:"Steps",vDijelovi:"Parts",vAlat:"Tools",vMomenti:"Tightening torques",vUpoz:"Caution:",vPogledaj:"Watch full video"},
+ uk:{opci:"🏭 МАЙСТЕРНЯ – загальні роботи",opciOdaberi:"Обери роботу — таймер стартує одразу:",natrag:"Назад",zadatak:"робоче завдання",nemaVise:"Більше немає завдань.",javiPoslovodji:"Повідом майстра.",gotovDanas:"Готово на сьогодні.",spremljeno1:"Час збережено. До завтра!",zabiljezeno:"Записано — завдання <b>не завершено</b> (пауза).",spremljeno2:"Час збережено. До побачення!",noviZadatak:"🆕 Нове завдання!",mjeracRadi:"▶ таймер працює",uRedu:"ще {n} у черзі",poc:"Починаю",got:"Готово",dij:"Немає запчастин",ned:"Недоступний",nije:"Не завершено",nemaPregleda:"Немає відкритих оглядів.",sveGotovo:"Усе готово. 👍",tvojiPregledi:"Твої огляди:",rok:"Термін:",gotovoKv:"✓ Готово",oznaciGotovo:"Позначити як готово — GB {gb}?",nijeZaTebe:"Це посилання не для тебе",greska:"Помилка",kojiDio:"Якої запчастини бракує? (введи назву)",krajVremena:"Кінець робочого часу.",jeLiGotov:"Завдання виконано?",gotovIliOstajes:"Ти завершив на сьогодні чи залишаєшся довше?",ostajem:"Залишаюся довше",ostajemProba:"Залишаюся довше. (тест) Працюєш як завжди.",slikaDio:"Сфотографувати деталь",posalji:"Надіслати",odustani:"Скасувати",vNaslov:"Інструкції з відео",vKoraci:"Кроки",vDijelovi:"Запчастини",vAlat:"Інструмент",vMomenti:"Моменти затягування",vUpoz:"Увага:",vPogledaj:"Дивитися все відео"}
 };
 var L=localStorage.getItem('bravel_jezik')||'hr'; if(!I18N[L])L='hr';
 function T(k,p){var s=(I18N[L]&&I18N[L][k])||I18N.hr[k]||k; if(p){for(var x in p){s=s.split('{'+x+'}').join(p[x]);}} return s;}
@@ -1150,7 +1254,7 @@ function render(d){
   // Ime mehaničara gore — da svatko odmah vidi je li ovo NJEGOV popis (kriva poveznica = tuđe ime).
   var w=document.getElementById('who'); if(w) w.textContent = d.ime ? ('  ·  👤 '+d.ime) : '';
   if(d.greska){app.innerHTML='<div class="greska">'+esc(d.greska)+'</div>';return;}
-  if(d.nema){app.innerHTML='<div class="kart"><div class="info">'+T('nemaVise')+'<br/>'+T('javiPoslovodji')+'</div></div>';return;}
+  if(d.nema){app.innerHTML='<div class="kart"><div class="info">'+T('nemaVise')+'<br/>'+T('javiPoslovodji')+'</div></div>'+opciGumb(d);vezOpci(d);return;}
   if(d.gotov_za_danas){app.innerHTML='<div class="kart"><div class="info"><b>'+T('gotovDanas')+'</b><br/>'+T('spremljeno1')+'</div></div>';return;}
   if(d.parkirano){app.innerHTML='<div class="kart"><div class="info">'+T('zabiljezeno')+'<br/>'+T('spremljeno2')+'</div></div>';return;}
   if(d.pregledar){ renderPopis(d); return; }
@@ -1171,13 +1275,36 @@ function render(d){
    +'<button class="b-dij">'+T('dij')+'</button>'
    +'<button class="b-ned">'+T('ned')+(d.udaljenost_m!=null?' ('+udalj(d.udaljenost_m)+')':'')+'</button>'
    +'<button class="b-nije">'+T('nije')+'</button>'
-   +'</div>';
+   +'</div>'+opciGumb(d);
   var bp=document.querySelector('.b-poc'); if(bp) bp.onclick=function(){akc('pocinjem')};
   var bg=document.querySelector('.b-got'); if(bg) bg.onclick=function(){akc('gotovo')};
   var bd=document.querySelector('.b-dij'); if(bd) bd.onclick=function(){dijelovi()};
   var bu=document.querySelector('.b-ned'); if(bu) bu.onclick=function(){akc('nedostupan')};
   var bn=document.querySelector('.b-nije'); if(bn) bn.onclick=function(){akc('nije-gotovo')};
+  vezOpci(d);
   if(d._novi) najaviNovi();
+}
+// 🏭 RADIONA – opći radovi (GB 400, #480): radnik sam odabere posao bez vozila i vrijeme krene.
+function opciGumb(d){ if(!d||!d.opci_radovi||!d.opci_radovi.length) return '';
+  return '<div class="gumbi" style="margin-top:22px"><button class="b-opci">'+T('opci')+'</button></div>'; }
+function vezOpci(d){ var b=document.querySelector('.b-opci'); if(b) b.onclick=function(){renderOpci(d)}; }
+function renderOpci(d){
+  const app=document.getElementById('app');
+  let h='<div class="kart"><div class="gb" style="font-size:24px">'+T('opci')+'</div><div class="meta">GB 400 · '+T('opciOdaberi')+'</div></div><div class="gumbi">';
+  (d.opci_radovi||[]).forEach(function(p,i){ h+='<button class="b-opci-p" data-i="'+i+'">'+esc(p)+'</button>'; });
+  h+='<button class="b-odustani b-opci-x">'+T('natrag')+'</button></div>';
+  app.innerHTML=h;
+  document.querySelectorAll('.b-opci-p').forEach(function(b){ b.onclick=function(){ pokreniOpci(d.opci_radovi[parseInt(b.getAttribute('data-i'),10)], b); }; });
+  var x=document.querySelector('.b-opci-x'); if(x) x.onclick=function(){ render(d); };
+}
+async function pokreniOpci(posao, btn){
+  if(busy)return; busy=true;
+  document.querySelectorAll('.b-opci-p').forEach(function(b){b.disabled=true;}); if(btn) btn.textContent='…';
+  const prije=_lastD;
+  const {status,j}=await api('opci-rad',{posao:posao});
+  busy=false;
+  if(status>=400){ alert((j&&j.detail)||T('greska')); if(prije) render(prije); else ucitaj(); return; }
+  render(j); prevZid=(j&&j.zadatak_id)||null;
 }
 // 📺 Upute iz videa (YouTube → koraci, dijelovi, alat, momenti, upozorenja) — sklopivo.
 function vrijeme(s){s=Math.max(0,parseInt(s,10)||0);var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0');}

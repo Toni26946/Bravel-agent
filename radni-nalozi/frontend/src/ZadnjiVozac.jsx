@@ -43,9 +43,15 @@ export function imeZadnjegVozaca(m, gb) {
 }
 
 // Mali dodatak uz GB: „ · 🧑 Ime". `osim` = ime koje se već vidi (npr. vozač s naloga).
+// GB 400 nije vozilo nego sabirni nalog radione za opće radove (čišćenje, alat, roba…) —
+// Veljko #439 / Toni 30.11.2026.: uz GB se umjesto vozača piše „🏭 RADIONA – opći radovi".
+export const NAZIV_RADIONA = '🏭 RADIONA – opći radovi'
+export const jeGbRadiona = (gb) => kljuc(gb) === '400'
+
 export default function ZadnjiVozac({ gb, osim, prefiks = ' · ', style }) {
   const { t } = useT()
   const m = useZadnjiVozaci()
+  if (jeGbRadiona(gb)) return <span className="zadnji-vozac" style={{ fontWeight: 600, ...style }}>{prefiks}{NAZIV_RADIONA}</span>
   const ime = imeZadnjegVozaca(m, gb)
   if (!ime) return null
   if (osim && String(osim).trim().toLowerCase() === ime.trim().toLowerCase()) return null
