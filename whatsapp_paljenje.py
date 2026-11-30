@@ -22,6 +22,18 @@ Postavke (env):
   WHATSAPP_IGNITION_TIHI_SATI     min. razmak obavijesti po kamionu (16)
   WHATSAPP_IGNITION_UPIT_SATI     koliko dugo vrijedi otvoreni upit vozaču (20)
   WHATSAPP_IGNITION_SAMO_GB       (test) samo ovi GB-ovi, zarezom; prazno = svi
+
+NADOGRADNJA — PRIKOLICA I „JEDAN VOZAČ / JEDNA PRIKOLICA" (Veljko #469, Toni 30.11.2026.):
+iza DODATNOG prekidača WHATSAPP_PALJENJE_PRIKOLICA_ON=1 (default OFF; radi samo uz
+WHATSAPP_IGNITION_ON=1):
+  * nakon „Da, vozim" (ili broja kamiona koji vozi) vozač dobije pitanje „Koje priključno
+    vozilo vučeš?" (obični tekst — razgovor je već otvoren, nije novi predložak);
+  * upisana prikolica ide u dnevnik prikapčanja (Flota OS → Radni nalozi) SAMO ako nije
+    na drugom kamionu; ako jest → ODBIJE se, vozaču se to kaže i javi se dispečeru;
+  * vozač prijavljen na drugom kamionu se s njega SAM odjavi (Flota OS) + poruka dispečeru;
+  * dok kamion nema upisanu prikolicu („bez prikolice" ili bez odgovora), pita se pri
+    SVAKOM paljenju (najviše jednom u WHATSAPP_PALJENJE_PRIKOLICA_RAZMAK_MIN, default 30),
+    bez čekanja praga smjene od 6 h.
 """
 
 import os
@@ -41,15 +53,19 @@ def _log(msg):
 # ---- injektirane ovisnosti iz main.py (da izbjegnemo kružni import) ----
 _db = None                 # tvornica konekcija (main.db)
 _flota_get = None          # main._flota_os_get(path, params) -> dict
-_flota_zapisi = None       # main.flota_zapisi_potvrdu(gb, vozac, vozi) -> dict
+_flota_zapisi = None       # main.flota_zapisi_potvrdu(gb, vozac, vozi, odjavi=False) -> dict
+_flota_post = None         # main._flota_os_post(path, telo) -> dict
+_javi_dispeceru = None     # main._javi_dispeceru(tekst) — Podrška + Telegram
 
 
-def konfiguriraj(db_factory, flota_get, flota_zapisi):
+def konfiguriraj(db_factory, flota_get, flota_zapisi, flota_post=None, javi_dispeceru=None):
     """Pozvati JEDNOM iz main.py nakon inicijalizacije baze i Flota OS helpera."""
-    global _db, _flota_get, _flota_zapisi
+    global _db, _flota_get, _flota_zapisi, _flota_post, _javi_dispeceru
     _db = db_factory
     _flota_get = flota_get
     _flota_zapisi = flota_zapisi
+    _flota_post = flota_post
+    _javi_dispeceru = javi_dispeceru
     _init_tablice()
 
 
@@ -57,6 +73,18 @@ def konfiguriraj(db_factory, flota_get, flota_zapisi):
 
 def _ukljuceno():
     return os.getenv("WHATSAPP_IGNITION_ON", "").strip() == "1"
+
+
+def _prikolica_ukljucena():
+    """Nadogradnja #469 (prikolica + jedan vozač/jedna prikolica) — samo uz WHATSAPP_IGNITION_ON."""
+    return os.getenv("WHATSAPP_PALJENJE_PRIKOLICA_ON", "").strip() == "1"
+
+
+def _prikolica_razmak_s():
+    try:
+        return max(5.0, float(os.getenv("WHATSAPP_PALJENJE_PRIKOLICA_RAZMAK_MIN", "30"))) * 60.0
+    except ValueError:
+        return 30 * 60.0
 
 
 def _poll_sec():
@@ -115,6 +143,15 @@ def _init_tablice():
                 ts     REAL              -- kad smo pitali
             )
         """)
+        # Kamioni za koje vozač JE upisao prikolicu (paljenje ili odlazak s baze).
+        # Kamion kojeg ovdje nema pita se za prikolicu pri svakom paljenju (#469).
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS ignition_prikolica (
+                gb        TEXT PRIMARY KEY,
+                prikolica TEXT,
+                ts        REAL
+            )
+        """)
 
 
 def _stanje_map():
@@ -166,6 +203,44 @@ def _upit_stanje(broj, stanje):
 def _obrisi_upit(broj):
     with _db() as c:
         c.execute("DELETE FROM ignition_upit WHERE broj=?", (broj,))
+
+
+def _kljuc_gb(gb):
+    g = str(gb or "").strip().upper()
+    if g.startswith("GB"):
+        g = g[2:].strip()
+    return g.lstrip("0") or g
+
+
+def zapamti_prikolicu(gb, prikolica):
+    """Kamion `gb` ima upisanu prikolicu (zove i whatsapp_odlazak). None = bez prikolice."""
+    if _db is None:
+        return
+    with _db() as c:
+        if prikolica:
+            c.execute(
+                "INSERT INTO ignition_prikolica (gb, prikolica, ts) VALUES (?,?,?) "
+                "ON CONFLICT(gb) DO UPDATE SET prikolica=excluded.prikolica, ts=excluded.ts",
+                (_kljuc_gb(gb), str(prikolica), time.time()))
+        else:
+            c.execute("DELETE FROM ignition_prikolica WHERE gb=?", (_kljuc_gb(gb),))
+
+
+def ima_prikolicu(gb):
+    if _db is None:
+        return False
+    with _db() as c:
+        r = c.execute("SELECT 1 FROM ignition_prikolica WHERE gb=?", (_kljuc_gb(gb),)).fetchone()
+    return bool(r)
+
+
+def _dispeceru(tekst):
+    _log(f"dispečeru: {tekst}")
+    if _javi_dispeceru:
+        try:
+            _javi_dispeceru(tekst)
+        except Exception as e:
+            monitoring.warning(f"Paljenje: obavijest dispečeru: {e}", source="wa_paljenje")
 
 
 # ==================== MAPIRANJE IMENA → TELEFON ====================
@@ -271,6 +346,10 @@ def obradi_ciklus():
         bio_ugasen = (now - off_od) if off_od else 0
         tiho_ok = (zadnja_obav is None) or (now - zadnja_obav >= tihi_prag)
         smjena_ok = bio_ugasen >= off_prag
+        # #469: kamion bez upisane prikolice pita se pri SVAKOM paljenju (uz mali razmak).
+        if _prikolica_ukljucena() and not ima_prikolicu(gb):
+            if (zadnja_obav is None) or (now - zadnja_obav >= _prikolica_razmak_s()):
+                smjena_ok = tiho_ok = True
 
         if smjena_ok and tiho_ok:
             poslano = _posalji_potvrdu(gb)
@@ -370,6 +449,73 @@ def obradi_odgovor(frm, ime, msg):
     return True
 
 
+def _potvrdi_vozaca(frm, gb, vozac, tekst_ok):
+    """Vozač vozi kamion `gb`. Bez nadogradnje #469: zapiši i zatvori upit. S njom:
+    odjavi ga s drugih kamiona (+ dispečer) i pitaj za prikolicu."""
+    if not _prikolica_ukljucena():
+        _flota_zapisi(gb, vozac, True)
+        _obrisi_upit(frm)
+        whatsapp.send_text(frm, tekst_ok)
+        return
+    odg = _flota_zapisi(gb, vozac, True, odjavi=True) or {}
+    stari = [g for g in (odg.get("odjavljen_s") or []) if _kljuc_gb(g) != _kljuc_gb(gb)]
+    if stari:
+        _dispeceru(f"🔄 {vozac} se prijavio na kamion {_fmt_gb(gb)} pa je automatski "
+                   f"odjavljen s {', '.join(_fmt_gb(g) for g in stari)} "
+                   "(vozač ne može biti na dva vozila).")
+    with _db() as c:
+        c.execute("UPDATE ignition_upit SET gb=?, stanje='ceka_prikolicu', ts=? WHERE broj=?",
+                  (str(gb), time.time(), frm))
+    whatsapp.send_text(
+        frm, f"{tekst_ok}\nKoje priključno vozilo vučeš? Upiši garažni broj prikolice "
+             "(npr. 81) ili napiši „bez prikolice”.")
+
+
+def _rijesi_prikolicu(frm, gb, vozac, tekst):
+    """Odgovor na „Koje priključno vozilo vučeš?" nakon potvrde vozača (#469)."""
+    import whatsapp_odlazak   # lijeno: whatsapp_odlazak uvozi ovaj modul
+    low = " ".join(str(tekst or "").lower().split())
+    prikolica = whatsapp_odlazak.parse_prikolica(tekst)
+    if prikolica and _kljuc_gb(prikolica) == _kljuc_gb(gb):
+        whatsapp.send_text(frm, f"{_fmt_gb(gb)} je tvoj kamion. Upiši garažni broj PRIKOLICE "
+                                "(npr. 81) ili „bez prikolice”.")
+        return
+    if prikolica:
+        odg = (_flota_post("/api/flota/prikapcanje", {
+            "prikolica_gb": prikolica, "vrsta": "prikaceno", "kamion_gb": str(gb),
+            "vozac": vozac, "napomena": "WhatsApp: vozač pri paljenju kamiona",
+            "samo_slobodna": True,
+        }) if _flota_post else None) or {}
+        if odg.get("zauzeta"):
+            drugi = odg.get("kamion_gb")
+            whatsapp.send_text(
+                frm, f"⛔ Prikolica {_fmt_gb(prikolica)} se još vodi na kamionu {_fmt_gb(drugi)} "
+                     "(nije otkačena). Nisam je upisao, javio sam dispečeru. Upiši drugu "
+                     "prikolicu ili „bez prikolice”.")
+            _dispeceru(f"⛔ {vozac} ({_fmt_gb(gb)}) kaže da vuče prikolicu {_fmt_gb(prikolica)}, "
+                       f"a ona se vodi na kamionu {_fmt_gb(drugi)}. Prikolica ne može biti na "
+                       f"dva kamiona — provjeri i otkači je s {_fmt_gb(drugi)}.")
+            return
+        if odg.get("ok"):
+            zapamti_prikolicu(gb, prikolica)
+            _obrisi_upit(frm)
+            whatsapp.send_text(frm, f"✅ Zabilježeno: kamion {_fmt_gb(gb)} vuče prikolicu "
+                                    f"{_fmt_gb(prikolica)}. Sretan put!")
+            return
+        _log(f"GB{gb}: upis prikolice nije uspio: {odg.get('greska') or odg}")
+        whatsapp.send_text(frm, f"⚠️ Prikolicu {_fmt_gb(prikolica)} nisam uspio zabilježiti "
+                                "(možda broj ne postoji). Provjeri broj i upiši ga ponovno.")
+        return
+    if low in whatsapp_odlazak._BEZ:
+        zapamti_prikolicu(gb, None)
+        _obrisi_upit(frm)
+        whatsapp.send_text(frm, f"✅ U redu: kamion {_fmt_gb(gb)} vozi bez prikolice. Pitat ću "
+                                "te opet pri sljedećem paljenju. Hvala!")
+        return
+    whatsapp.send_text(frm, "Upiši garažni broj prikolice koju vučeš (npr. 81), "
+                            "ili napiši „bez prikolice”.")
+
+
 def _rijesi(frm, upit, tekst):
     gb = upit["gb"]
     vozac = upit["vozac"]
@@ -377,22 +523,23 @@ def _rijesi(frm, upit, tekst):
     low = " ".join(str(tekst or "").lower().split())
     novi_gb = _parse_gb(tekst)
 
+    # 0) Već potvrdio kamion, čekamo prikolicu (#469).
+    if stanje == "ceka_prikolicu":
+        _rijesi_prikolicu(frm, gb, vozac, tekst)
+        return
+
     # 1) Vozač je upisao broj DRUGOG kamiona → ispravak.
     if novi_gb and novi_gb.lstrip("0") != str(gb).lstrip("0"):
         if stanje == "pitano":
             _flota_zapisi(gb, vozac, False)      # nije na kamionu o kojem smo pitali
-        _flota_zapisi(novi_gb, vozac, True)      # vozi ovaj
-        _obrisi_upit(frm)
-        whatsapp.send_text(
-            frm, f"✅ Zabilježeno: voziš kamion {_fmt_gb(novi_gb)}. Hvala!")
+        _potvrdi_vozaca(frm, novi_gb, vozac,
+                        f"✅ Zabilježeno: voziš kamion {_fmt_gb(novi_gb)}. Hvala!")
         return
 
     # 2) „Da, vozim" (ili isti GB) → potvrda.
     if low in _DA or (novi_gb and novi_gb.lstrip("0") == str(gb).lstrip("0")):
-        _flota_zapisi(gb, vozac, True)
-        _obrisi_upit(frm)
-        whatsapp.send_text(
-            frm, f"✅ Super, hvala! Zabilježeno da voziš kamion {_fmt_gb(gb)}.")
+        _potvrdi_vozaca(frm, gb, vozac,
+                        f"✅ Super, hvala! Zabilježeno da voziš kamion {_fmt_gb(gb)}.")
         return
 
     # 3) „Ne vozim" → zapiši da nije, pa pitaj koji kamion vozi.
