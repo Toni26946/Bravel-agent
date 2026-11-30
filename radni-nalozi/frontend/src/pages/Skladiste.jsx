@@ -440,7 +440,7 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj }
 }
 
 // Slanje spremljene primke u Apross (mapiranje na prave šifre + primka/kreiraj).
-function PosaljiUApross({ primka, onPoslano, vecPoslana }) {
+function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno }) {
   const { t } = useT()
   const danas = new Date().toISOString().slice(0, 10)
   const [skl, setSkl] = useState([])
@@ -480,6 +480,14 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana }) {
   if (primka.apross_broj) {
     return <div className="karta" style={{ marginTop: 10, borderLeft: '4px solid var(--zelena, green)' }}>
       {sBold(t('Skladiste.poslanoPrimka', { broj: '\u0001' }), '#' + primka.apross_broj)}
+      {/* Vlasnik: makni Apross broj (npr. poslano u testnu bazu) da se primka pošalje ponovno. */}
+      {vlasnik && (
+        <button className="btn sekund mali" style={{ marginLeft: 10 }}
+          onClick={() => {
+            if (!window.confirm(t('Skladiste.ponistiPitanje', { broj: primka.apross_broj }))) return
+            api.arossPonistiPrimku(primka.id).then(() => onPonisteno && onPonisteno()).catch((e) => alert(e.message))
+          }}>{t('Skladiste.ponistiApross')}</button>
+      )}
     </div>
   }
 
@@ -627,6 +635,7 @@ function praznaPrimka() {
 // === Skladište → Primke (otpremnice dobavljača) ===
 export function SkladistePrimke() {
   const { t } = useT()
+  const { korisnik } = useAuth()
   const [lista, setLista] = useState(null)
   const [greska, setGreska] = useState('')
   const [poruka, setPoruka] = useState('')
@@ -841,6 +850,8 @@ export function SkladistePrimke() {
         <PosaljiUApross primka={detalj}
           vecPoslana={detalj.broj_otpremnice ? (lista || []).find((p) => p.id !== detalj.id && p.apross_broj
             && (p.broj_otpremnice || '').toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '') === detalj.broj_otpremnice.toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '')) : null}
+          vlasnik={!!korisnik?.ai_poslovodja}
+          onPonisteno={() => { setDetalj({ ...detalj, apross_broj: null }); ucitaj() }}
           onPoslano={(erp) => { setDetalj({ ...detalj, apross_broj: erp }); setPoruka(t('Skladiste.poslanoPoruka', { erp })); ucitaj() }} />
       </Layout>
     )
