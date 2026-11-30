@@ -99,7 +99,7 @@ export default function ZaduzenjeDetalj({ novo = false, vrsta = 'zaduzenje' }) {
         setPoruka(t('zad.spremljeno'))
         setTimeout(() => setPoruka(''), 2500)
       }
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
 
   // Razduženje: otvori postojeće ili napravi novo iz ovog zaduženja (isti kamion, prikolica, vozač, oprema).
@@ -108,14 +108,14 @@ export default function ZaduzenjeDetalj({ novo = false, vrsta = 'zaduzenje' }) {
     if (!window.confirm(t('zad.potvrdiRazduzenje'))) return
     setRadi(true); setGreska('')
     try { const r = await api.razduziZaduzenje(id); nav(`/zaduzenja/${r.id}`) }
-    catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
 
   const obrisi = async () => {
     if (!window.confirm(t('zad.potvrdiBrisanje'))) return
     setRadi(true)
     try { await api.obrisiZaduzenje(id); nav('/zaduzenja', { replace: true }) }
-    catch (e) { setGreska(e.message || 'Greška'); setRadi(false) }
+    catch (e) { setGreska(e.message || t('pv2.greska')); setRadi(false) }
   }
 
   const kamionStavke = useMemo(() => stavke.filter((s) => s.grupa === 'kamion'), [stavke])
@@ -292,7 +292,7 @@ function ZadGrupa({ naslov, stavke, grupa, stavkeSve, postaviStavku, oznaciSve, 
               <tr key={grupa + '-' + s.br}
                 className={(razd ? fali(s) : s.stanje === 'ne') ? 'zad-manjka' : (razd && !relevantna(s) ? 'zad-nepredano' : '')}>
                 <td className="zad-br">{s.br}</td>
-                <td>{s.oprema}{fali(s) && <strong className="zad-fali-oznaka"> · fali</strong>}</td>
+                <td>{s.oprema}{fali(s) && <strong className="zad-fali-oznaka">{t('ZaduzenjeDetalj.faliOznaka')}</strong>}</td>
                 <td className="zad-kom">{s.kom}</td>
                 {razd && <td className="zad-kom">{predanoZnak(s)}</td>}
                 <td className="zad-pm">

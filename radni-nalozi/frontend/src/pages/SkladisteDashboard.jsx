@@ -63,7 +63,7 @@ export default function SkladisteDashboard() {
       const gotov = prim > 0 && preostalo <= 0
       const dana = datum ? Math.floor((danas - new Date(datum)) / 86400000) : 0
       const cij = s.cijena == null || s.cijena === '' ? null : parseFloat(s.cijena)
-      dijelovi.push({ pid: p.id, idx, artikl: s.artikl, jedinica: s.jedinica || 'kom', cijena: cij,
+      dijelovi.push({ pid: p.id, idx, artikl: s.artikl, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id })
     })
@@ -133,28 +133,28 @@ export default function SkladisteDashboard() {
       {pridruzi && (
         <div className="modal-pokrov" onClick={() => setPridruzi(null)}>
           <div className="modal-kutija" onClick={(e) => e.stopPropagation()}>
-            <h3 style={{ marginTop: 0 }}>Dijelovi stigli — GB {pridruzi.gb}</h3>
+            <h3 style={{ marginTop: 0 }}>{t('SkladisteDashboard.dijeloviStigli', { gb: pridruzi.gb })}</h3>
             {pridruzi.ops.length === 0 ? (
-              <p className="meta">Nema više operacija koje čekaju dijelove za ovaj GB.</p>
+              <p className="meta">{t('SkladisteDashboard.nemaVise')}</p>
             ) : (
               <>
-                <p className="meta">Pridruži stigli dio operaciji — zadatak se vraća mehaničaru:</p>
+                <p className="meta">{t('SkladisteDashboard.pridruzi')}</p>
                 {pridruzi.ops.map((o) => (
                   <div key={o.zadatak_id} className="karta" style={{ marginBottom: 8 }}>
                     <div><strong>{o.kategorija || ''}</strong> — {o.opis}</div>
                     <div className="meta">
-                      {o.mehanicar ? `🧑‍🔧 ${o.mehanicar}` : 'bez mehaničara'}
-                      {o.dio ? ` · naručeno: ${o.dio}` : ''}
+                      {o.mehanicar ? `🧑‍🔧 ${o.mehanicar}` : t('SkladisteDashboard.bezMehanicara')}
+                      {o.dio ? t('SkladisteDashboard.naruceno', { dio: o.dio }) : ''}
                     </div>
                     <div className="btn-red" style={{ marginTop: 6 }}>
-                      <button className="btn mali" onClick={() => dioStigao(o.zadatak_id)}>Dio stigao → vrati mehaničaru</button>
+                      <button className="btn mali" onClick={() => dioStigao(o.zadatak_id)}>{t('SkladisteDashboard.dioStigao')}</button>
                     </div>
                   </div>
                 ))}
               </>
             )}
             <div className="btn-red" style={{ marginTop: 8 }}>
-              <button className="btn sekund mali" onClick={() => setPridruzi(null)}>Zatvori (ne pripada nijednoj)</button>
+              <button className="btn sekund mali" onClick={() => setPridruzi(null)}>{t('SkladisteDashboard.zatvoriNijedna')}</button>
             </div>
           </div>
         </div>

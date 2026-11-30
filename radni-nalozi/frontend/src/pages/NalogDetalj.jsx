@@ -76,7 +76,7 @@ export default function NalogDetalj() {
 
   // Cijeli ekran greške samo kad se nalog nije ni učitao. Greška neke radnje (npr. zatvaranje
   // blokirano testom kočnica) stoji IZNAD naloga — prije je brisala cijelu stranicu (WhatsApp #411).
-  if (!n) return <Layout naslov="Nalog" nazad={true}>{greska ? <div className="greska">{greska}</div> : <Spinner />}</Layout>
+  if (!n) return <Layout naslov={t('NalogDetalj.nalog')} nazad={true}>{greska ? <div className="greska">{greska}</div> : <Spinner />}</Layout>
 
   const ciljevi = ciljeviStatusa(korisnik.uloga, n.status)
 
@@ -87,7 +87,7 @@ export default function NalogDetalj() {
       await api.nalogStatus(id, status); ucitaj()
       // ↶ Poništi: vrati prethodni status (WhatsApp #377).
       zabiljezi({
-        opis: `Status: ${t('status.' + status)}`,
+        opis: t('NalogDetalj.zabStatus', { status: t('status.' + status) }),
         vrati: () => api.nalogStatus(id, stari), nakon: ucitaj, naGresku: setGreska,
       })
     } catch (e) { setGreska(e.message) }
@@ -100,7 +100,7 @@ export default function NalogDetalj() {
     const staro = { naslov: n.naslov || '', opis: n.opis || '' }
     try {
       await api.azurirajNalog(id, { naslov: forma.naslov, opis: forma.opis }); setUredi(false); ucitaj()
-      zabiljezi({ opis: 'Izmijenjen nalog', vrati: () => api.azurirajNalog(id, staro), nakon: ucitaj, naGresku: setGreska })
+      zabiljezi({ opis: t('NalogDetalj.zabNalogIzmijenjen'), vrati: () => api.azurirajNalog(id, staro), nakon: ucitaj, naGresku: setGreska })
     }
     catch (e) { setGreska(e.message) }
   }
@@ -113,7 +113,7 @@ export default function NalogDetalj() {
       {greska && (
         <div className="greska" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1 }}>{greska}</span>
-          <button type="button" className="btn sekund mali" onClick={() => setGreska('')} title="Zatvori poruku">✕</button>
+          <button type="button" className="btn sekund mali" onClick={() => setGreska('')} title={t('NalogDetalj.zatvoriPoruku')}>✕</button>
         </div>
       )}
       {/* Test kočnica koji blokira zatvaranje — razvrstava se odmah ovdje (WhatsApp #411) */}
@@ -208,12 +208,13 @@ export default function NalogDetalj() {
 
 // Oznaka da je nalog (vozilo) bio na valjcima — klik vodi na rezultate.
 export function ValjciBedz({ kad, onClick }) {
+  const { t } = useT()
   const d = (() => { try { return new Date(kad).toLocaleDateString('hr-HR', { day: '2-digit', month: '2-digit' }) } catch { return '' } })()
   return (
-    <span onClick={onClick} title="Vozilo je bilo na valjcima — rezultati kočenja su u nalogu"
+    <span onClick={onClick} title={t('NalogDetalj.valjciTitle')}
       style={{ display: 'inline-block', marginLeft: 6, padding: '2px 8px', borderRadius: 999, fontSize: 12, fontWeight: 700,
         background: '#fff3e0', color: '#e65100', border: '1px solid #ffb74d', cursor: onClick ? 'pointer' : 'default', whiteSpace: 'nowrap' }}>
-      🛞 valjci {d}
+      🛞 {t('NalogDetalj.valjci', { d })}
     </span>
   )
 }
@@ -223,6 +224,7 @@ export function ValjciBedz({ kad, onClick }) {
 // korisnik traži stranicu „Testovi kočnica", ovdje vidi test i jednim klikom ga veže
 // na ovaj nalog (isti API kao na stranici Testovi kočnica) ili ode na tu stranicu.
 function TestoviZaRazvrstati({ nalog, jeUrednik, nakon, naGresku }) {
+  const { t } = useT()
   const nav = useNavigate()
   const [testovi, setTestovi] = useState([])
   const [radi, setRadi] = useState(null)
@@ -241,20 +243,20 @@ function TestoviZaRazvrstati({ nalog, jeUrednik, nakon, naGresku }) {
   const kad = (d) => { try { return new Date(d).toLocaleString('hr-HR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) } catch { return '' } }
   return (
     <div className="karta" style={{ borderLeft: '4px solid var(--crvena)' }}>
-      <b>🛞 Test kočnica čeka odabir vozila</b>
+      <b>🛞 {t('NalogDetalj.testCeka')}</b>
       <div className="meta" style={{ margin: '4px 0 8px' }}>
-        Dok test nije razvrstan, nalog se ne može zatvoriti. Ako je test rađen na ovom vozilu, veži ga na ovaj nalog.
+        {t('NalogDetalj.testCekaOpis')}
       </div>
-      {testovi.map((t) => (
-        <div key={t.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid #e3e7ee' }}>
+      {testovi.map((x) => (
+        <div key={x.id} style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '6px 0', borderTop: '1px solid #e3e7ee' }}>
           <span style={{ flex: '1 1 200px' }}>
-            {kad(t.pocetak)}{t.osovina > 0 && ` · ${t.osovina} ${t.osovina === 1 ? 'osovina' : 'osovine'}`}
-            {t.napomena && <span style={{ color: 'var(--crvena)', marginLeft: 6 }}>{t.napomena}</span>}
+            {kad(x.pocetak)}{x.osovina > 0 && ` · ${x.osovina} ${x.osovina === 1 ? t('NalogDetalj.osovina') : t('NalogDetalj.osovine')}`}
+            {x.napomena && <span style={{ color: 'var(--crvena)', marginLeft: 6 }}>{x.napomena}</span>}
           </span>
-          <button type="button" className="btn mali" disabled={radi === t.id} onClick={() => vezi(t)}>
-            {radi === t.id ? '…' : `✅ Ovo je ${nalog.vozilo?.gb ? 'GB ' + nalog.vozilo.gb : 'ovo vozilo'}`}
+          <button type="button" className="btn mali" disabled={radi === x.id} onClick={() => vezi(x)}>
+            {radi === x.id ? '…' : `✅ ${nalog.vozilo?.gb ? t('NalogDetalj.oveJeGb', { gb: nalog.vozilo.gb }) : t('NalogDetalj.oveJeVozilo')}`}
           </button>
-          <button type="button" className="btn sekund mali" onClick={() => nav('/testovi-kocnica')}>Drugo vozilo →</button>
+          <button type="button" className="btn sekund mali" onClick={() => nav('/testovi-kocnica')}>{t('NalogDetalj.drugoVozilo')}</button>
         </div>
       ))}
     </div>
@@ -263,17 +265,18 @@ function TestoviZaRazvrstati({ nalog, jeUrednik, nakon, naGresku }) {
 
 // --- Testovi kočnica (Cartec valjci) vezani uz nalog ---------------------------
 function TestoviKocnicaBlok({ nalogId }) {
+  const { t } = useT()
   const [testovi, setTestovi] = useState([])
   useEffect(() => { api.testoviKocnica({ nalogId }).then(setTestovi).catch(() => setTestovi([])) }, [nalogId])
   if (!testovi.length) return null
   return (
     <>
-      <div className="sekcija-naslov" id="valjci-rezultati">🛞 Valjci — rezultati kočenja</div>
-      {testovi.map((t) => (
-        <div key={t.id} className="card">
-          <b>{new Date(t.pocetak).toLocaleString('hr-HR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</b>
-          {t.status !== 'vezan' && <span style={{ color: 'var(--crvena)', marginLeft: 8 }}>{t.napomena || 'čeka potvrdu'}</span>}
-          <CrtezOsovina mjerenja={t.mjerenja} />
+      <div className="sekcija-naslov" id="valjci-rezultati">🛞 {t('NalogDetalj.valjciRezultati')}</div>
+      {testovi.map((x) => (
+        <div key={x.id} className="card">
+          <b>{new Date(x.pocetak).toLocaleString('hr-HR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</b>
+          {x.status !== 'vezan' && <span style={{ color: 'var(--crvena)', marginLeft: 8 }}>{x.napomena || t('NalogDetalj.cekaPotvrdu')}</span>}
+          <CrtezOsovina mjerenja={x.mjerenja} />
         </div>
       ))}
     </>
@@ -407,6 +410,7 @@ function PreglediPrint({ v }) {
 
 // --- Ispis radnog naloga -----------------------------------------------------
 function NalogPrint({ n, servis, pregled }) {
+  const { t } = useT()
   const v = n.vozilo || {}
   return (
     <div className="nalog-print">
@@ -416,40 +420,40 @@ function NalogPrint({ n, servis, pregled }) {
           <div className="np-adresa">Bravel d.o.o. · Zagrebačka 146, 10340 Vrbovec</div>
         </div>
         <div className="np-kontakt">
-          <div>Fakturiranje: +385 1 6539 991</div>
-          <div>Računovodstvo: +385 1 6539 914</div>
+          <div>{t('NalogDetalj.fakturiranje')}: +385 1 6539 991</div>
+          <div>{t('NalogDetalj.racunovodstvo')}: +385 1 6539 914</div>
           <div>fax: +385 1 2790 563</div>
           <div>e-mail: bravel@bravel.hr</div>
         </div>
       </div>
 
-      <h2 className="np-naslov">Radni nalog: {n.broj}</h2>
+      <h2 className="np-naslov">{t('NalogDetalj.radniNalog', { broj: n.broj })}</h2>
 
       <div className="np-info">
-        <div><span>Datum:</span> {datum(n.kreiran)}</div>
-        <div><span>Garažni broj:</span> {v.gb || '—'}<ZadnjiVozac gb={v.gb} osim={n.vozac?.ime} /></div>
-        <div><span>Registarska oznaka:</span> {v.registracija || '—'}</div>
-        <div><span>Vozilo:</span> {[v.marka, v.model].filter(Boolean).join(' ') || '—'}</div>
-        {n.voditelj && <div><span>Voditelj:</span> {n.voditelj.ime}</div>}
-        {n.vozac && <div><span>Vozač:</span> {n.vozac.ime}</div>}
-        {n.rok && <div><span>Predviđeni datum isporuke:</span> {datum(n.rok)}</div>}
+        <div><span>{t('NalogDetalj.datum')}:</span> {datum(n.kreiran)}</div>
+        <div><span>{t('NalogDetalj.garazniBroj')}:</span> {v.gb || '—'}<ZadnjiVozac gb={v.gb} osim={n.vozac?.ime} /></div>
+        <div><span>{t('NalogDetalj.regOznaka')}:</span> {v.registracija || '—'}</div>
+        <div><span>{t('NalogDetalj.vozilo')}:</span> {[v.marka, v.model].filter(Boolean).join(' ') || '—'}</div>
+        {n.voditelj && <div><span>{t('nalog.voditelj')}:</span> {n.voditelj.ime}</div>}
+        {n.vozac && <div><span>{t('nalog.vozac')}:</span> {n.vozac.ime}</div>}
+        {n.rok && <div><span>{t('NalogDetalj.predvidjenaIsporuka')}:</span> {datum(n.rok)}</div>}
       </div>
 
       <ServisPrint s={servis} />
       <PreglediPrint v={pregled} />
 
       {n.opis && (
-        <div className="np-napomena"><span>Napomena:</span> {n.opis}</div>
+        <div className="np-napomena"><span>{t('NalogDetalj.napomena')}:</span> {n.opis}</div>
       )}
 
-      <div className="np-sekcija">Operacije</div>
+      <div className="np-sekcija">{t('NalogDetalj.operacije')}</div>
       <table className="np-tablica">
         <thead>
-          <tr><th className="np-rbr">#</th><th>Naziv</th><th>Opis</th></tr>
+          <tr><th className="np-rbr">#</th><th>{t('NalogDetalj.naziv')}</th><th>{t('NalogDetalj.opis')}</th></tr>
         </thead>
         <tbody>
           {n.operacije.length === 0 && (
-            <tr><td colSpan={3} className="np-prazno">Nema operacija.</td></tr>
+            <tr><td colSpan={3} className="np-prazno">{t('NalogDetalj.nemaOperacija')}</td></tr>
           )}
           {n.operacije.map((op, i) => {
             const opis = op.zadaci.map((z) => z.opis).filter(Boolean).join(' • ')
@@ -465,8 +469,8 @@ function NalogPrint({ n, servis, pregled }) {
       </table>
 
       <div className="np-potpisi">
-        <div><div className="np-linija" />Vozilo predao</div>
-        <div><div className="np-linija" />Vozilo preuzeo</div>
+        <div><div className="np-linija" />{t('NalogDetalj.voziloPredao')}</div>
+        <div><div className="np-linija" />{t('NalogDetalj.voziloPreuzeo')}</div>
       </div>
     </div>
   )
@@ -506,7 +510,7 @@ function Operacije({ nalog, radnici, ucitaj, naGresku, jeVoditelj }) {
     wrap(api.dodajOperaciju(nalog.id, k).then((op) => {
       // ↶ Poništi dodavanje = obriši upravo dodanu operaciju.
       if (op && op.id) pon.zabiljezi({
-        opis: `Dodana operacija „${k}"`,
+        opis: t('NalogDetalj.zabDodanaOp', { k }),
         vrati: () => api.obrisiOperaciju(nalog.id, op.id), nakon: ucitaj, naGresku,
       })
     }))
@@ -576,11 +580,11 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
   // ↶ Poništi (WhatsApp #377): × ne briše odmah nego s odgodom; izmjene pamte staru vrijednost.
   const kratko = (tx) => { const s = (tx || '').trim(); return s.length > 40 ? s.slice(0, 40) + '…' : s }
   const obrisiOp = () => pon.odgodi({
-    opis: `Obrisana operacija „${kratko(op.kategorija)}"`, kljuc: 'op:' + op.id,
+    opis: t('NalogDetalj.zabObrisanaOp', { k: kratko(op.kategorija) }), kljuc: 'op:' + op.id,
     izvrsi: () => api.obrisiOperaciju(nalog.id, op.id), nakon: ucitaj, naGresku,
   })
   const obrisiZad = (z) => pon.odgodi({
-    opis: `Obrisan zadatak „${kratko(z.opis)}"`, kljuc: 'zad:' + z.id,
+    opis: t('NalogDetalj.zabObrisanZad', { k: kratko(z.opis) }), kljuc: 'zad:' + z.id,
     izvrsi: () => api.obrisiZadatak(nalog.id, z.id), nakon: ucitaj, naGresku,
   })
   const izmijeni = (p, opis, vrati) => wrap(p.then(() => pon.zabiljezi({ opis, vrati, nakon: ucitaj, naGresku })))
@@ -593,7 +597,7 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
           editable={jeVoditelj}
           prikazKlasa="op2-ime"
           onSpremi={(v) => izmijeni(api.azurirajOperaciju(nalog.id, op.id, { kategorija: v }),
-            `Preimenovana operacija „${kratko(v)}"`, () => api.azurirajOperaciju(nalog.id, op.id, { kategorija: op.kategorija }))}
+            t('NalogDetalj.zabPreimenovanaOp', { k: kratko(v) }), () => api.azurirajOperaciju(nalog.id, op.id, { kategorija: op.kategorija }))}
         />
         {jeVoditelj && <span className="op2-plus" onClick={() => setDodaje((v) => !v)}>＋</span>}
         {jeVoditelj && <span className="x" onClick={obrisiOp}>×</span>}
@@ -611,7 +615,7 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
                 type="checkbox"
                 checked={z.gotovo}
                 onChange={() => izmijeni(api.azurirajZadatak(nalog.id, z.id, { gotovo: !z.gotovo }),
-                  `${z.gotovo ? 'Zadatak ponovno otvoren' : 'Zadatak označen gotovim'}: „${kratko(z.opis)}"`,
+                  t(z.gotovo ? 'NalogDetalj.zabZadOtvoren' : 'NalogDetalj.zabZadGotov', { k: kratko(z.opis) }),
                   () => api.azurirajZadatak(nalog.id, z.id, { gotovo: z.gotovo }))}
               />
               <TekstUredivi
@@ -619,7 +623,7 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
                 editable={jeVoditelj}
                 prikazKlasa={z.gotovo ? 'zad-gotov' : ''}
                 onSpremi={(v) => izmijeni(api.azurirajZadatak(nalog.id, z.id, { opis: v }),
-                  `Izmijenjen zadatak „${kratko(v)}"`, () => api.azurirajZadatak(nalog.id, z.id, { opis: z.opis }))}
+                  t('NalogDetalj.zabIzmijenjenZad', { k: kratko(v) }), () => api.azurirajZadatak(nalog.id, z.id, { opis: z.opis }))}
               />
               {jeVoditelj && <span className="x" onClick={(e) => { e.preventDefault(); e.stopPropagation(); obrisiZad(z) }}>×</span>}
             </label>
@@ -638,7 +642,7 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
                 <span className="mj-gotovo">
                   ✓ {t('op.zavrsenoU')} {datumVrijeme(z.zavrseno)}
                   {osnova > 0 && <> · ⏱ {trajanje(osnova)}</>}
-                  {z.zavrsio && <> · <b>označio: {z.zavrsio.ime}</b></>}
+                  {z.zavrsio && <> · <b>{t('NalogDetalj.oznacio', { ime: z.zavrsio.ime })}</b></>}
                 </span>
               )}
               {(jeVoditelj || z.video_status) && <VideoUpute z={z} jeVoditelj={jeVoditelj} />}
@@ -679,6 +683,7 @@ const vrijemeVidea = (s) => {
 }
 
 function VideoUpute({ z, jeVoditelj }) {
+  const { t } = useT()
   const [otvoreno, setOtvoreno] = useState(false)
   const [v, setV] = useState(null)          // podaci s API-ja
   const [unos, setUnos] = useState('')
@@ -691,8 +696,8 @@ function VideoUpute({ z, jeVoditelj }) {
   // Dok se slaže (~20–60 s) — provjeravaj svakih 5 s.
   useEffect(() => {
     if (status !== 'obrada') return undefined
-    const t = setInterval(ucitajV, 5000)
-    return () => clearInterval(t)
+    const iv = setInterval(ucitajV, 5000)
+    return () => clearInterval(iv)
   }, [status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const posalji = async (e) => {
@@ -710,13 +715,13 @@ function VideoUpute({ z, jeVoditelj }) {
     setSalje(false)
   }
   const obrisi = async () => {
-    if (!window.confirm('Ukloniti upute iz videa s ovog zadatka?')) return
+    if (!window.confirm(t('NalogDetalj.vuPotvrdaUkloni'))) return
     try { await api.videoUputeObrisi(z.id); setV({ nema: true }) } catch (er) { setGreska(er.message) }
   }
 
-  const oznaka = status === 'gotovo' ? '📺 Upute iz videa'
-    : status === 'obrada' ? (v && !v.video_id ? '🔍 Tražim video…' : '📺 Slažem upute iz videa…')
-      : status === 'greska' ? '📺 Upute: greška' : '📺 + Video upute'
+  const oznaka = status === 'gotovo' ? t('NalogDetalj.vuUpute')
+    : status === 'obrada' ? (v && !v.video_id ? t('NalogDetalj.vuTrazim') : t('NalogDetalj.vuSlazem'))
+      : status === 'greska' ? t('NalogDetalj.vuGreska') : t('NalogDetalj.vuDodaj')
   const u = v?.upute
   return (
     <div className={'vu-blok' + (otvoreno ? ' otv' : '')}>
@@ -727,20 +732,20 @@ function VideoUpute({ z, jeVoditelj }) {
         <div className="vu-panel">
           {greska && <div className="vu-gr">{greska}</div>}
           {status === 'obrada' && <div className="vu-info">⏳ {v && !v.video_id
-            ? 'Tražim video baš za ovaj kamion i posao — traje do 2 minute.'
-            : 'Čitam titlove i slažem korake — traje do minute.'}</div>}
+            ? t('NalogDetalj.vuTrazimInfo')
+            : t('NalogDetalj.vuCitamInfo')}</div>}
           {status === 'greska' && <div className="vu-gr">{v?.greska}</div>}
           {status === 'gotovo' && u && (
             <div className="vu-upute">
               <div className="vu-nasl">{u.naslov}</div>
               {u.sazetak && <div className="vu-saz">{u.sazetak}</div>}
               {u.odgovara
-                ? <div className="vu-voz">✅ Video za ovaj kamion: {u.video_vozilo} ({u.vozilo})</div>
-                : <div className="vu-gr">Upute nisu provjerene za ovaj kamion — mehaničar ih ne vidi. Zalijepi video ponovno.</div>}
+                ? <div className="vu-voz">✅ {t('NalogDetalj.vuVideoZa', { video: u.video_vozilo, vozilo: u.vozilo })}</div>
+                : <div className="vu-gr">{t('NalogDetalj.vuNeprovjereno')}</div>}
               {u.upozorenja?.length > 0 && (
-                <div className="vu-upoz"><b>⚠️ Pazi:</b><ul>{u.upozorenja.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
+                <div className="vu-upoz"><b>{t('NalogDetalj.vuPazi')}</b><ul>{u.upozorenja.map((x, i) => <li key={i}>{x}</li>)}</ul></div>
               )}
-              <div className="vu-pod">Koraci</div>
+              <div className="vu-pod">{t('NalogDetalj.vuKoraci')}</div>
               <ol className="vu-kor">
                 {u.koraci.map((k, i) => (
                   <li key={i}>
@@ -750,31 +755,31 @@ function VideoUpute({ z, jeVoditelj }) {
                 ))}
               </ol>
               {u.dijelovi?.length > 0 && (<>
-                <div className="vu-pod">Dijelovi</div>
+                <div className="vu-pod">{t('NalogDetalj.vuDijelovi')}</div>
                 <ul>{u.dijelovi.map((d, i) => <li key={i}>{d.naziv}{d.kolicina ? ` · ${d.kolicina}` : ''}{d.oe && <span className="vu-oe"> OE {d.oe}</span>}</li>)}</ul>
               </>)}
               {u.alat?.length > 0 && (<>
-                <div className="vu-pod">Alat</div>
+                <div className="vu-pod">{t('NalogDetalj.vuAlat')}</div>
                 <ul>{u.alat.map((x, i) => <li key={i}>{x}</li>)}</ul>
               </>)}
               {u.momenti?.length > 0 && (<>
-                <div className="vu-pod">Momenti pritezanja</div>
+                <div className="vu-pod">{t('NalogDetalj.vuMomenti')}</div>
                 <ul>{u.momenti.map((m, i) => <li key={i}>{m.sto}: <b>{m.vrijednost}</b></li>)}</ul>
               </>)}
-              <a className="vu-video" href={ytLink(v.video_id, 0)} target="_blank" rel="noreferrer">▶ {v.naslov || 'Pogledaj video'}</a>
+              <a className="vu-video" href={ytLink(v.video_id, 0)} target="_blank" rel="noreferrer">▶ {v.naslov || t('NalogDetalj.vuPogledaj')}</a>
             </div>
           )}
           {jeVoditelj && (
             <form className="vu-unos" onSubmit={posalji}>
-              <input type="url" inputMode="url" placeholder="Zalijepi YouTube link (npr. zamjena pločica Scania R450)"
+              <input type="url" inputMode="url" placeholder={t('NalogDetalj.vuPlaceholder')}
                 value={unos} onChange={(e) => setUnos(e.target.value)} />
               <button type="submit" className="vu-btn" disabled={salje || !unos.trim()}>
-                {salje ? 'Šaljem…' : status ? 'Zamijeni video' : 'Složi upute'}
+                {salje ? t('NalogDetalj.saljem') : status ? t('NalogDetalj.vuZamijeni') : t('NalogDetalj.vuSlozi')}
               </button>
               <button type="button" className="vu-btn vu-btn-zeleni" disabled={salje || status === 'obrada'} onClick={nadji}>
-                🔍 Nađi video
+                {t('NalogDetalj.vuNadji')}
               </button>
-              {status && <button type="button" className="vu-btn vu-btn-sivi" onClick={obrisi}>Ukloni</button>}
+              {status && <button type="button" className="vu-btn vu-btn-sivi" onClick={obrisi}>{t('NalogDetalj.vuUkloni')}</button>}
             </form>
           )}
         </div>
@@ -808,10 +813,10 @@ function DodajZadatak({ nalogId, opId, naGotovo }) {
     if (e) e.preventDefault()
     if (sprema) return
     const tekst = ((poljeRef.current && poljeRef.current.value) || opis || '').trim()
-    if (!tekst) { setGreska('Upiši opis zadatka.'); return }
+    if (!tekst) { setGreska(t('NalogDetalj.upisiOpisZad')); return }
     setSprema(true); setGreska('')
     try { await api.dodajZadatak(nalogId, opId, tekst); setOpis(''); naGotovo() }
-    catch (err) { setGreska(err.message || 'Zadatak nije spremljen — pokušaj ponovno.') }
+    catch (err) { setGreska(err.message || t('NalogDetalj.zadNijeSpremljen')) }
     finally { setSprema(false) }
   }
   return (
@@ -821,7 +826,7 @@ function DodajZadatak({ nalogId, opId, naGotovo }) {
           placeholder={t('op.noviZadatak')} enterKeyHint="done" />
         <MikrofonGumb naslov={t('op.diktirajZadatak')} onTekst={(tekst) => setOpis((v) => (v ? v + ' ' : '') + tekst)} />
         <button type="submit" className="btn sekund mali" disabled={sprema}>
-          {sprema ? 'Spremam…' : t('op.zadatak')}
+          {sprema ? t('common.spremam') : t('op.zadatak')}
         </button>
       </div>
       {greska && <div className="greska" style={{ marginTop: 6 }}>{greska}</div>}
@@ -832,17 +837,19 @@ function DodajZadatak({ nalogId, opId, naGotovo }) {
 // --- Utrošeni dijelovi (izdatnice) na nalogu → vozilo / trošak po vozilu ---
 // Oznake statusa narudžbe (dio za naručiti)
 const NAR_STATUS = {
-  trazeno: { t: '🟠 za naručiti', c: '#b45309', b: '#fff2db' },
-  naruceno: { t: '🔵 naručeno', c: '#1d4ed8', b: '#e5edff' },
-  stiglo: { t: '🟢 stiglo', c: '#047857', b: '#dcfce7' },
+  trazeno: { k: 'NalogDetalj.narTrazeno', c: '#b45309', b: '#fff2db' },
+  naruceno: { k: 'NalogDetalj.narNaruceno', c: '#1d4ed8', b: '#e5edff' },
+  stiglo: { k: 'NalogDetalj.narStiglo', c: '#047857', b: '#dcfce7' },
 }
 function NarStatusBadge({ s }) {
+  const { t } = useT()
   const o = NAR_STATUS[s] || NAR_STATUS.trazeno
-  return <span style={{ fontSize: 11, fontWeight: 700, color: o.c, background: o.b, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>{o.t}</span>
+  return <span style={{ fontSize: 11, fontWeight: 700, color: o.c, background: o.b, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>{t(o.k)}</span>
 }
 
 // Unos dijelova za naručiti iz radnog naloga (ide u karticu „Narudžbe" skladištara).
 function NarudzbeBlok({ nalogId, gb, naGresku }) {
+  const { t } = useT()
   const [lista, setLista] = useState(null)
   const [naziv, setNaziv] = useState('')
   const [kataloski, setKataloski] = useState('')
@@ -879,10 +886,10 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
 
   const dodaj = async () => {
     const nz = naziv.trim()
-    const k = Number(kol); if (!(k > 0)) return naGresku('Količina mora biti veća od 0.')
+    const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     // Naziv nije obavezan — ali mora postojati bar nešto (naziv/kataloški/napomena/slika).
     if (!nz && !kataloski.trim() && !napomena.trim() && fotke.length === 0)
-      return naGresku('Upiši barem naziv, kataloški broj, napomenu ili dodaj sliku.')
+      return naGresku(t('NalogDetalj.upisiBarem'))
     setRadi(true)
     try {
       await api.dodajNarudzbu(nalogId, { naziv: nz, kataloski: kataloski.trim() || null, kolicina: k, jmj: jmj.trim() || 'kom', napomena: napomena.trim() || null, fotografije: fotke })
@@ -895,7 +902,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
   const obrisi = (id) => {
     const st = (lista || []).find((x) => x.id === id)
     pon.odgodi({
-      opis: `Obrisana narudžba „${(st && (st.naziv || st.kataloski)) || 'dio'}"`, kljuc: 'nar:' + id,
+      opis: t('NalogDetalj.zabObrisanaNar', { naziv: (st && (st.naziv || st.kataloski)) || t('NalogDetalj.dio') }), kljuc: 'nar:' + id,
       izvrsi: () => api.obrisiNarudzbu(id), nakon: ucitaj, naGresku,
     })
   }
@@ -905,34 +912,34 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
       {editorRed.length > 0 && (
         <SlikaEditor key={editorRed.length} file={editorRed[0]} onGotovo={editorGotovo} onOdustani={editorPreskoci} />
       )}
-      <div className="sekcija-naslov">📦 Dijelovi za naručiti {gb ? `· GB ${gb}` : ''}</div>
+      <div className="sekcija-naslov">📦 {t('NalogDetalj.dijeloviZaNarucit')} {gb ? `· GB ${gb}` : ''}</div>
       <div className="karta">
-        <input value={naziv} placeholder="što treba naručiti (naziv dijela, opcijski)…" onChange={(e) => setNaziv(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+        <input value={naziv} placeholder={t('NalogDetalj.phNarNaziv')} onChange={(e) => setNaziv(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <div style={{ flex: 2 }}><label className="meta">Kataloški broj</label><input value={kataloski} onChange={(e) => setKataloski(e.target.value)} placeholder="opcijski" style={{ width: '100%', boxSizing: 'border-box' }} /></div>
-          <div style={{ flex: 1 }}><label className="meta">Količina</label><input type="number" step="any" value={kol} onChange={(e) => setKol(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
-          <div style={{ width: 70 }}><label className="meta">JMJ</label><input value={jmj} onChange={(e) => setJmj(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          <div style={{ flex: 2 }}><label className="meta">{t('NalogDetalj.kataloskiBroj')}</label><input value={kataloski} onChange={(e) => setKataloski(e.target.value)} placeholder={t('NalogDetalj.opcijski')} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.kolicina')}</label><input type="number" step="any" value={kol} onChange={(e) => setKol(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          <div style={{ width: 70 }}><label className="meta">{t('NalogDetalj.jmj')}</label><input value={jmj} onChange={(e) => setJmj(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
         </div>
-        <input value={napomena} placeholder="napomena (opcijski)…" onChange={(e) => setNapomena(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8 }} />
+        <input value={napomena} placeholder={t('NalogDetalj.phNapomena')} onChange={(e) => setNapomena(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8 }} />
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
-          <button className="btn mali" type="button" disabled={slanjeSlike} onClick={() => fileRef.current && fileRef.current.click()}>{slanjeSlike ? 'Učitavam…' : '📷 Poslikaj dio'}</button>
+          <button className="btn mali" type="button" disabled={slanjeSlike} onClick={() => fileRef.current && fileRef.current.click()}>{slanjeSlike ? t('common.ucitavam') : t('NalogDetalj.poslikajDio')}</button>
           {fotke.map((f, i) => (
             <span key={i} style={{ position: 'relative', display: 'inline-block' }}>
               <img src={medijUrl(f)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line, #ddd)' }} />
               <span onClick={() => makniSliku(i)} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 18, height: 18, fontSize: 12, lineHeight: '18px', textAlign: 'center', cursor: 'pointer' }}>×</span>
             </span>
           ))}
-          <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={dodaj}>➕ Dodaj u narudžbe</button>
+          <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={dodaj}>{t('NalogDetalj.dodajUNarudzbe')}</button>
         </div>
 
-        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>Još nema upisanih dijelova za naručiti.</p> : (
+        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaNarudzbi')}</p> : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 10 }}>
             <tbody>
               {vidljivo.map((i) => (
                 <tr key={i.id} style={{ borderTop: '1px solid var(--line, #eee)' }}>
                   <td style={{ padding: '4px 6px' }}>
-                    {i.naziv || <em className="meta">bez naziva</em>}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
+                    {i.naziv || <em className="meta">{t('NalogDetalj.bezNaziva')}</em>}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
                     {i.napomena ? <div className="meta">{i.napomena}</div> : null}
                     {(i.fotografije || []).length > 0 && (
                       <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
@@ -956,6 +963,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
 }
 
 function IzdatniceBlok({ nalogId, gb, naGresku }) {
+  const { t } = useT()
   const [lista, setLista] = useState(null)
   const [artikl, setArtikl] = useState(null)
   const [q, setQ] = useState('')
@@ -980,8 +988,8 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
     catch (e) { naGresku(e.message) }
   }
   const dodaj = async () => {
-    if (!artikl) return naGresku('Odaberi artikl iz Aprossa.')
-    const k = Number(kol); if (!(k > 0)) return naGresku('Količina mora biti veća od 0.')
+    if (!artikl) return naGresku(t('NalogDetalj.izdOdaberiArtikl'))
+    const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     setRadi(true)
     try {
       await api.dodajIzdatnicu(nalogId, { artikl_sifra: artikl.sifra, artikl_naziv: artikl.naziv, kataloski: artikl.kataloskiBroj || null, jmj: artikl.jmj || 'kom', kolicina: k, cijena: cijena === '' ? null : Number(cijena) })
@@ -994,7 +1002,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
   const obrisi = (id) => {
     const st = (lista || []).find((x) => x.id === id)
     pon.odgodi({
-      opis: `Obrisan dio „${(st && st.artikl_naziv) || 'dio'}"`, kljuc: 'izd:' + id,
+      opis: t('NalogDetalj.zabObrisanDio', { naziv: (st && st.artikl_naziv) || t('NalogDetalj.dio') }), kljuc: 'izd:' + id,
       izvrsi: () => api.obrisiIzdatnicu(nalogId, id), nakon: ucitaj, naGresku,
     })
   }
@@ -1003,10 +1011,10 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
 
   return (
     <>
-      <div className="sekcija-naslov">🧰 Utrošeni dijelovi {gb ? `· GB ${gb}` : ''}</div>
+      <div className="sekcija-naslov">🧰 {t('NalogDetalj.utroseniDijelovi')} {gb ? `· GB ${gb}` : ''}</div>
       <div className="karta">
         <div style={{ position: 'relative' }}>
-          <input value={q} placeholder="šifra, naziv ili kat. broj dijela (Apross)…" onChange={(e) => run(e.target.value)} onFocus={() => setOpen(true)}
+          <input value={q} placeholder={t('NalogDetalj.phArtikl')} onChange={(e) => run(e.target.value)} onFocus={() => setOpen(true)}
             onKeyDown={(e) => {
               // Enter = uzmi prvi pogodak (kod unosa po šifri to je točna šifra)
               if (e.key !== 'Enter' || !rez.length) return
@@ -1023,19 +1031,19 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                   <b style={{ color: 'var(--muted, #666)', marginRight: 6 }}>{a.sifra}</b>{a.naziv}{a.kataloskiBroj ? ` · ${a.kataloskiBroj}` : ''}
                 </div>
               ))}
-              <div onClick={kreirajNovi} style={{ padding: '7px 8px', cursor: 'pointer', borderTop: '1px solid var(--line, #eee)', fontSize: 13, color: 'var(--plava, #2563eb)', fontWeight: 600 }}>➕ Kreiraj novi artikl: „{q.trim()}"</div>
+              <div onClick={kreirajNovi} style={{ padding: '7px 8px', cursor: 'pointer', borderTop: '1px solid var(--line, #eee)', fontSize: 13, color: 'var(--plava, #2563eb)', fontWeight: 600 }}>➕ {t('NalogDetalj.kreirajArtikl', { q: q.trim() })}</div>
             </div>
           )}
         </div>
-        {artikl && <div className="meta" style={{ color: 'var(--zelena, green)', marginTop: 4 }}>✓ {artikl.naziv} (šifra {artikl.sifra})</div>}
+        {artikl && <div className="meta" style={{ color: 'var(--zelena, green)', marginTop: 4 }}>✓ {t('NalogDetalj.artiklOdabran', { naziv: artikl.naziv, sifra: artikl.sifra })}</div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-          <div style={{ flex: 1 }}><label className="meta">Količina</label><input type="number" step="any" value={kol} onChange={(e) => setKol(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
-          <div style={{ flex: 1 }}><label className="meta">Cijena (EUR)</label><input type="number" step="any" value={cijena} onChange={(e) => setCijena(e.target.value)} placeholder="opcijski" style={{ width: '100%', boxSizing: 'border-box' }} /></div>
-          <div style={{ alignSelf: 'flex-end' }}><button className="btn mali" disabled={radi || !artikl} onClick={dodaj}>➕ Dodaj</button></div>
+          <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.kolicina')}</label><input type="number" step="any" value={kol} onChange={(e) => setKol(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.cijenaEur')}</label><input type="number" step="any" value={cijena} onChange={(e) => setCijena(e.target.value)} placeholder={t('NalogDetalj.opcijski')} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          <div style={{ alignSelf: 'flex-end' }}><button className="btn mali" disabled={radi || !artikl} onClick={dodaj}>➕ {t('NalogDetalj.dodaj')}</button></div>
         </div>
-        {!gb && <p className="meta" style={{ color: 'var(--crvena)' }}>Nalog nema vozilo — izdatnica se neće vezati na GB.</p>}
+        {!gb && <p className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.nemaVozila')}</p>}
 
-        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>Još nema utrošenih dijelova.</p> : (
+        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaUtrosenih')}</p> : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 10 }}>
             <tbody>
               {vidljivo.map((i) => (
@@ -1044,12 +1052,12 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {i.apross_broj
-                      ? <span className="meta" style={{ color: 'var(--zelena, green)' }} title="Poslano u Apross">✓ #{i.apross_broj}</span>
+                      ? <span className="meta" style={{ color: 'var(--zelena, green)' }} title={t('NalogDetalj.poslanoUApross')}>✓ #{i.apross_broj}</span>
                       : <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span>}
                   </td>
                 </tr>
               ))}
-              <tr><td style={{ padding: '6px', fontWeight: 700 }}>Ukupno</td><td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{eur(ukupno)}</td><td /></tr>
+              <tr><td style={{ padding: '6px', fontWeight: 700 }}>{t('NalogDetalj.ukupno')}</td><td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{eur(ukupno)}</td><td /></tr>
             </tbody>
           </table>
         )}
@@ -1064,6 +1072,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
 // Slanje neposlanih utrošenih dijelova u Apross kao JEDNE izdatnice na teret vozila
 // (mjesto troška = garažni broj — šifra mjesta troška u Aprossu je GB; može se i ručno odabrati).
 function IzdatnicaApross({ nalogId, brojNeposlanih, onPoslano, naGresku }) {
+  const { t } = useT()
   const [otv, setOtv] = useState(false)
   const [prip, setPrip] = useState(null)
   const [skl, setSkl] = useState([])
@@ -1092,12 +1101,12 @@ function IzdatnicaApross({ nalogId, brojNeposlanih, onPoslano, naGresku }) {
     try { setMtRez(await api.arossMjestaTroska(v)) } catch { setMtRez([]) }
   }
   const posalji = async () => {
-    if (!sklId) return naGresku('Odaberi skladište.')
-    if (!mt) return naGresku('Odaberi mjesto troška (vozilo).')
+    if (!sklId) return naGresku(t('NalogDetalj.odaberiSkladiste'))
+    if (!mt) return naGresku(t('NalogDetalj.odaberiMT'))
     setRadi(true); setPoruka('')
     try {
       const r = await api.arossPosaljiIzdatnicu({ nalog_id: nalogId, sifra_skladista: Number(sklId), sifra_mjesta_troska: mt.sifra, datum })
-      setPoruka(`✓ Poslano u Apross — izdatnica #${r.erp_broj_izdatnice}${r.erp_mjesto_troska ? ' · ' + r.erp_mjesto_troska : ''}`)
+      setPoruka(`✓ ${t('NalogDetalj.poslanoApross', { broj: r.erp_broj_izdatnice })}${r.erp_mjesto_troska ? ' · ' + r.erp_mjesto_troska : ''}`)
       setOtv(false); onPoslano && onPoslano()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
@@ -1105,23 +1114,23 @@ function IzdatnicaApross({ nalogId, brojNeposlanih, onPoslano, naGresku }) {
   return (
     <div style={{ marginTop: 10, borderTop: '1px solid var(--line, #eee)', paddingTop: 8 }}>
       {poruka && <div className="meta" style={{ color: 'var(--zelena, green)', marginBottom: 6 }}>{poruka}</div>}
-      <div style={{ cursor: 'pointer', fontWeight: 700 }} onClick={() => setOtv(!otv)}>📤 Pošalji u Apross ({brojNeposlanih}) {otv ? '▾' : '▸'}</div>
+      <div style={{ cursor: 'pointer', fontWeight: 700 }} onClick={() => setOtv(!otv)}>📤 {t('NalogDetalj.posaljiUApross', { n: brojNeposlanih })} {otv ? '▾' : '▸'}</div>
       {otv && (
         <div style={{ marginTop: 8 }}>
-          {prip && !prip.povezano && <p className="meta" style={{ color: 'var(--crvena)' }}>Apross nije povezan (Šifrarnik → Integracije).</p>}
-          {prip && prip.bez_sifre > 0 && <p className="meta">{prip.bez_sifre} stavki nema Apross šifru — one se ne šalju.</p>}
-          <label className="meta">Skladište</label>
+          {prip && !prip.povezano && <p className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.apNijePovezan')}</p>}
+          {prip && prip.bez_sifre > 0 && <p className="meta">{t('NalogDetalj.bezSifre', { n: prip.bez_sifre })}</p>}
+          <label className="meta">{t('NalogDetalj.skladiste')}</label>
           <select value={sklId} onChange={(e) => setSklId(e.target.value)} style={{ width: '100%', marginBottom: 8 }}>
-            <option value="">— odaberi skladište —</option>
+            <option value="">{t('NalogDetalj.odaberiSkladisteOpt')}</option>
             {skl.map((s) => <option key={s.sifra} value={s.sifra}>{s.naziv}</option>)}
           </select>
-          <label className="meta">Mjesto troška (vozilo)</label>
+          <label className="meta">{t('NalogDetalj.mjestoTroska')}</label>
           {mt
-            ? <div style={{ marginBottom: 8 }}><b>GB {mt.sifra} · {mt.naziv}</b>{mt.sektor ? <span className="meta"> · {mt.sektor}</span> : ''} <span className="x" style={{ cursor: 'pointer', marginLeft: 6 }} onClick={() => { setMt(null); setMtQ('') }}>promijeni</span></div>
+            ? <div style={{ marginBottom: 8 }}><b>GB {mt.sifra} · {mt.naziv}</b>{mt.sektor ? <span className="meta"> · {mt.sektor}</span> : ''} <span className="x" style={{ cursor: 'pointer', marginLeft: 6 }} onClick={() => { setMt(null); setMtQ('') }}>{t('NalogDetalj.promijeni')}</span></div>
             : (
               <div style={{ position: 'relative', marginBottom: 8 }}>
-                {prip && prip.povezano && !prip.mjesto_troska && <p className="meta" style={{ color: 'var(--crvena)', margin: '0 0 4px' }}>{prip.gb ? `GB ${prip.gb}` : 'Vozilo'} nije pronađen među mjestima troška u Aprossu — odaberi ručno.</p>}
-                <input value={mtQ} placeholder="traži GB ili registraciju…" onChange={(e) => traziMt(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
+                {prip && prip.povezano && !prip.mjesto_troska && <p className="meta" style={{ color: 'var(--crvena)', margin: '0 0 4px' }}>{prip.gb ? t('NalogDetalj.nijePronadenGb', { gb: prip.gb }) : t('NalogDetalj.nijePronadenVozilo')}</p>}
+                <input value={mtQ} placeholder={t('NalogDetalj.phTraziGb')} onChange={(e) => traziMt(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} />
                 {mtRez.length > 0 && (
                   <div style={{ position: 'absolute', zIndex: 20, background: 'var(--karta, #fff)', border: '1px solid var(--line, #ccc)', borderRadius: 8, width: '100%', maxHeight: 200, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.12)' }}>
                     {mtRez.map((m) => (
@@ -1133,10 +1142,10 @@ function IzdatnicaApross({ nalogId, brojNeposlanih, onPoslano, naGresku }) {
                 )}
               </div>
             )}
-          <label className="meta">Datum</label>
+          <label className="meta">{t('NalogDetalj.datum')}</label>
           <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginBottom: 8 }} />
-          <button className="btn" disabled={radi || !sklId || !mt} onClick={posalji}>{radi ? 'Šaljem…' : '📤 Pošalji izdatnicu'}</button>
-          <p className="meta" style={{ marginBottom: 0 }}>Svi neposlani dijelovi idu kao jedna izdatnica; Apross vraća broj, a poslane stavke se više ne mogu brisati.</p>
+          <button className="btn" disabled={radi || !sklId || !mt} onClick={posalji}>{radi ? t('NalogDetalj.saljem') : t('NalogDetalj.posaljiIzdatnicu')}</button>
+          <p className="meta" style={{ marginBottom: 0 }}>{t('NalogDetalj.izdatnicaOpis')}</p>
         </div>
       )}
     </div>

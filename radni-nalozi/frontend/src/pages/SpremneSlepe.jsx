@@ -80,7 +80,7 @@ export default function SpremneSlepe() {
                   <span className="sp-gps">
                     {k.udaljenost_m != null
                       ? `📍 ${(k.udaljenost_m / 1000).toFixed(1)} km`
-                      : (k.ima_gps ? '📍 radiona' : t('spremne.nemaGps'))}
+                      : (k.ima_gps ? t('SpremneSlepe.radiona') : t('spremne.nemaGps'))}
                   </span>
                 )}
               </div>
@@ -225,12 +225,12 @@ function UpisRed({ s, parkinzi, nav, onGotovo }) {
     if (!lok.trim()) { setGreska(t('spremne.lokObavezna')); return }
     setRadi(true); setGreska('')
     try { await api.postaviStatusVozila(s.gb, { status: 'spremno', lokacija: lok.trim() }); onGotovo() }
-    catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
   const pokvareno = async () => {
     setRadi(true); setGreska('')
     try { await api.postaviStatusVozila(s.gb, { status: 'pokvareno' }); onGotovo() }
-    catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
 
   return (

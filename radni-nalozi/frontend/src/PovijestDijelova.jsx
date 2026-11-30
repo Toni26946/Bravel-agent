@@ -76,7 +76,7 @@ function DodajZamjenu({ voziloId, nalogId, naSpremljeno, naOdustani, naGresku })
   const [radi, setRadi] = useState(false)
 
   const spremi = async () => {
-    if (!naziv.trim()) { naGresku('Upišite naziv dijela.'); return }
+    if (!naziv.trim()) { naGresku(t('PovijestDijelova.upisiNaziv')); return }
     setRadi(true); naGresku('')
     try {
       await api.dodajZamjenuDijela(voziloId, {

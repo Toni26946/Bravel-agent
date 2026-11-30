@@ -7,6 +7,11 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 
+// Tekst s **podebljanim** dijelovima (prijevodi čuvaju cijele rečenice).
+function Jako({ tekst }) {
+  return tekst.split('**').map((d, i) => (i % 2 ? <strong key={i}>{d}</strong> : <span key={i}>{d}</span>))
+}
+
 // AI Poslovođa — Faza 1: Učinak (shadow), Norme (cijene posla), Postavke.
 export default function Poslovodja() {
   const { t } = useT()
@@ -23,8 +28,8 @@ export default function Poslovodja() {
       <div className="pos-tabovi no-print" style={{ marginBottom: 10 }}>
         <button className={'pos-tab' + (tab === 'ucinak' ? ' akt' : '')} onClick={() => setTab('ucinak')}>📊 {t('pos.ucinak')}</button>
         <button className={'pos-tab' + (tab === 'ljestvica' ? ' akt' : '')} onClick={() => setTab('ljestvica')}>🏆 {t('pos.ljestvica')}</button>
-        <button className={'pos-tab' + (tab === 'klik' ? ' akt' : '')} onClick={() => setTab('klik')}>✅ Klik-bonus</button>
-        <button className={'pos-tab' + (tab === 'sumnjivo' ? ' akt' : '')} onClick={() => setTab('sumnjivo')}>⏱️ Sumnjivo brzi</button>
+        <button className={'pos-tab' + (tab === 'klik' ? ' akt' : '')} onClick={() => setTab('klik')}>{t('Poslovodja.tabKlik')}</button>
+        <button className={'pos-tab' + (tab === 'sumnjivo' ? ' akt' : '')} onClick={() => setTab('sumnjivo')}>{t('Poslovodja.tabSumnjivo')}</button>
         <button className={'pos-tab' + (tab === 'norme' ? ' akt' : '')} onClick={() => setTab('norme')}>💶 {t('pos.norme')}</button>
         <button className={'pos-tab' + (tab === 'postavke' ? ' akt' : '')} onClick={() => setTab('postavke')}>⚙️ {t('pos.postavke')}</button>
       </div>
@@ -129,6 +134,7 @@ function Ljestvica({ t }) {
 }
 
 function KlikBonus({ voditelj }) {
+  const { t } = useT()
   const [dana, setDana] = useState(30)
   const [d, setD] = useState(null)
   const [pool, setPool] = useState('')
@@ -141,36 +147,34 @@ function KlikBonus({ voditelj }) {
   const eur = (x) => (x || 0).toLocaleString('hr-HR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
   const spremiPool = async () => {
     await api.klikPostavke({ pool: Number(pool) || 0 })
-    setPoruka('Spremljeno'); setTimeout(() => setPoruka(''), 2000); ucitaj(dana)
+    setPoruka(t('Poslovodja.spremljeno')); setTimeout(() => setPoruka(''), 2000); ucitaj(dana)
   }
   return (
     <div>
       <p className="meta" style={{ marginTop: 0 }}>
-        Tko ujutro klikne na vrijeme. Pravilo: poruka do <strong>{d?.cutoff || '07:00'}</strong> → mora stisnuti
-        (Počinjem/Gotovo) do <strong>{d?.deadline || '07:10'}</strong>. Kašnjenje/propust = prekršaj. Pool se dijeli
-        po disciplini; izgubljeno ide onima bez prekršaja.
+        <Jako tekst={t('Poslovodja.klikOpis', { cutoff: d?.cutoff || '07:00', deadline: d?.deadline || '07:10' })} />
       </p>
       <div className="vz-filteri" style={{ marginBottom: 8 }}>
         {[30, 90, 180].map((n) => (
-          <button key={n} className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{n} dana</button>
+          <button key={n} className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{n} {t('pos.dana')}</button>
         ))}
       </div>
       {voditelj && (
         <div className="btn-red no-print" style={{ marginBottom: 8, gap: 8, alignItems: 'center' }}>
-          <span className="meta">Mjesečni pool (€):</span>
+          <span className="meta">{t('Poslovodja.mjesecniPool')}</span>
           <input className="pos-min" type="number" min="0" step="50" value={pool} onChange={(e) => setPool(e.target.value)} style={{ width: 120 }} />
-          <button className="btn sekund mali" onClick={spremiPool}>Spremi pool</button>
+          <button className="btn sekund mali" onClick={spremiPool}>{t('Poslovodja.spremiPool')}</button>
           {poruka && <span className="uspjeh">{poruka}</span>}
         </div>
       )}
-      <div className="pos-shadow">🧪 Shadow — samo mjerenje, stvarna plaća se ne mijenja.</div>
+      <div className="pos-shadow">{t('Poslovodja.shadowKlik')}</div>
       {d === null ? <Spinner /> : d.redovi.length === 0 ? (
-        <p className="meta">Još nema podataka — bilježi se od sad (svako jutarnje slanje poveznice).</p>
+        <p className="meta">{t('Poslovodja.nemaPodataka')}</p>
       ) : (
         <div className="karta">
           <table className="di-tab">
             <thead>
-              <tr><th>#</th><th>Serviser</th><th>Jutara</th><th>Na vrijeme</th><th>Prekršaji</th><th>%</th><th>Bonus</th></tr>
+              <tr><th>#</th><th>{t('pos.radnik')}</th><th>{t('Poslovodja.thJutara')}</th><th>{t('Poslovodja.thNaVrijeme')}</th><th>{t('Poslovodja.thPrekrsaji')}</th><th>%</th><th>{t('Poslovodja.thBonus')}</th></tr>
             </thead>
             <tbody>
               {d.redovi.map((r) => (
@@ -193,6 +197,7 @@ function KlikBonus({ voditelj }) {
 }
 
 function SumnjivoBrzi() {
+  const { t } = useT()
   const [dana, setDana] = useState(1)
   const [prag, setPrag] = useState(120)
   const [d, setD] = useState(null)
@@ -202,26 +207,26 @@ function SumnjivoBrzi() {
   return (
     <div>
       <p className="meta" style={{ marginTop: 0 }}>
-        Zadaci koje je mehaničar označio gotovima, a proveo na njima manje od praga — za uočiti „kliknuo gotovo, a nije radio".
+        {t('Poslovodja.sumnjivoOpis')}
       </p>
       <div className="vz-filteri" style={{ marginBottom: 8 }}>
         {[1, 3, 7, 30].map((n) => (
-          <button key={n} className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{n === 1 ? 'danas' : n + ' dana'}</button>
+          <button key={n} className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{n === 1 ? t('Poslovodja.danas') : t('Poslovodja.nDana', { n })}</button>
         ))}
       </div>
       <div className="vz-filteri" style={{ marginBottom: 8 }}>
-        <span className="meta" style={{ alignSelf: 'center', marginRight: 4 }}>Prag (manje od):</span>
+        <span className="meta" style={{ alignSelf: 'center', marginRight: 4 }}>{t('Poslovodja.prag')}</span>
         {[60, 120, 300, 600].map((s) => (
           <button key={s} className={'vz-fil' + (prag === s ? ' akt' : '')} onClick={() => setPrag(s)}>{s < 120 ? s + ' s' : (s / 60) + ' min'}</button>
         ))}
       </div>
       {d === null ? <Spinner /> : d.redovi.length === 0 ? (
-        <p className="meta">Nema sumnjivo brzih završetaka u odabranom razdoblju. 👍</p>
+        <p className="meta">{t('Poslovodja.nemaSumnjivih')}</p>
       ) : (
         <div className="karta">
           <table className="di-tab">
             <thead>
-              <tr><th>GB</th><th>Operacija</th><th>Mehaničar</th><th>Trajanje</th><th>Norma</th><th>Kraj</th></tr>
+              <tr><th>GB</th><th>{t('nadzor.operacija')}</th><th>{t('Poslovodja.thMehanicar')}</th><th>{t('nadzor.trajanje')}</th><th>{t('pos.normaMin')}</th><th>{t('Poslovodja.thKraj')}</th></tr>
             </thead>
             <tbody>
               {d.redovi.map((r) => (
@@ -229,7 +234,7 @@ function SumnjivoBrzi() {
                   <td><strong>{r.gb || '—'}</strong>{r.registracija ? <div className="meta">{r.registracija}</div> : null}<ZadnjiVozac gb={r.gb} prefiks="" style={{ display: 'block', fontSize: 12 }} /></td>
                   <td>{r.kategorija}{r.opis ? <div className="meta">{r.opis}</div> : null}</td>
                   <td>{(r.mehanicari || []).join(', ') || '—'}</td>
-                  <td style={{ color: '#b3261e', fontWeight: 700, whiteSpace: 'nowrap' }}>{mmss(r.trajanje_sek)}{!r.pokrenuo && <div className="meta">bez „Počinjem"</div>}</td>
+                  <td style={{ color: '#b3261e', fontWeight: 700, whiteSpace: 'nowrap' }}>{mmss(r.trajanje_sek)}{!r.pokrenuo && <div className="meta">{t('Poslovodja.bezPocinjem')}</div>}</td>
                   <td className="meta" style={{ whiteSpace: 'nowrap' }}>{r.norma_min ? r.norma_min + ' min' : '—'}</td>
                   <td className="meta" style={{ whiteSpace: 'nowrap' }}>{vrijeme(r.kraj)}</td>
                 </tr>
@@ -238,7 +243,7 @@ function SumnjivoBrzi() {
           </table>
         </div>
       )}
-      <p className="meta" style={{ marginTop: 8 }}>Prikazani su samo zadaci s dodijeljenim mehaničarom. „bez Počinjem" = označeno gotovo bez pokretanja mjerača.</p>
+      <p className="meta" style={{ marginTop: 8 }}>{t('Poslovodja.sumnjivoNapomena')}</p>
     </div>
   )
 }

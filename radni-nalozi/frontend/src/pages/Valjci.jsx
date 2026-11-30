@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api } from '../api'
 import { useAuth } from '../auth'
+import { useT } from '../i18n'
 import { Spinner } from '../ui'
 
 // ZASEBNA aplikacija (/valjci, svoja ikona na mobitelu): bez izbornika portala,
@@ -19,13 +20,19 @@ const CRVENO = 'var(--crveno, #c62828)'
 const ZELENO_BG = '#e8f5e9'
 const ZELENO = '#2e7d32'
 
+// Tekst s **podebljanim** dijelovima (prijevodi čuvaju cijele rečenice).
+function Boldano({ tekst, stilovi = [] }) {
+  return tekst.split('**').map((d, i) => (i % 2 ? <b key={i} style={stilovi[(i - 1) / 2]}>{d}</b> : <span key={i}>{d}</span>))
+}
+
 function Razlika({ m, sitno }) {
+  const { t } = useT()
   if (!m) return null
   return (
     <span style={{
       display: 'inline-block', padding: sitno ? '1px 8px' : '2px 10px', borderRadius: 999, fontSize: sitno ? 12 : 13, fontWeight: 700,
       background: m.losa ? CRVENO : ZELENO_BG, color: m.losa ? '#fff' : ZELENO,
-    }}>razlika {Math.round(m.razlika)} %</span>
+    }}>{t('Valjci.razlika', { p: Math.round(m.razlika) })}</span>
   )
 }
 
@@ -40,6 +47,7 @@ function Traka({ vrijednost, max, desno }) {
 
 // Sila uživo na odabranoj osovini: velika najveća sila + traka trenutne sile.
 function Uzivo({ u }) {
+  const { t } = useT()
   const vrh = Math.max(u.max_l, u.max_d, 8000)
   const razlika = Math.max(u.max_l, u.max_d) ? Math.round(Math.abs(u.max_l - u.max_d) / Math.max(u.max_l, u.max_d) * 100) : null
   return (
@@ -52,7 +60,7 @@ function Uzivo({ u }) {
         <Traka vrijednost={u.d} max={vrh} desno />
       </div>
       <div style={{ textAlign: 'center', fontSize: 12, color: 'var(--muted)' }}>
-        kN · uživo{razlika !== null ? ` · razlika ${razlika} %` : ''}
+        {t('Valjci.kNUzivo')}{razlika !== null ? ` · ${t('Valjci.razlika', { p: razlika })}` : ''}
       </div>
     </div>
   )
@@ -73,6 +81,7 @@ function Rezultat({ m, naslov }) {
 }
 
 function Osovina({ o, odabrana, rucna, uzivo, onOdaberi, onRucna, zavrseno }) {
+  const { t } = useT()
   const mjeriSe = odabrana && uzivo
   return (
     <div onClick={zavrseno ? undefined : onOdaberi} style={{
@@ -83,14 +92,14 @@ function Osovina({ o, odabrana, rucna, uzivo, onOdaberi, onRucna, zavrseno }) {
       <div>
         <div style={{ fontSize: 17, fontWeight: 800 }}>{o.br}. os.</div>
         <div style={{ fontSize: 12, color: odabrana ? PLAVO : 'var(--muted)', fontWeight: odabrana ? 700 : 400 }}>
-          {odabrana ? (mjeriSe ? 'mjeri se…' : `koči — ${rucna ? 'ručna' : 'nožna'}`) : (o.radna || o.rucna ? 'izmjereno' : 'stisni')}
+          {odabrana ? (mjeriSe ? t('Valjci.mjeriSe') : t(rucna ? 'Valjci.kociRucna' : 'Valjci.kociNozna')) : (o.radna || o.rucna ? t('Valjci.izmjereno') : t('Valjci.stisni'))}
         </div>
       </div>
       <div style={{ minWidth: 0 }}>
         {mjeriSe ? <Uzivo u={uzivo} /> : (
           <>
-            {o.radna ? <Rezultat m={o.radna} /> : <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>{o.rucna ? '' : 'nožna nije izmjerena'}</div>}
-            {o.rucna && <Rezultat m={o.rucna} naslov="ručna" />}
+            {o.radna ? <Rezultat m={o.radna} /> : <div style={{ textAlign: 'center', fontSize: 13, color: 'var(--muted)' }}>{o.rucna ? '' : t('Valjci.noznaNijeIzmjerena')}</div>}
+            {o.rucna && <Rezultat m={o.rucna} naslov={t('Valjci.rucnaMala')} />}
           </>
         )}
       </div>
@@ -99,7 +108,7 @@ function Osovina({ o, odabrana, rucna, uzivo, onOdaberi, onRucna, zavrseno }) {
         style={{
           width: 72, margin: 0, padding: '8px 4px', fontSize: 13, fontWeight: 700,
           ...(odabrana && rucna ? { background: '#fff3cd', borderColor: '#e0a800', color: '#7a5600' } : {}),
-        }}>Ručna{odabrana && rucna ? ' ✓' : ''}</button>
+        }}>{t('Valjci.rucna')}{odabrana && rucna ? ' ✓' : ''}</button>
     </div>
   )
 }
@@ -112,35 +121,37 @@ const procitajVodic = () => { try { return localStorage.getItem(VODIC_KLJUC) ===
 const spremiVodic = (skriven) => { try { localStorage.setItem(VODIC_KLJUC, skriven ? '1' : '0') } catch { /* nije bitno */ } }
 
 function Vodic() {
+  const { t } = useT()
   const [skriven, setSkriven] = useState(procitajVodic)
   const promijeni = (v) => { setSkriven(v); spremiVodic(v) }
   if (skriven) {
     return (
       <button className="btn ghost" style={{ margin: '0 0 10px', padding: '8px 0', fontSize: 14 }}
-        onClick={() => promijeni(false)}>❓ Kako mjeriti?</button>
+        onClick={() => promijeni(false)}>{t('Valjci.kakoMjeritiGumb')}</button>
     )
   }
   const korak = { display: 'grid', gridTemplateColumns: '26px 1fr', gap: 6, marginBottom: 6, fontSize: 14, lineHeight: 1.35 }
   const br = { fontWeight: 800, color: PLAVO }
   return (
     <div className="card" style={{ marginBottom: 10, borderLeft: `4px solid ${PLAVO}`, padding: 12 }}>
-      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 8 }}>Kako mjeriti — PRVO stisni, PA koči</div>
-      <div style={korak}><span style={br}>1.</span><span>Stisni osovinu koja je na valjcima — postane <b style={{ color: PLAVO }}>plava</b>. Tek onda pokreni valjke.</span></div>
-      <div style={korak}><span style={br}>2.</span><span><b>Nožna kočnica:</b> samo osovina (bez „Ručna"). Piše „koči — nožna". Koči nožnom.</span></div>
-      <div style={korak}><span style={br}>3.</span><span><b>Ručna kočnica:</b> na toj osovini stisni <b>„Ručna"</b> (postane <b style={{ color: '#7a5600' }}>žuta ✓</b>) PRIJE nego povučeš ručnu.</span></div>
-      <div style={korak}><span style={br}>4.</span><span>Ne stišći ništa dok valjci mjere. Kad završe, rezultat ostane na plavoj osovini.</span></div>
-      <div style={korak}><span style={br}>5.</span><span>Sljedeća osovina: stisni je, pa pokreni valjke. Krivo izmjereno? Stisni istu osovinu i mjeri ponovno — novo mjerenje prepiše staro.</span></div>
-      <button className="btn ghost" style={{ margin: '6px 0 0', padding: '6px 0', fontSize: 13 }} onClick={() => promijeni(true)}>Razumijem — sakrij</button>
+      <div style={{ fontSize: 15, fontWeight: 800, marginBottom: 8 }}>{t('Valjci.vodicNaslov')}</div>
+      <div style={korak}><span style={br}>1.</span><span><Boldano tekst={t('Valjci.vodic1')} stilovi={[{ color: PLAVO }]} /></span></div>
+      <div style={korak}><span style={br}>2.</span><span><Boldano tekst={t('Valjci.vodic2')} /></span></div>
+      <div style={korak}><span style={br}>3.</span><span><Boldano tekst={t('Valjci.vodic3')} stilovi={[undefined, undefined, { color: '#7a5600' }]} /></span></div>
+      <div style={korak}><span style={br}>4.</span><span>{t('Valjci.vodic4')}</span></div>
+      <div style={korak}><span style={br}>5.</span><span>{t('Valjci.vodic5')}</span></div>
+      <button className="btn ghost" style={{ margin: '6px 0 0', padding: '6px 0', fontSize: 13 }} onClick={() => promijeni(true)}>{t('Valjci.razumijem')}</button>
     </div>
   )
 }
 
 // Traka iznad osovina: što je SAD odabrano i što treba napraviti.
 function SadKoraci({ s }) {
+  const { t } = useT()
   const v = s.vozila[s.odabrano_vozilo]
   if (!v) return null
   const mjeri = !!s.uzivo
-  const vrsta = s.rucna ? 'RUČNA' : 'NOŽNA'
+  const vrsta = t(s.rucna ? 'Valjci.vrstaRucna' : 'Valjci.vrstaNozna')
   const vise = s.vozila.length > 1 ? ` (GB ${v.gb})` : ''
   return (
     <div style={{
@@ -148,13 +159,14 @@ function SadKoraci({ s }) {
       background: s.rucna ? '#fff3cd' : '#e3f2fd', color: s.rucna ? '#7a5600' : '#0d47a1',
     }}>
       {mjeri
-        ? <>⏺ Mjeri se <b>{s.odabrana_osovina}. osovina{vise} — {vrsta}</b>. Ne stišći ništa dok valjci ne završe.</>
-        : <>▶ Odabrano: <b>{s.odabrana_osovina}. osovina{vise} — {vrsta} kočnica</b>. Pokreni valjke i {s.rucna ? 'povuci ručnu' : 'koči nožnom'}.</>}
+        ? <Boldano tekst={t('Valjci.sadMjeri', { os: s.odabrana_osovina, vise, vrsta })} />
+        : <Boldano tekst={t('Valjci.sadOdabrano', { os: s.odabrana_osovina, vise, vrsta, akcija: t(s.rucna ? 'Valjci.povuciRucnu' : 'Valjci.kociNoznom') })} />}
     </div>
   )
 }
 
 function Pocetak({ onKreni }) {
+  const { t } = useT()
   const [kamion, setKamion] = useState('')
   const [prikolica, setPrikolica] = useState('')
   const [osovine, setOsovine] = useState(null)   // {gb: ''} kad vrsta nije poznata
@@ -163,11 +175,11 @@ function Pocetak({ onKreni }) {
   const samoBroj = (v) => v.replace(/\D/g, '')
 
   const kreni = async () => {
-    if (!kamion) { setGreska('Upiši GB kamiona.'); return }
+    if (!kamion) { setGreska(t('Valjci.upisiGbKamiona')); return }
     setRadi(true); setGreska('')
     try {
       const os = osovine ? Object.fromEntries(Object.entries(osovine).map(([g, n]) => [g, parseInt(n, 10) || 0])) : null
-      if (os && Object.values(os).some((n) => !n)) { setGreska('Upiši broj osovina.'); return }
+      if (os && Object.values(os).some((n) => !n)) { setGreska(t('Valjci.upisiBrojOsovina')); return }
       const r = await api.valjciNova({ kamion_gb: kamion, prikolica_gb: prikolica || null, osovine: os })
       if (r.treba_osovine) { setOsovine(Object.fromEntries(r.treba_osovine.map((g) => [g, '']))); return }
       onKreni(r)
@@ -177,28 +189,29 @@ function Pocetak({ onKreni }) {
   const polje = { margin: 0, padding: '14px 16px', fontSize: 28, fontWeight: 800, textAlign: 'center' }
   return (
     <div className="card">
-      <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>Koja vozila idu na valjke?</div>
-      <label style={{ fontSize: 13, color: 'var(--muted)' }}>GB kamiona</label>
+      <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>{t('Valjci.kojaVozila')}</div>
+      <label style={{ fontSize: 13, color: 'var(--muted)' }}>{t('Valjci.gbKamiona')}</label>
       <input value={kamion} inputMode="numeric" autoFocus placeholder="425" style={polje}
         onChange={(e) => { setKamion(samoBroj(e.target.value)); setOsovine(null); setGreska('') }} />
-      <label style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 10 }}>GB prikolice (ako ima)</label>
+      <label style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 10 }}>{t('Valjci.gbPrikolice')}</label>
       <input value={prikolica} inputMode="numeric" placeholder="200" style={polje}
         onChange={(e) => { setPrikolica(samoBroj(e.target.value)); setOsovine(null); setGreska('') }}
         onKeyDown={(e) => { if (e.key === 'Enter') kreni() }} />
       {osovine && Object.keys(osovine).map((g) => (
         <div key={g} style={{ marginTop: 10 }}>
-          <label style={{ fontSize: 13, color: 'var(--muted)' }}>GB {g} — ne znam vrstu vozila. Koliko ima osovina?</label>
+          <label style={{ fontSize: 13, color: 'var(--muted)' }}>{t('Valjci.neZnamVrstu', { g })}</label>
           <input value={osovine[g]} inputMode="numeric" style={{ ...polje, fontSize: 22 }}
             onChange={(e) => setOsovine({ ...osovine, [g]: samoBroj(e.target.value).slice(0, 1) })} />
         </div>
       ))}
-      <button className="btn" disabled={radi} style={{ marginTop: 14, fontSize: 18, padding: '14px 0' }} onClick={kreni}>Kreni</button>
+      <button className="btn" disabled={radi} style={{ marginTop: 14, fontSize: 18, padding: '14px 0' }} onClick={kreni}>{t('Valjci.kreni')}</button>
       {greska && <div style={{ color: CRVENO, marginTop: 8 }}>{greska}</div>}
     </div>
   )
 }
 
 function Prijava() {
+  const { t } = useT()
   const { prijava } = useAuth()
   const [ime, setIme] = useState('')
   const [lozinka, setLozinka] = useState('')
@@ -207,37 +220,38 @@ function Prijava() {
   const posalji = async (e) => {
     e.preventDefault()
     setRadi(true); setGreska('')
-    try { await prijava(ime.trim(), lozinka) } catch (er) { setGreska(er.message || 'Prijava neuspješna') } finally { setRadi(false) }
+    try { await prijava(ime.trim(), lozinka) } catch (er) { setGreska(er.message || t('Valjci.prijavaNeuspjesna')) } finally { setRadi(false) }
   }
   return (
     <form className="card" onSubmit={posalji}>
-      <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>Prijava</div>
-      <label style={{ fontSize: 13, color: 'var(--muted)' }}>Korisničko ime (kao u portalu)</label>
+      <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 10 }}>{t('Valjci.prijava')}</div>
+      <label style={{ fontSize: 13, color: 'var(--muted)' }}>{t('Valjci.korisnickoKaoUPortalu')}</label>
       <input value={ime} autoFocus autoCapitalize="none" autoComplete="username" onChange={(e) => setIme(e.target.value)} />
-      <label style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 8 }}>Lozinka</label>
+      <label style={{ fontSize: 13, color: 'var(--muted)', display: 'block', marginTop: 8 }}>{t('login.password')}</label>
       <input type="password" value={lozinka} autoComplete="current-password" onChange={(e) => setLozinka(e.target.value)} />
-      <button className="btn" type="submit" disabled={radi || !ime || !lozinka} style={{ marginTop: 12 }}>Prijavi se</button>
+      <button className="btn" type="submit" disabled={radi || !ime || !lozinka} style={{ marginTop: 12 }}>{t('login.submit')}</button>
       {greska && <div style={{ color: CRVENO, marginTop: 8 }}>{greska}</div>}
     </form>
   )
 }
 
 export default function ValjciApp() {
+  const { t } = useT()
   const { korisnik, ucitavanje, odjava } = useAuth()
   return (
     <div style={{ minHeight: '100vh' }}>
       <div style={{ background: '#e65100', color: '#fff', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 20, fontWeight: 800 }}>🛞 Valjci</span>
+        <span style={{ fontSize: 20, fontWeight: 800 }}>{t('Valjci.naslov')}</span>
         {korisnik && (
           <span style={{ fontSize: 13 }}>
             {korisnik.ime}{' · '}
-            <a href="#" style={{ color: '#fff' }} onClick={(e) => { e.preventDefault(); odjava() }}>odjava</a>
+            <a href="#" style={{ color: '#fff' }} onClick={(e) => { e.preventDefault(); odjava() }}>{t('Valjci.odjava')}</a>
           </span>
         )}
       </div>
       <div style={{ maxWidth: 520, margin: '0 auto', padding: 12 }}>
         {ucitavanje ? <Spinner /> : !korisnik ? <Prijava /> : !imaPristup(korisnik) ? (
-          <div className="card">Nemaš pristup aplikaciji Valjci. Pristup daje voditelj (Šifrarnik → korisnik → modul „Valjci").</div>
+          <div className="card">{t('Valjci.nemasPristup')}</div>
         ) : <MjerenjeValjci />}
       </div>
     </div>
@@ -245,6 +259,7 @@ export default function ValjciApp() {
 }
 
 function MjerenjeValjci() {
+  const { t } = useT()
   const [s, setS] = useState(undefined)          // undefined = učitavam, null = nema mjerenja
   const [greska, setGreska] = useState('')
   const [kraj, setKraj] = useState(null)         // popis upisanih operacija nakon završetka
@@ -275,14 +290,14 @@ function MjerenjeValjci() {
   }
 
   const zavrsi = async () => {
-    if (!window.confirm('Završiti test? U nalog idu operacije za osovine koje nisu dobre.')) return
+    if (!window.confirm(t('Valjci.potvrdiZavrsi'))) return
     setRadi(true)
     try { const r = await api.valjciZavrsi(s.id); setKraj(r.operacije || []); setS(r) } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
 
   // Izađi bez spremanja (krivo upisana vozila / krivo stisnuto) — rezultati ovog testa se brišu.
   const odustani = async () => {
-    if (!window.confirm('Izaći bez spremanja? Rezultati ovog mjerenja se brišu i ne idu u nalog.')) return
+    if (!window.confirm(t('Valjci.potvrdiOdustani'))) return
     setRadi(true)
     try { await api.valjciOdustani(s.id); setKraj(null); setS(null) } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
@@ -298,7 +313,7 @@ function MjerenjeValjci() {
               {!s.zavrsena && (
                 <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 999,
                   background: s.spojeno ? ZELENO_BG : '#fdecea', color: s.spojeno ? ZELENO : CRVENO }}>
-                  {s.spojeno ? '● valjci spojeni' : '● računalo s valjcima se ne javlja'}
+                  {s.spojeno ? t('Valjci.valjciSpojeni') : t('Valjci.valjciNeJavljaju')}
                 </span>
               )}
             </div>
@@ -308,7 +323,7 @@ function MjerenjeValjci() {
               <div key={v.gb} style={{ marginBottom: 12 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', margin: '0 0 6px' }}>
                   <span style={{ fontSize: 16, fontWeight: 800 }}>GB {v.gb}{v.vrsta ? ` · ${v.vrsta}` : ''}</span>
-                  {v.nalog && <span style={{ fontSize: 13, color: 'var(--muted)' }}>nalog {v.nalog.broj}{v.nalog.novi ? ' (novi)' : ''}</span>}
+                  {v.nalog && <span style={{ fontSize: 13, color: 'var(--muted)' }}>{t('Valjci.nalog', { broj: v.nalog.broj })}{v.nalog.novi ? t('Valjci.novi') : ''}</span>}
                 </div>
                 {v.osovine.map((o) => {
                   const odabrana = vi === s.odabrano_vozilo && o.br === s.odabrana_osovina && !s.zavrsena
@@ -323,19 +338,19 @@ function MjerenjeValjci() {
             ))}
             {!s.zavrsena ? (
               <>
-                <button className="btn" disabled={radi} style={{ fontSize: 17, padding: '14px 0' }} onClick={zavrsi}>Završi test</button>
+                <button className="btn" disabled={radi} style={{ fontSize: 17, padding: '14px 0' }} onClick={zavrsi}>{t('Valjci.zavrsiTest')}</button>
                 <button className="btn ghost" disabled={radi} style={{ marginTop: 10, color: CRVENO, borderColor: CRVENO }} onClick={odustani}>
-                  Odustani — ne spremaj
+                  {t('Valjci.odustaniNeSpremaj')}
                 </button>
               </>
             ) : (
               <div className="card">
-                <div style={{ fontSize: 16, fontWeight: 800 }}>Test završen</div>
+                <div style={{ fontSize: 16, fontWeight: 800 }}>{t('Valjci.testZavrsen')}</div>
                 <div style={{ fontSize: 14, color: 'var(--muted)', margin: '4px 0 8px' }}>
-                  {kraj === null ? 'Rezultati su u nalogu.' : kraj.length ? 'U nalog upisano:' : 'Sve osovine su dobre — u nalog nije upisana nijedna operacija.'}
+                  {kraj === null ? t('Valjci.rezultatiUNalogu') : kraj.length ? t('Valjci.uNalogUpisano') : t('Valjci.sveDobre')}
                 </div>
                 {(kraj || []).map((x) => <div key={x} style={{ fontSize: 14, marginBottom: 4 }}>• {x}</div>)}
-                <button className="btn" style={{ marginTop: 10 }} onClick={() => { setKraj(null); setS(null) }}>Novo mjerenje</button>
+                <button className="btn" style={{ marginTop: 10 }} onClick={() => { setKraj(null); setS(null) }}>{t('Valjci.novoMjerenje')}</button>
               </div>
             )}
             {greska && <div style={{ color: CRVENO, marginTop: 8 }}>{greska}</div>}

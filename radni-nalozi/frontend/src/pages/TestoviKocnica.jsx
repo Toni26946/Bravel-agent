@@ -4,6 +4,7 @@ import Layout from '../Layout'
 import { api } from '../api'
 import { Prazno, Spinner, useAutoOsvjezi } from '../ui'
 import ZadnjiVozac from '../ZadnjiVozac'
+import { useT } from '../i18n'
 
 // Testovi kočnica s Cartec valjaka (računalo u radioni šalje svako mjerenje).
 // Gore: testovi kojima ne znamo vozilo → pitanje „Test kočnica u HH:MM — koje vozilo?" s gumbima.
@@ -26,6 +27,7 @@ function Kotac({ los, prazan }) {
 }
 
 function Sila({ m, p, strana }) {
+  const { t } = useT()
   const kljuc = strana === 'L' ? 'sila_lijevo' : 'sila_desno'
   const drugi = strana === 'L' ? 'sila_desno' : 'sila_lijevo'
   const slabijaRucna = !!p && p.razlika_pct > LOSA_RAZLIKA && p[kljuc] < p[drugi]
@@ -36,7 +38,7 @@ function Sila({ m, p, strana }) {
       </div>
       {p && (
         <div style={{ fontSize: 13, color: slabijaRucna ? 'var(--crveno, #c62828)' : 'var(--muted)', fontWeight: slabijaRucna ? 700 : 400 }}>
-          ručna {kN(p[kljuc])} kN
+          {t('TestoviKocnica.rucnaKn', { kn: kN(p[kljuc]) })}
         </div>
       )}
     </div>
@@ -45,6 +47,7 @@ function Sila({ m, p, strana }) {
 
 // Jedna osovina gledana odozgo: sila lijevo — kotač — osovina s razlikom — kotač — sila desno.
 function RedOsovine({ br, m, p }) {
+  const { t } = useT()
   const losa = !!m && m.razlika_pct > LOSA_RAZLIKA
   const slabijaL = losa && m.sila_lijevo < m.sila_desno
   const slabijaD = losa && m.sila_desno < m.sila_lijevo
@@ -61,9 +64,9 @@ function RedOsovine({ br, m, p }) {
           background: losa ? 'var(--crveno, #c62828)' : (m ? '#e8f5e9' : '#f3f4f6'),
           color: losa ? '#fff' : (m ? '#1b5e20' : '#6b7280'), border: '2px solid #fff',
         }}>
-          <div style={{ fontSize: 12 }}>{br}. osovina</div>
+          <div style={{ fontSize: 12 }}>{t('TestoviKocnica.osovinaBr', { br })}</div>
           <div style={{ fontSize: 15, fontWeight: 800 }}>
-            {m ? `razlika ${m.razlika_pct.toLocaleString('hr-HR')} %` : 'nije izmjerena'}
+            {m ? t('TestoviKocnica.razlika', { p: m.razlika_pct.toLocaleString('hr-HR') }) : t('TestoviKocnica.nijeIzmjerena')}
           </div>
         </div>
       </div>
@@ -77,7 +80,7 @@ function RedOsovine({ br, m, p }) {
           display: 'inline-block', padding: '2px 10px', borderRadius: 999, fontSize: 13, fontWeight: 700,
           background: losaRucna ? 'var(--crveno, #c62828)' : '#f3f4f6', color: losaRucna ? '#fff' : '#374151',
         }}>
-          ručna: razlika {p.razlika_pct.toLocaleString('hr-HR')} %
+          {t('TestoviKocnica.rucnaRazlika', { p: p.razlika_pct.toLocaleString('hr-HR') })}
         </span>
       )}
     </div>
@@ -87,6 +90,7 @@ function RedOsovine({ br, m, p }) {
 
 // Crtež vozila odozgo: po jedan red za svaku osovinu (i one koje nisu izmjerene, da se vidi da fale).
 export function CrtezOsovina({ mjerenja }) {
+  const { t } = useT()
   const vazeca = mjerenja.filter((m) => m.vazece)
   if (!vazeca.length) return null
   const radna = {}; const parkirna = {}
@@ -96,30 +100,31 @@ export function CrtezOsovina({ mjerenja }) {
   return (
     <div style={{ marginTop: 10, maxWidth: 520 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
-        <span>Lijevo</span><span>▲ prednji kraj</span><span>Desno</span>
+        <span>{t('TestoviKocnica.lijevo')}</span><span>{t('TestoviKocnica.prednjiKraj')}</span><span>{t('TestoviKocnica.desno')}</span>
       </div>
       {brojevi.map((br) => <RedOsovine key={br} br={br} m={radna[br]} p={parkirna[br]} />)}
       <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-        Najveća sila kočenja po kotaču. Razlika veća od {LOSA_RAZLIKA} % je crvena (slabiji kotač označen) — vrijedi i za ručnu.
+        {t('TestoviKocnica.napomenaSila', { limit: LOSA_RAZLIKA })}
       </div>
     </div>
   )
 }
 
 export function TablicaMjerenja({ mjerenja, sveVerzije = false }) {
+  const { t } = useT()
   const red = sveVerzije ? mjerenja : mjerenja.filter((m) => m.vazece)
   if (!red.length) return null
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14, marginTop: 6 }}>
       <thead>
         <tr style={{ textAlign: 'left', color: 'var(--muted)', fontSize: 12 }}>
-          <th>Osovina</th><th>Lijevo kN</th><th>Desno kN</th><th>Razlika</th><th>Vrijeme</th>
+          <th>{t('TestoviKocnica.thOsovina')}</th><th>{t('TestoviKocnica.thLijevo')}</th><th>{t('TestoviKocnica.thDesno')}</th><th>{t('TestoviKocnica.thRazlika')}</th><th>{t('TestoviKocnica.thVrijeme')}</th>
         </tr>
       </thead>
       <tbody>
         {red.map((m) => (
           <tr key={m.id} style={{ borderTop: '1px solid var(--rub, #e5e7eb)', opacity: m.vazece ? 1 : 0.5 }}>
-            <td>{m.vrsta === 'parkirna' ? '🅿️ ' : ''}{m.osovina}.{!m.vazece && <small> (ponovljeno)</small>}</td>
+            <td>{m.vrsta === 'parkirna' ? '🅿️ ' : ''}{m.osovina}.{!m.vazece && <small>{t('TestoviKocnica.ponovljeno')}</small>}</td>
             <td>{kN(m.sila_lijevo)}</td>
             <td>{kN(m.sila_desno)}</td>
             <td style={{ color: m.razlika_pct > 25 ? 'var(--crveno, #c62828)' : undefined, fontWeight: m.razlika_pct > 25 ? 700 : 400 }}>
@@ -135,24 +140,25 @@ export function TablicaMjerenja({ mjerenja, sveVerzije = false }) {
 
 // Samo pregled rezultata (Toni 19.11.2026.: „tu hoću samo rezultate") — mjeri se u
 // zasebnoj aplikaciji Valjci (/valjci), tamo se upisuju i vozila.
-function KarticaTesta({ t }) {
+function KarticaTesta({ test }) {
+  const { t } = useT()
   const [povijest, setPovijest] = useState(false)
-  const imaPonovljenih = t.mjerenja.some((m) => !m.vazece)
+  const imaPonovljenih = test.mjerenja.some((m) => !m.vazece)
   return (
     <div className="card">
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <b>Test kočnica u {vrijeme(t.pocetak)} · {dan(t.pocetak)}</b>
-        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{t.osovina} osov.</span>
+        <b>{t('TestoviKocnica.testU', { vrijeme: vrijeme(test.pocetak), dan: dan(test.pocetak) })}</b>
+        <span style={{ color: 'var(--muted)', fontSize: 13 }}>{t('TestoviKocnica.osov', { n: test.osovina })}</span>
       </div>
       <div style={{ fontSize: 14, marginTop: 2 }}>
-        {t.gb ? <>GB <b>{t.gb}</b><ZadnjiVozac gb={t.gb} /></> : <span style={{ color: 'var(--muted)' }}>vozilo nije upisano</span>}
-        {t.nalog && <> · <Link to={`/nalozi/${t.nalog.id}`}>{t.nalog.broj}</Link></>}
+        {test.gb ? <>GB <b>{test.gb}</b><ZadnjiVozac gb={test.gb} /></> : <span style={{ color: 'var(--muted)' }}>{t('TestoviKocnica.voziloNijeUpisano')}</span>}
+        {test.nalog && <> · <Link to={`/nalozi/${test.nalog.id}`}>{test.nalog.broj}</Link></>}
       </div>
-      <CrtezOsovina mjerenja={t.mjerenja} />
-      {povijest && <TablicaMjerenja mjerenja={t.mjerenja} sveVerzije />}
+      <CrtezOsovina mjerenja={test.mjerenja} />
+      {povijest && <TablicaMjerenja mjerenja={test.mjerenja} sveVerzije />}
       {imaPonovljenih && (
         <button className="btn ghost" style={{ width: 'auto', margin: '6px 0 0', fontSize: 12, padding: '4px 10px' }} onClick={() => setPovijest(!povijest)}>
-          {povijest ? 'Sakrij ponovljena mjerenja' : 'Prikaži ponovljena mjerenja'}
+          {povijest ? t('TestoviKocnica.sakrijPonovljena') : t('TestoviKocnica.prikaziPonovljena')}
         </button>
       )}
     </div>
@@ -161,12 +167,13 @@ function KarticaTesta({ t }) {
 
 // Zapis: valjci su radili, a u aplikaciji Valjci nije bilo upisano vozilo (javljeno na WhatsApp).
 function Upozorenja({ lista }) {
+  const { t } = useT()
   const [sve, setSve] = useState(false)
   if (!lista?.length) return null
   const prikaz = sve ? lista : lista.slice(0, 3)
   return (
     <div className="card" style={{ borderLeft: '4px solid #e65100' }}>
-      <b>⚠️ Valjci radili bez upisanog vozila ({lista.length})</b>
+      <b>{t('TestoviKocnica.bezVozila', { n: lista.length })}</b>
       {prikaz.map((z) => (
         <div key={z.id} style={{ fontSize: 13, marginTop: 4 }}>
           {vrijeme(z.vrijeme)} · {dan(z.vrijeme)} — <span style={{ color: 'var(--muted)' }}>{z.rezultat || ''}</span>
@@ -174,7 +181,7 @@ function Upozorenja({ lista }) {
       ))}
       {lista.length > 3 && (
         <button className="btn ghost" style={{ width: 'auto', margin: '6px 0 0', fontSize: 12, padding: '4px 10px' }} onClick={() => setSve(!sve)}>
-          {sve ? 'Manje' : 'Prikaži sve'}
+          {sve ? t('TestoviKocnica.manje') : t('TestoviKocnica.prikaziSve')}
         </button>
       )}
     </div>
@@ -182,6 +189,7 @@ function Upozorenja({ lista }) {
 }
 
 export default function TestoviKocnica() {
+  const { t } = useT()
   const [testovi, setTestovi] = useState(null)
   const [upozorenja, setUpozorenja] = useState([])
   const [greska, setGreska] = useState('')
@@ -196,11 +204,11 @@ export default function TestoviKocnica() {
   useAutoOsvjezi(ucitaj, 15000)
 
   return (
-    <Layout naslov="Testovi kočnica" nazad={true}>
+    <Layout naslov={t('TestoviKocnica.naslov')} nazad={true}>
       {greska && <div className="card" style={{ color: 'var(--crveno)' }}>{greska}</div>}
       <Upozorenja lista={upozorenja} />
       {!testovi ? <Spinner /> : (
-        !testovi.length ? <Prazno emo="🛞" tekst="Još nema testova s valjaka." /> : testovi.map((t) => <KarticaTesta key={t.id} t={t} />)
+        !testovi.length ? <Prazno emo="🛞" tekst={t('TestoviKocnica.nemaTestova')} /> : testovi.map((x) => <KarticaTesta key={x.id} test={x} />)
       )}
     </Layout>
   )

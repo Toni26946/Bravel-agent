@@ -1,11 +1,13 @@
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../Layout'
+import { useT } from '../i18n'
 
 // „Plan radione" — vidljivo SAMO vlasniku (ai_poslovodja). Spojeno na stvarne
 // naloge/operacije/mjerače. Iframe popunjava cijeli prostor sadržaja (bez rubova).
 export default function Plan() {
   const nav = useNavigate()
+  const { t } = useT()
 
   // Klik na garažni broj u iframeu → poruka iz plan-demo.html → otvori cijeli nalog.
   useEffect(() => {
@@ -32,11 +34,11 @@ export default function Plan() {
   }, [])
 
   return (
-    <Layout naslov="Plan radione">
+    <Layout naslov={t('Plan.naslov')}>
       <div style={{ height: '100%' }}>
         <iframe
           src="/plan-demo.html"
-          title="Plan radione"
+          title={t('Plan.naslov')}
           style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#fff' }}
         />
       </div>

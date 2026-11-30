@@ -4,10 +4,12 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import { datum } from './ui'
+import { useT } from './i18n'
 
 const jeGb = (q) => /^\d+[a-z]?$/i.test(q.trim())
 
 export default function PovijestVozaca({ pocetno = '', onZatvori }) {
+  const { t } = useT()
   const [q, setQ] = useState(pocetno)
   const [upit, setUpit] = useState(pocetno)
   const [d, setD] = useState(null)
@@ -29,32 +31,32 @@ export default function PovijestVozaca({ pocetno = '', onZatvori }) {
     <div className="sheet-bg" onClick={onZatvori}>
       <div className="sheet pvz-sheet" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h3 style={{ margin: 0 }}>📜 Povijest vozača</h3>
+          <h3 style={{ margin: 0 }}>{t('PovijestVozaca.naslov')}</h3>
           <button type="button" className="btn sekund mali" onClick={onZatvori}>✕</button>
         </div>
-        <p className="meta" style={{ margin: '6px 0 8px' }}>Upiši garažni broj (koji su vozači vozili vozilo) ili ime vozača (koja je vozila vozio).</p>
+        <p className="meta" style={{ margin: '6px 0 8px' }}>{t('PovijestVozaca.opis')}</p>
         <form onSubmit={(e) => { e.preventDefault(); setUpit(q) }} style={{ display: 'flex', gap: 6 }}>
           <input className="pretraga-input" style={{ margin: 0, flex: 1 }} autoFocus={!pocetno}
-            placeholder="GB ili ime vozača…" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button type="submit" className="btn mali">Traži</button>
+            placeholder={t('PovijestVozaca.placeholder')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <button type="submit" className="btn mali">{t('PovijestVozaca.trazi')}</button>
         </form>
         <div className="pvz-lista">
-          {ucitava && <p className="meta">Učitavam…</p>}
+          {ucitava && <p className="meta">{t('common.ucitavam')}</p>}
           {greska && <div className="greska">{greska}</div>}
-          {!ucitava && d && raz.length === 0 && <p className="meta">{d.prikolica ? 'Nema upisanih prikapčanja.' : 'Nema zapisa za zadnju godinu.'}</p>}
+          {!ucitava && d && raz.length === 0 && <p className="meta">{d.prikolica ? t('PovijestVozaca.nemaPrikapcanja') : t('PovijestVozaca.nemaZapisa')}</p>}
           {!ucitava && raz.length > 0 && (
             <div className="sekcija-naslov" style={{ marginTop: 10 }}>
-              {poGb ? `GB ${d.gb} — ${d.prikolica ? 'prikapčanja (tko ju je vukao)' : 'tko je vozio'}` : `„${d.vozac}" — koja je vozila vozio`}
+              {poGb ? t(d.prikolica ? 'PovijestVozaca.gbPrikapcanja' : 'PovijestVozaca.gbTkoVozio', { gb: d.gb }) : t('PovijestVozaca.vozacVozila', { vozac: d.vozac })}
             </div>
           )}
           {!ucitava && raz.map((r, i) => (
             <div key={i} className="pvz-red">
               <div className="pvz-glavno">
-                {poGb ? <>🧑 {r.vozac}{r.kamion_gb ? <span className="meta"> · na kamionu GB {r.kamion_gb}</span> : ''}</> : <>🚚 GB {r.gb} <span className="meta">· {r.vozac}</span></>}
+                {poGb ? <>🧑 {r.vozac}{r.kamion_gb ? <span className="meta"> · {t('PovijestVozaca.naKamionu', { gb: r.kamion_gb })}</span> : ''}</> : <>🚚 GB {r.gb} <span className="meta">· {r.vozac}</span></>}
               </div>
               <div className="meta">
-                {r.traje ? `od ${datum(r.od)} (još traje)` : r.od === r.do ? datum(r.od) : `${datum(r.od)} – ${datum(r.do)}`}
-                {` · ${r.dana} ${r.dana === 1 ? 'dan' : 'dana'}`}
+                {r.traje ? t('PovijestVozaca.odTraje', { d: datum(r.od) }) : r.od === r.do ? datum(r.od) : `${datum(r.od)} – ${datum(r.do)}`}
+                {` · ${t(r.dana === 1 ? 'PovijestVozaca.danJedan' : 'PovijestVozaca.danViseDana', { n: r.dana })}`}
                 {r.km ? ` · ${Number(r.km).toLocaleString('hr-HR')} km` : ''}
               </div>
             </div>

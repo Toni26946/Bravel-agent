@@ -1,0 +1,31 @@
+// Prijevodi javne stranice testa kočnica (spaja ih i18n.jsx).
+export default {
+  hr: {
+    'KocniceJavno.poveznicaNeVrijedi': 'Poveznica ne vrijedi',
+    'KocniceJavno.ucitavam': 'Učitavam…',
+    'KocniceJavno.testSValjaka': 'Test kočnica s valjaka',
+    'KocniceJavno.vozilo': 'Vozilo',
+    'KocniceJavno.nalog': 'Nalog {broj}',
+    'KocniceJavno.bezNaloga': 'Bez otvorenog naloga',
+    'KocniceJavno.promijeniGb': 'Promijeni GB',
+    'KocniceJavno.obrisiGb': 'Obriši GB',
+    'KocniceJavno.kojeVozilo': 'Koje vozilo je bilo na valjcima?',
+    'KocniceJavno.spremi': 'Spremi',
+    'KocniceJavno.viseNaloga': 'GB {gb} ima više otvorenih naloga — odaberi:',
+    'KocniceJavno.odustani': 'Odustani',
+  },
+  en: {
+    'KocniceJavno.poveznicaNeVrijedi': 'The link is not valid',
+    'KocniceJavno.ucitavam': 'Loading…',
+    'KocniceJavno.testSValjaka': 'Brake test on the rollers',
+    'KocniceJavno.vozilo': 'Vehicle',
+    'KocniceJavno.nalog': 'Work order {broj}',
+    'KocniceJavno.bezNaloga': 'No open work order',
+    'KocniceJavno.promijeniGb': 'Change GB',
+    'KocniceJavno.obrisiGb': 'Delete GB',
+    'KocniceJavno.kojeVozilo': 'Which vehicle was on the rollers?',
+    'KocniceJavno.spremi': 'Save',
+    'KocniceJavno.viseNaloga': 'GB {gb} has several open work orders — choose one:',
+    'KocniceJavno.odustani': 'Cancel',
+  },
+}

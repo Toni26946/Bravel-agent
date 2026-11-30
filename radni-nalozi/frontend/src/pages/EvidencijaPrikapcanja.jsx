@@ -176,7 +176,7 @@ function NovaPromjena({ trenutno, parkinzi, onGotovo }) {
       })
       setPrikolicaGb(''); setKamionGb(''); setVozac(''); setLokacija(''); setOtvoren(false)
       onGotovo()
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
 
   return (
@@ -244,7 +244,7 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
       })
       setOtvoren(false); setLok('')
       onGotovo()
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
 
   return (

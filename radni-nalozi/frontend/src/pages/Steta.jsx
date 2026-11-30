@@ -38,11 +38,11 @@ export default function Steta() {
   const poVozacu = useMemo(() => {
     const m = new Map()
     for (const s of lista || []) {
-      const ime = s.vozac?.ime || 'Bez vozača'
+      const ime = s.vozac?.ime || t('Steta.bezVozaca')
       m.set(ime, (m.get(ime) || 0) + (s.procjena || 0))
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1])
-  }, [lista])
+  }, [lista, t])
 
   const obrisi = async (s) => {
     if (!window.confirm(t('steta.obrisati'))) return

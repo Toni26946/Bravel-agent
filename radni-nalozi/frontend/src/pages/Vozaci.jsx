@@ -41,7 +41,7 @@ export default function Vozaci() {
 
   return (
     <Layout naslov={t('tab.vozaci')} akcija={akcija}>
-      <p className="meta" style={{ marginTop: 0 }}>Popis se vuče uživo iz Flota OS imenika (odjel VOZAČI). Vozači se dodaju i uređuju u Floti.</p>
+      <p className="meta" style={{ marginTop: 0 }}>{t('Vozaci.opis')}</p>
 
       {dodaj && uredi && <DodajVozaca onGotovo={() => { setDodaj(false); ucitaj() }} t={t} />}
 
@@ -111,7 +111,7 @@ function Red({ v, uredi, smijeBrisati, onPromjena, t, imenik }) {
       <td>
         {v.telefon ? <a href={'tel:' + v.telefon}>{v.telefon}</a> : (imenik ? null : '—')}
         {imenik && (
-          <div className="meta" style={{ fontSize: 12 }} title="Službeni broj iz imenika (Flota OS)">
+          <div className="meta" style={{ fontSize: 12 }} title={t('Vozaci.imenikTitle')}>
             ☎️ <a href={'tel:' + imenik.broj}>{lijepBroj(imenik.broj)}</a>{imenik.kratki ? ` · ${imenik.kratki}` : ''}
           </div>
         )}
@@ -138,7 +138,7 @@ function DodajVozaca({ onGotovo, t }) {
     if (!ime.trim()) { setGreska(t('voz.trebaIme')); return }
     setRadi(true); setGreska('')
     try { await api.dodajVozaca({ ime, sektor, telefon }); onGotovo() }
-    catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    catch (e) { setGreska(e.message || t('Vozaci.greska')) } finally { setRadi(false) }
   }
   return (
     <div className="karta" style={{ marginBottom: 12 }}>

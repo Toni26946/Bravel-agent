@@ -81,10 +81,10 @@ export default function Vozila() {
       {smijeUrediti && (
         <div className="btn-red" style={{ marginBottom: 8 }}>
           <button className="btn mali" onClick={() => { setNovoOtvoreno((o) => !o); setUvozOtvoren(false); setPoruka('') }}>
-            ＋ Novo vozilo
+            {t('Vozila.novoVozilo')}
           </button>
           <button className="btn sekund mali" onClick={() => { setUvozOtvoren((o) => !o); setNovoOtvoreno(false) }}>
-            ⬆️ Uvoz više vozila
+            {t('Vozila.uvozViseVozila')}
           </button>
         </div>
       )}
@@ -94,8 +94,8 @@ export default function Vozila() {
           onGotovo={(r) => {
             setNovoOtvoreno(false)
             setPoruka(r.u_floti
-              ? `✅ GB ${r.gb} upisan — u Radnim nalozima i u Floti.`
-              : `✅ GB ${r.gb} upisan u Radne naloge. Flota se ne javlja — upisat će se sama čim proradi.`)
+              ? t('Vozila.upisanFlota', { gb: r.gb })
+              : t('Vozila.upisanBezFlote', { gb: r.gb }))
             setPretraga(r.gb)
             ucitaj()
           }}
@@ -107,10 +107,10 @@ export default function Vozila() {
 
       <div className="btn-red" style={{ marginBottom: 8 }}>
         <button type="button" className="btn sekund mali" onClick={() => setPovijest('')}>
-          📜 Povijest vozača (tko je vozio koje vozilo)
+          {t('Vozila.povijestVozacaBtn')}
         </button>
         <button type="button" className="btn sekund mali" onClick={() => setPovijestRadnika(true)}>
-          👷 Povijest radnika (tko je što radio)
+          {t('Vozila.povijestRadnikaBtn')}
         </button>
       </div>
       {povijest !== null && <PovijestVozaca pocetno={povijest} onZatvori={() => setPovijest(null)} />}
@@ -154,7 +154,7 @@ export default function Vozila() {
               <div className="vz-gb">{v.gb}{v.vozilo ? ` · ${v.vozilo}` : ''}</div>
               {imeZadnjegVozaca(vozaci, v.gb) && (
                 <div className="meta vz-vozac">
-                  <button type="button" className="vz-vozac-btn" title="Povijest vozača ovog vozila"
+                  <button type="button" className="vz-vozac-btn" title={t('Vozila.povijestVozacaTitle')}
                     onClick={(e) => { e.stopPropagation(); setPovijest(v.gb) }}>🧑 {imeZadnjegVozaca(vozaci, v.gb)} · 📜</button>
                 </div>
               )}
@@ -165,7 +165,7 @@ export default function Vozila() {
               </div>
               {(v.broj_sasije || v.norma || v.prva_registracija) && (
                 <div className="meta">
-                  {[v.norma, v.prva_registracija && `1. reg. ${v.prva_registracija}`, v.broj_sasije && `šasija ${v.broj_sasije}`]
+                  {[v.norma, v.prva_registracija && t('Vozila.prvaReg', { r: v.prva_registracija }), v.broj_sasije && t('Vozila.sasija', { s: v.broj_sasije })]
                     .filter(Boolean).join(' · ')}
                 </div>
               )}
@@ -184,7 +184,7 @@ export default function Vozila() {
             <div className="vz-akcije">
               <StatusChip v={v} parkinzi={parkinzi} onPromjena={(izmjena) => promijeniLokalno(v.gb, izmjena)} />
               {smijeUrediti && (
-                <button type="button" className="vz-uredi" title="Uredi podatke"
+                <button type="button" className="vz-uredi" title={t('Vozila.urediPodatke')}
                   onClick={() => setUredjujem(uredjujem === v.gb ? null : v.gb)}>✏️</button>
               )}
             </div>
@@ -214,7 +214,7 @@ function StatusChip({ v, parkinzi = [], onPromjena }) {
       const r = await api.postaviStatusVozila(v.gb, body)
       onPromjena({ status: r.status, rucno: r.rucno, lokacija: r.lokacija, ...izmjena })
       setOtvoren(false); setTrazimLok(false)
-    } catch (e) { setGreskaLok(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreskaLok(e.message || t('Vozila.greska')) } finally { setRadi(false) }
   }
 
   const odabir = (s) => {
@@ -281,18 +281,19 @@ function StatusChip({ v, parkinzi = [], onPromjena }) {
 
 // Polja matičnih podataka vozila (ključ u modelu → oznaka u formi).
 const VOZILO_POLJA = [
-  ['vozilo', 'Vozilo (marka/model)'],
-  ['registracija', 'Reg. oznaka'],
-  ['vrsta', 'Vrsta (tegljač/dizalica/šlepa/prikolica)'],
-  ['tip', 'Tip (kamion / priključno)'],
-  ['prva_registracija', 'Prva registracija'],
-  ['norma', 'Norma (EURO 5/6)'],
-  ['broj_sasije', 'Broj šasije'],
-  ['firma', 'Firma'],
-  ['iznos_registracije', 'Iznos registracije'],
+  ['vozilo', 'Vozila.poljeVozilo'],
+  ['registracija', 'Vozila.regOznaka'],
+  ['vrsta', 'Vozila.poljeVrsta'],
+  ['tip', 'Vozila.poljeTip'],
+  ['prva_registracija', 'Vozila.prvaRegistracija'],
+  ['norma', 'Vozila.poljeNorma'],
+  ['broj_sasije', 'Vozila.brojSasije'],
+  ['firma', 'Vozila.firma'],
+  ['iznos_registracije', 'Vozila.iznosRegistracije'],
 ]
 
 function UrediVozilo({ v, onSpremi, onOdustani }) {
+  const { t } = useT()
   const poc = {}
   for (const [k] of VOZILO_POLJA) poc[k] = v[k] || ''
   poc.opis = v.opis || ''
@@ -311,28 +312,28 @@ function UrediVozilo({ v, onSpremi, onOdustani }) {
         firma: r.firma, iznos_registracije: r.iznos_registracije, norma: r.norma,
         broj_sasije: r.broj_sasije, opis: r.opis,
       })
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('Vozila.greska')) } finally { setRadi(false) }
   }
 
   return (
     <div className="karta vz-uredi-form">
-      <div className="cm-naslov" style={{ marginBottom: 6 }}>✏️ Uredi vozilo {v.gb}</div>
+      <div className="cm-naslov" style={{ marginBottom: 6 }}>{t('Vozila.urediVozilo', { gb: v.gb })}</div>
       <div className="vz-polja">
         {VOZILO_POLJA.map(([k, oznaka]) => (
           <label key={k} className="vz-polje">
-            <span>{oznaka}</span>
+            <span>{t(oznaka)}</span>
             <input className="pretraga-input" value={f[k]} onChange={(e) => postavi(k, e.target.value)} />
           </label>
         ))}
       </div>
       <label className="vz-polje" style={{ marginTop: 6 }}>
-        <span>Napomena / opis</span>
+        <span>{t('Vozila.napomena')}</span>
         <textarea className="pretraga-input" rows={2} value={f.opis} onChange={(e) => postavi('opis', e.target.value)} />
       </label>
       {greska && <div className="greska" style={{ margin: '4px 0' }}>{greska}</div>}
       <div className="btn-red" style={{ marginTop: 6 }}>
-        <button className="btn mali" disabled={radi} onClick={spremi}>{radi ? '…' : 'Spremi'}</button>
-        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>Odustani</button>
+        <button className="btn mali" disabled={radi} onClick={spremi}>{radi ? '…' : t('common.spremi')}</button>
+        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>{t('common.odustani')}</button>
       </div>
     </div>
   )
@@ -340,10 +341,16 @@ function UrediVozilo({ v, onSpremi, onOdustani }) {
 
 // Novo vozilo — jedan obrazac umjesto uvoza datoteke (Toni 26.11.2026.). Upiše se u Radne
 // naloge i ODMAH u Flotin šifrarnik Garažni brojevi (glavni popis vozila).
-const VRSTE_NOVO = ['DIZALICA', 'TEGLJAČ', 'ŠLEPA', 'PRIKOLICA', 'KOMBI', 'AUTO', 'OSTALO']
+// [vrijednost koja ide na backend, ključ prijevoda oznake]
+const VRSTE_NOVO = [
+  ['DIZALICA', 'Vozila.vrstaDizalica'], ['TEGLJAČ', 'Vozila.vrstaTegljac'], ['ŠLEPA', 'Vozila.vrstaSlepa'],
+  ['PRIKOLICA', 'Vozila.vrstaPrikolica'], ['KOMBI', 'Vozila.vrstaKombi'], ['AUTO', 'Vozila.vrstaAuto'],
+  ['OSTALO', 'Vozila.vrstaOstalo'],
+]
 const FIRME_NOVO = ['BRAVEL', 'BRAVEL LOGS']
 
 function NovoVozilo({ onGotovo, onOdustani }) {
+  const { t } = useT()
   const [f, setF] = useState({ gb: '', vrsta: '', vozilo: '', registracija: '', broj_sasije: '', prva_registracija: '', firma: 'BRAVEL' })
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
@@ -368,51 +375,51 @@ function NovoVozilo({ onGotovo, onOdustani }) {
     try {
       const r = await api.novoVozilo({ ...f, gb, vrsta: f.vrsta === 'OSTALO' ? '' : f.vrsta })
       onGotovo(r)
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('Vozila.greska')) } finally { setRadi(false) }
   }
 
   const moze = gb && !gbKrivo && !postoji && f.vrsta && !radi
 
   return (
     <div className="karta vz-uredi-form">
-      <div className="cm-naslov" style={{ marginBottom: 6 }}>＋ Novo vozilo</div>
-      <p className="meta" style={{ marginTop: 0 }}>Upisuje se i u Flotu (Garažni brojevi) — nigdje drugdje ne treba.</p>
+      <div className="cm-naslov" style={{ marginBottom: 6 }}>{t('Vozila.novoNaslov')}</div>
+      <p className="meta" style={{ marginTop: 0 }}>{t('Vozila.novoOpis')}</p>
       <div className="vz-polja">
         <label className="vz-polje">
-          <span>Garažni broj (GB) *</span>
+          <span>{t('sif.gb')} *</span>
           <input className="pretraga-input" inputMode="numeric" autoFocus value={f.gb}
-            onChange={(e) => postavi('gb', e.target.value)} placeholder="npr. 505" />
+            onChange={(e) => postavi('gb', e.target.value)} placeholder={t('Vozila.gbPh')} />
         </label>
         <label className="vz-polje">
-          <span>Vozilo (marka i model)</span>
-          <input className="pretraga-input" value={f.vozilo} onChange={(e) => postavi('vozilo', e.target.value)} placeholder="npr. VOLVO FH64R" />
+          <span>{t('Vozila.voziloMarkaModel')}</span>
+          <input className="pretraga-input" value={f.vozilo} onChange={(e) => postavi('vozilo', e.target.value)} placeholder={t('Vozila.voziloPh')} />
         </label>
       </div>
-      {gbKrivo && <div className="greska" style={{ margin: '4px 0' }}>GB je samo broj (npr. 498) — marku i model upiši u „Vozilo”.</div>}
-      {postoji && <div className="greska" style={{ margin: '4px 0' }}>GB {postoji.gb} već postoji{postoji.opis ? ` — ${postoji.opis}` : ''}.</div>}
+      {gbKrivo && <div className="greska" style={{ margin: '4px 0' }}>{t('Vozila.gbKrivo')}</div>}
+      {postoji && <div className="greska" style={{ margin: '4px 0' }}>{postoji.opis ? t('Vozila.gbPostojiOpis', { gb: postoji.gb, opis: postoji.opis }) : t('Vozila.gbPostoji', { gb: postoji.gb })}</div>}
       <div className="vz-polje" style={{ marginTop: 6 }}>
-        <span>Vrsta *</span>
+        <span>{t('sif.vrsta')} *</span>
         <div className="vz-filteri" style={{ marginTop: 4 }}>
-          {VRSTE_NOVO.map((v) => (
-            <button key={v} type="button" className={'vz-fil' + (f.vrsta === v ? ' akt' : '')} onClick={() => postavi('vrsta', v)}>{v}</button>
+          {VRSTE_NOVO.map(([v, kljuc]) => (
+            <button key={v} type="button" className={'vz-fil' + (f.vrsta === v ? ' akt' : '')} onClick={() => postavi('vrsta', v)}>{t(kljuc)}</button>
           ))}
         </div>
       </div>
       <div className="vz-polja">
         <label className="vz-polje">
-          <span>Reg. oznaka</span>
-          <input className="pretraga-input" value={f.registracija} onChange={(e) => postavi('registracija', e.target.value)} placeholder="ako je već ima" />
+          <span>{t('Vozila.regOznaka')}</span>
+          <input className="pretraga-input" value={f.registracija} onChange={(e) => postavi('registracija', e.target.value)} placeholder={t('Vozila.regPh')} />
         </label>
         <label className="vz-polje">
-          <span>Broj šasije</span>
+          <span>{t('Vozila.brojSasije')}</span>
           <input className="pretraga-input" value={f.broj_sasije} onChange={(e) => postavi('broj_sasije', e.target.value)} />
         </label>
         <label className="vz-polje">
-          <span>Godina (prva registracija)</span>
-          <input className="pretraga-input" inputMode="numeric" value={f.prva_registracija} onChange={(e) => postavi('prva_registracija', e.target.value)} placeholder="npr. 2019" />
+          <span>{t('Vozila.godinaPrvaReg')}</span>
+          <input className="pretraga-input" inputMode="numeric" value={f.prva_registracija} onChange={(e) => postavi('prva_registracija', e.target.value)} placeholder={t('Vozila.godinaPh')} />
         </label>
         <label className="vz-polje">
-          <span>Firma</span>
+          <span>{t('Vozila.firma')}</span>
           <select className="pretraga-input" value={f.firma} onChange={(e) => postavi('firma', e.target.value)}>
             {FIRME_NOVO.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
@@ -420,14 +427,15 @@ function NovoVozilo({ onGotovo, onOdustani }) {
       </div>
       {greska && <div className="greska" style={{ margin: '4px 0' }}>{greska}</div>}
       <div className="btn-red" style={{ marginTop: 6 }}>
-        <button className="btn mali" disabled={!moze} onClick={spremi}>{radi ? '…' : 'Spremi vozilo'}</button>
-        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>Odustani</button>
+        <button className="btn mali" disabled={!moze} onClick={spremi}>{radi ? '…' : t('Vozila.spremiVozilo')}</button>
+        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>{t('common.odustani')}</button>
       </div>
     </div>
   )
 }
 
 function UvozPanel({ onGotovo, onOdustani }) {
+  const { t } = useT()
   const [tekst, setTekst] = useState('')
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
@@ -438,30 +446,28 @@ function UvozPanel({ onGotovo, onOdustani }) {
     try {
       const r = await api.uvozRegistar(tekst)
       setRezultat(r)
-    } catch (e) { setGreska(e.message || 'Greška') } finally { setRadi(false) }
+    } catch (e) { setGreska(e.message || t('Vozila.greska')) } finally { setRadi(false) }
   }
 
   return (
     <div className="karta">
-      <div className="cm-naslov" style={{ marginBottom: 4 }}>⬆️ Uvoz vozila iz tablice</div>
+      <div className="cm-naslov" style={{ marginBottom: 4 }}>{t('Vozila.uvozNaslov')}</div>
       <p className="meta" style={{ marginTop: 0 }}>
-        Zalijepi stupce iz Excela (GARAŽNI BROJEVI): GB, VOZILO, REG OZNAKA, VRSTA,
-        PRVA REGISTRACIJA, TIP, FIRMA, IZNOS REGISTRACIJE, NORMA, BROJ ŠASIJE.
-        Postojeća vozila (po GB) se ažuriraju, prazno ne briše.
+        {t('Vozila.uvozOpis')}
       </p>
       <textarea className="pretraga-input" rows={6} value={tekst}
-        onChange={(e) => setTekst(e.target.value)} placeholder="Zalijepi ovdje…" />
+        onChange={(e) => setTekst(e.target.value)} placeholder={t('Vozila.uvozPh')} />
       {greska && <div className="greska" style={{ margin: '4px 0' }}>{greska}</div>}
       {rezultat && (
         <div className="meta" style={{ margin: '4px 0' }}>
-          ✅ Dodano: {rezultat.dodano} · Ažurirano: {rezultat.azurirano} · Ukupno: {rezultat.ukupno}
+          {t('Vozila.uvozRezultat', { d: rezultat.dodano, a: rezultat.azurirano, u: rezultat.ukupno })}
         </div>
       )}
       <div className="btn-red" style={{ marginTop: 6 }}>
         {rezultat
-          ? <button className="btn mali" onClick={onGotovo}>Gotovo</button>
-          : <button className="btn mali" disabled={radi || !tekst.trim()} onClick={uvezi}>{radi ? '…' : 'Uvezi'}</button>}
-        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>Zatvori</button>
+          ? <button className="btn mali" onClick={onGotovo}>{t('Vozila.gotovo')}</button>
+          : <button className="btn mali" disabled={radi || !tekst.trim()} onClick={uvezi}>{radi ? '…' : t('sif.uveziBtn')}</button>}
+        <button className="btn sekund mali" disabled={radi} onClick={onOdustani}>{t('common.zatvori')}</button>
       </div>
     </div>
   )
