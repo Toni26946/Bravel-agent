@@ -392,6 +392,11 @@ def _rijesi(frm, upit, tekst):
         }) or {}
         if odg.get("ok"):
             _obrisi_upit(frm)
+            try:   # paljenje (#469) zna da kamion ima prikolicu → ne pita ga pri svakom paljenju
+                import whatsapp_paljenje
+                whatsapp_paljenje.zapamti_prikolicu(gb, prikolica)
+            except Exception:
+                pass
             whatsapp.send_text(frm, f"✅ Zabilježeno: kamion {_fmt_gb(gb)} vuče prikolicu "
                                     f"{_fmt_gb(prikolica)}. Hvala!")
         else:

@@ -674,7 +674,7 @@ def _flota_os_post(path, telo=None):
         return {"greska": f"Flota OS nedostupan: {e}"}
 
 
-def flota_zapisi_potvrdu(gb, vozac, vozi=True):
+def flota_zapisi_potvrdu(gb, vozac, vozi=True, odjavi=False):
     """Zapiši natrag u Flotu OS potvrdu/ispravak vozača za kamion (GB).
     Zove se iz WhatsApp ignition-toka: „Da vozim” → vozi=True; „Ne vozim” →
     vozi=False; ako vozač upiše da vozi drugi kamion, pošalje se dvaput
@@ -683,8 +683,21 @@ def flota_zapisi_potvrdu(gb, vozac, vozi=True):
     vozac = str(vozac).strip()
     if not gb or not vozac:
         return {"greska": "gb i vozac su obavezni"}
-    return _flota_os_post("/api/flota/potvrda-vozila",
-                          {"gb": gb, "vozac": vozac, "vozi": bool(vozi)})
+    telo = {"gb": gb, "vozac": vozac, "vozi": bool(vozi)}
+    if odjavi:   # #469: vozač ne smije biti na dva vozila → Flota ga odjavi s drugih
+        telo["odjavi_s_drugih"] = True
+    return _flota_os_post("/api/flota/potvrda-vozila", telo)
+
+
+def _javi_dispeceru(tekst):
+    """Obavijest dispečerima (#469: prikolica na dva kamiona, vozač odjavljen sa starog):
+    chat Podrška na Floti OS + Telegram vlasnicima (Podrška zna biti prazna)."""
+    try:
+        podrska.posalji_svima(tekst, od="🚛 Vozači i prikolice")
+    except Exception as e:
+        monitoring.warning(f"Dispečer obavijest (Podrška): {e}", source="wa_paljenje")
+    for uid in ALLOWED_USERS:
+        safe_send(uid, tekst)
 
 
 def _podrska_alat(naziv, ulaz):
@@ -2750,7 +2763,10 @@ if __name__ == "__main__":
 
     # Potvrda vozača na paljenje kamiona: injektiraj bazu + Flota OS helpere.
     # Sve je iza prekidača WHATSAPP_IGNITION_ON (default OFF) — bez njega samo miruje.
-    whatsapp_paljenje.konfiguriraj(db, _flota_os_get, flota_zapisi_potvrdu)
+    # Nadogradnja #469 (prikolica pri paljenju, jedan vozač/jedna prikolica) je iza
+    # dodatnog prekidača WHATSAPP_PALJENJE_PRIKOLICA_ON (default OFF).
+    whatsapp_paljenje.konfiguriraj(db, _flota_os_get, flota_zapisi_potvrdu,
+                                   _flota_os_post, _javi_dispeceru)
 
     # Odlazak s baze (Pevex, Apital, Brezani, Radiona) → vozač upiše prikolicu, ide u
     # dnevnik prikapčanja Radnih naloga. Iza prekidača WHATSAPP_ODLAZAK_ON (default OFF).
