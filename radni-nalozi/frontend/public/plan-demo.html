@@ -303,6 +303,11 @@
   .rad-zoom span{min-width:42px;text-align:center}
   .rad-cell.dragging{opacity:.7;box-shadow:0 8px 20px rgba(0,0,0,.18)}
   /* 💡 Prijedlog automatskog popunjavanja — zadatak još NIJE dodijeljen (Toni 25.11.2026.) */
+  .rad-razd{flex:none;align-self:stretch;width:0;border-left:3px dashed #a78bfa}
+  .rad-glava{align-items:flex-end;font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .rad-glava .rg-ime{flex:none;width:168px;position:sticky;left:0}
+  .rad-glava .rg-zad{flex:none;padding:0 2px 2px}
+  .rad-glava .rg-prij{flex:none;border-left:3px dashed #a78bfa;padding:0 10px 2px;color:#6d28d9;white-space:nowrap}
   .rad-cell.prijedlog{border:2px dashed #7c3aed;background:#faf5ff}
   .rad-cell.prijedlog .rc-poz{color:#7c3aed}
   .chip.c-prijedlog{background:#ede9fe;color:#6d28d9;border-color:#c4b5fd}
@@ -1089,11 +1094,17 @@
       h+='<div class="card" style="color:var(--muted)">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>';
     } else {
       h+='<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">'+Math.round(_radZoom*100)+'%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>';
+      // Zadani zadaci lijevo, 💡 prijedlozi desno, između okomita crta (Toni 30.11.2026.).
+      // Crta je u istom stupcu u svim redovima: iza najduljeg reda koji ima prijedloge
+      // (najmanje PRAG mjesta). Red s više zadataka ima crtu odmah iza svog zadnjeg zadatka.
+      var KOL=PRAG; saZad.forEach(function(r){ if(r.prij.length && r.lista.length>KOL) KOL=r.lista.length; });
+      var razd=function(n){ return '<div class="rad-razd" style="margin-left:'+(Math.max(0,KOL-n)*160)+'px" aria-hidden="true"></div>'; };
       h+='<div class="rad-scroll" style="zoom:'+_radZoom+'"><div class="rad-tbl">';
+      h+='<div class="rad-row rad-glava"><div class="rg-ime"></div><div class="rg-zad" style="width:'+(KOL*160-8)+'px">📋 Zadani zadaci</div><div class="rg-prij">💡 Prijedlozi'+(brPrij?' ('+brPrij+')':'')+'</div></div>';
       // Prisutni BEZ zadatka — na vrhu, crveno (hitno im dodijeliti posao).
       slobodniPrisutni.forEach(function(m){
         h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, '', 'rstat-')+'</div>'+
-           '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div></div></div>';
+           '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>'+razd(1)+'</div></div>';
       });
       saZad.forEach(function(r){
         var teren=(r.m.odsutnost==='teren');   // teren / druga radiona (#413): bez ⚠ i crvenog
@@ -1124,6 +1135,7 @@
                '<button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>')+
              '</div>';
         });
+        h+=razd(r.lista.length);
         // 💡 Prijedlozi (još nisu njegovi): ✓ prihvati, ✕ odbij, ⠿ povuci drugom mehaničaru.
         r.prij.forEach(function(x){
           h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="Prijedlog — '+esc(x.o.naziv)+'">'+
@@ -1654,9 +1666,12 @@
       var pod=document.elementFromPoint(x, y);
       var red=pod && pod.closest(".rad-row"), novi=red && red.querySelector(".rad-cells[data-rid]");
       if(novi && novi!==cont){ cont=novi; }
-      var cells=cont.querySelectorAll(".rad-cell:not(.prazno)"), before=null;
+      // Zadani zadaci ostaju lijevo od crte, 💡 prijedlozi desno od nje.
+      var jePrij=card.classList.contains("prijedlog"), crta=cont.querySelector(".rad-razd");
+      var cells=cont.querySelectorAll(jePrij?".rad-cell.prijedlog":".rad-cell:not(.prazno):not(.prijedlog)"), before=null;
       for(var i=0;i<cells.length;i++){ var c=cells[i]; if(c===card) continue; var r=c.getBoundingClientRect(); if(x < r.left + r.width/2){ before=c; break; } }
       if(before){ if(card.nextSibling!==before) cont.insertBefore(card, before); }
+      else if(!jePrij && crta){ if(card.nextSibling!==crta) cont.insertBefore(card, crta); }
       else if(cont.lastChild!==card){ cont.appendChild(card); }
       var ph=cont.querySelector(".rad-cell.prazno"); if(ph) ph.style.display="none";
     }
