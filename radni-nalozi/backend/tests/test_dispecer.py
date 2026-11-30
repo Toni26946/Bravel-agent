@@ -723,3 +723,55 @@ def test_dvojica_na_zadatku_kolegin_mjerac_nije_moj():
     db.refresh(z)
     vr = {v.radnik_id: v for v in db.query(ZadatakRadnikVrijeme).filter_by(zadatak_id=z.id)}
     assert vr[ron.id].zapoceto is not None and vr[ank.id].zapoceto is not None
+
+
+def test_opci_rad_radione_gb400():
+    """#480 (Veljko #439, Toni 30.11.2026.): radnik sam odabere opći posao radione
+    (GB 400) i vrijeme mu odmah teče; posao na vozilu mora prvo zatvoriti sam."""
+    from app.routers.dispecer import NAZIV_RADIONA, OPCI_RADOVI, OpciRadIn, z_opci_rad
+    db = _session()
+    meh, z = _priprema(db)   # ima zadatak na GB T777
+    v400 = Vozilo(gb="400", marka="RADIONA"); db.add(v400); db.flush()
+    n400 = Nalog(broj="RN-400", vozilo_id=v400.id, naslov="RADIONA", kreirao_id=meh.id,
+                 status=StatusNaloga.u_radu)
+    db.add(n400); db.commit()
+
+    s = z_stanje("tok123", UredjajIn(uredjaj="A"), db=db)
+    assert s["opci_radovi"] == OPCI_RADOVI
+
+    # Nepoznat posao → 400
+    with ocekuj_http(400):
+        z_opci_rad("tok123", OpciRadIn(uredjaj="A", posao="nešto treće"), db=db)
+
+    # Teče mu vrijeme na vozilu → mora prvo zatvoriti (409), ništa se ne mijenja
+    z_pocinjem("tok123", UredjajIn(uredjaj="A"), db=db)
+    with ocekuj_http(409):
+        z_opci_rad("tok123", OpciRadIn(uredjaj="A", posao=OPCI_RADOVI[0]), db=db)
+    db.refresh(z)
+    assert z.zapoceto is not None
+
+    # Završi vozilo → nema posla → pokrene čišćenje radione
+    z_gotovo("tok123", UredjajIn(uredjaj="A"), request=_REQ, db=db)
+    s = z_opci_rad("tok123", OpciRadIn(uredjaj="A", posao=OPCI_RADOVI[0]), db=db)
+    assert s["gb"] == "400" and s["stanje"] == "radu"
+    assert s["vozilo"] == NAZIV_RADIONA and s["kategorija"] == OPCI_RADOVI[0]
+    prvi = db.get(Zadatak, s["zadatak_id"])
+    assert prvi.operacija.nalog_id == n400.id
+
+    # Prijeđe na drugi opći posao → prvi je gotov, drugi teče
+    s2 = z_opci_rad("tok123", OpciRadIn(uredjaj="A", posao=OPCI_RADOVI[2]), db=db)
+    assert s2["kategorija"] == OPCI_RADOVI[2] and s2["stanje"] == "radu"
+    db.refresh(prvi)
+    assert prvi.gotovo is True and (prvi.utroseno_sek or 0) >= 0
+
+    # Gotovo → nema posla, ali i dalje vidi popis općih radova
+    s3 = z_gotovo("tok123", UredjajIn(uredjaj="A"), request=_REQ, db=db)
+    assert s3.get("nema") and s3["opci_radovi"] == OPCI_RADOVI
+
+
+def test_opci_rad_bez_naloga_400():
+    from app.routers.dispecer import OPCI_RADOVI, OpciRadIn, z_opci_rad
+    db = _session()
+    _priprema(db)
+    with ocekuj_http(409):
+        z_opci_rad("tok123", OpciRadIn(uredjaj="A", posao=OPCI_RADOVI[0]), db=db)
