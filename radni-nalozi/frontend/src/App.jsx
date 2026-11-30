@@ -37,6 +37,7 @@ import MojaRadiona from './pages/MojaRadiona'
 import Imenik from './pages/Imenik'
 import Samostalno from './pages/Samostalno'
 import SlobodniVozaci from './pages/SlobodniVozaci'
+import AlatRadnika from './pages/AlatRadnika'
 
 function pocetna(korisnik) {
   const uloga = korisnik?.uloga
@@ -109,6 +110,7 @@ export default function App() {
 
       {/* Slobodni vozači (disponenti): voditelj + poslovođa ILI tko ima modul '/slobodni-vozaci' */}
       <Route path="/slobodni-vozaci" element={<Zasticeno uloge={['voditelj', 'poslovodja']} modul="/slobodni-vozaci"><SlobodniVozaci /></Zasticeno>} />
+      <Route path="/alat-radnika" element={<Zasticeno uloge={['voditelj', 'poslovodja', 'skladistar']}><AlatRadnika /></Zasticeno>} />
 
       {/* AI Poslovođa (norme, učinak, postavke): voditelj + poslovođa */}
       <Route path="/poslovodja" element={<Zasticeno uloge={['voditelj', 'poslovodja']}><Poslovodja /></Zasticeno>} />

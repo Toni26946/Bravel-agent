@@ -16,6 +16,8 @@ export const MODULI = [
   { key: '/radnici', ikona: '👷', txt: 'tab.radnici' },
   // Slobodni vozači — disponenti prijavljuju vozače bez kamiona / s kamionom na popravku.
   { key: '/slobodni-vozaci', ikona: '🧑‍✈️', txt: 'tab.slobodniVozaci' },
+  // Alat radnika (#490) — koji je alat radnik zadužio i kada, sa slikom.
+  { key: '/alat-radnika', ikona: '🧰', txt: 'tab.alatRadnika' },
   { key: '/pregledi', ikona: '🗓️', txt: 'tab.pregledi' },
   { key: '/steta', ikona: '💥', txt: 'tab.steta' },
   { key: '/prijave', ikona: '📋', txt: 'tab.prijave' },
@@ -31,8 +33,8 @@ export const MODULI = [
 
 // Koji moduli su relevantni (vidljivi po zadanom) za koju ulogu — za prikaz u uređivaču.
 export const MODULI_ULOGA = {
-  voditelj: ['/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/radnici', '/pregledi', '/steta'],
-  poslovodja: ['/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/pregledi'],
+  voditelj: ['/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/radnici', '/pregledi', '/steta'],
+  poslovodja: ['/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/pregledi'],
   skladistar: ['/skladiste', '/skladiste/dashboard'],
   radnik: ['/moja-radiona', '/moj-ucinak', '/nalozi', '/samostalno'],
   vozac: ['/prijave'],

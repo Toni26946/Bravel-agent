@@ -1060,3 +1060,28 @@ class SlobodanVozac(Base):
     zatvoreno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     zatvorio: Mapped[str | None] = mapped_column(String(120), nullable=True)
     azurirano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+# ---------------------------------------------------------------------------
+# Alat zadužen radniku (WhatsApp prijava Veljka #490, 30.11.2026.)
+# ---------------------------------------------------------------------------
+class AlatRadnika(Base):
+    """Alat koji je radnik zadužio: što, koliko, kada (+ slika alata).
+
+    Svaka stavka je jedan zadužen alat. Kad ga radnik vrati, stavka se RAZDUŽI
+    (upiše se datum vraćanja) — ništa se ne briše, vraćeni alat ostaje u povijesti.
+    Ime radnika se čuva i kao tekst, da zapis ostane čitljiv i kad se korisnik ugasi."""
+    __tablename__ = "alat_radnika"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    radnik_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True, index=True)
+    radnik_ime: Mapped[str] = mapped_column(String(120))
+    naziv: Mapped[str] = mapped_column(String(200))                      # npr. „Udarni odvijač Makita"
+    kolicina: Mapped[int] = mapped_column(Integer, default=1)
+    datum_zaduzenja: Mapped[date] = mapped_column(Date, default=date.today, index=True)
+    slika: Mapped[str | None] = mapped_column(String(300), nullable=True)  # /uploads/… (slika alata)
+    napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
+    datum_razduzenja: Mapped[date | None] = mapped_column(Date, nullable=True)  # None = još kod radnika
+    zaduzio: Mapped[str | None] = mapped_column(String(120), nullable=True)   # tko je upisao zaduženje
+    razduzio: Mapped[str | None] = mapped_column(String(120), nullable=True)  # tko je upisao vraćanje
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -397,7 +397,7 @@ const HR = {
   'sif.rezultata': 'rezultata', 'sif.nemaRezultata': 'Nema rezultata za „{q}”.', 'sif.josNema': 'Još nema zabilježenih zamjena dijelova.',
   // Izbornik (26.11.2026. — bili upisani izravno na hrvatskom)
   'tab.prikljucna': 'Priključna vozila', 'tab.pregledRadova': 'Pregled radova', 'tab.testoviKocnica': 'Testovi kočnica',
-  'tab.plan': 'Plan radione', 'tab.slobodniVozaci': 'Slobodni vozači', 'tab.imenik': 'Imenik',
+  'tab.plan': 'Plan radione', 'tab.slobodniVozaci': 'Slobodni vozači', 'tab.alatRadnika': 'Alat radnika', 'tab.imenik': 'Imenik',
   'tab.mojaRadiona': 'Moja radiona', 'tab.mojRad': 'Moj rad', 'tab.valjci': 'Valjci (aplikacija za mjerenje kočnica)',
   'nav.zakljucan': 'Izbornik zaključan', 'nav.zakljucaj': 'Zaključaj izbornik',
   'nav.zakljucanTitle': 'Izbornik ostaje otvoren — klikni za otključavanje', 'nav.zakljucajTitle': 'Zaključaj izbornik da ostane otvoren',
@@ -776,7 +776,7 @@ const EN = {
   'mik.diktiraj': 'Dictate',
   // Menu
   'tab.prikljucna': 'Trailers', 'tab.pregledRadova': 'Work overview', 'tab.testoviKocnica': 'Brake tests',
-  'tab.plan': 'Workshop plan', 'tab.slobodniVozaci': 'Free drivers', 'tab.imenik': 'Phone book',
+  'tab.plan': 'Workshop plan', 'tab.slobodniVozaci': 'Free drivers', 'tab.alatRadnika': 'Worker tools', 'tab.imenik': 'Phone book',
   'tab.mojaRadiona': 'My workshop', 'tab.mojRad': 'My work', 'tab.valjci': 'Rollers (brake testing app)',
   'nav.zakljucan': 'Menu locked', 'nav.zakljucaj': 'Lock menu',
   'nav.zakljucanTitle': 'Menu stays open — click to unlock', 'nav.zakljucajTitle': 'Lock the menu so it stays open',
