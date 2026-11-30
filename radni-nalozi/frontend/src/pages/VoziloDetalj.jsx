@@ -19,8 +19,8 @@ export default function VoziloDetalj() {
     api.vozilo(id).then(setVozilo).catch((e) => setGreska(e.message))
   }, [id])
 
-  if (greska) return <Layout naslov="Kamion" nazad={true}><div className="greska">{greska}</div></Layout>
-  if (!vozilo) return <Layout naslov="Kamion" nazad={true}><Spinner /></Layout>
+  if (greska) return <Layout naslov={t('VoziloDetalj.kamion')} nazad={true}><div className="greska">{greska}</div></Layout>
+  if (!vozilo) return <Layout naslov={t('VoziloDetalj.kamion')} nazad={true}><Spinner /></Layout>
 
   return (
     <Layout naslov={vozilo.gb} nazad={true}>
@@ -40,7 +40,7 @@ export default function VoziloDetalj() {
       <div className="sekcija-naslov">{t('voz.servisnaPovijest')}</div>
       <ServisnaPovijest voziloId={id} />
 
-      <div className="sekcija-naslov">Povijest dijelova</div>
+      <div className="sekcija-naslov">{t('VoziloDetalj.povijestDijelova')}</div>
       <PovijestDijelova vozilo={vozilo} />
     </Layout>
   )

@@ -5,8 +5,9 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from './api'
 import { datum } from './ui'
+import { useT } from './i18n'
 
-const RAZDOBLJA = [[30, '30 dana'], [90, '3 mj.'], [365, 'godina'], [0, 'sve']]
+const RAZDOBLJA = [[30, 'PovijestRadnika.razd30'], [90, 'PovijestRadnika.razd90'], [365, 'PovijestRadnika.razd365'], [0, 'PovijestRadnika.razdSve']]
 
 const trajanje = (min) => {
   if (!min) return ''
@@ -15,6 +16,7 @@ const trajanje = (min) => {
 }
 
 export default function PovijestRadnika({ onZatvori }) {
+  const { t } = useT()
   const nav = useNavigate()
   const [radnici, setRadnici] = useState([])
   const [q, setQ] = useState('')
@@ -40,29 +42,33 @@ export default function PovijestRadnika({ onZatvori }) {
     <div className="sheet-bg" onClick={onZatvori}>
       <div className="sheet pvz-sheet" onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <h3 style={{ margin: 0 }}>👷 Povijest radnika</h3>
+          <h3 style={{ margin: 0 }}>{t('PovijestRadnika.naslov')}</h3>
           <button type="button" className="btn sekund mali" onClick={onZatvori}>✕</button>
         </div>
-        <p className="meta" style={{ margin: '6px 0 8px' }}>Odaberi radnika ili upiši dio imena — vidi se što je radio, na kojem vozilu i kada.</p>
+        <p className="meta" style={{ margin: '6px 0 8px' }}>{t('PovijestRadnika.opis')}</p>
         <form onSubmit={(e) => { e.preventDefault(); setUpit(q) }} style={{ display: 'flex', gap: 6 }}>
           <input className="pretraga-input" style={{ margin: 0, flex: 1, minWidth: 0 }} list="povijest-radnici"
-            placeholder="Ime radnika…" value={q}
+            placeholder={t('PovijestRadnika.placeholder')} value={q}
             onChange={(e) => { setQ(e.target.value); if (radnici.includes(e.target.value)) setUpit(e.target.value) }} />
           <datalist id="povijest-radnici">{radnici.map((r) => <option key={r} value={r} />)}</datalist>
-          <button type="submit" className="btn mali">Traži</button>
+          <button type="submit" className="btn mali">{t('PovijestRadnika.trazi')}</button>
         </form>
         <div className="vz-filteri" style={{ marginTop: 8 }}>
           {RAZDOBLJA.map(([n, l]) => (
-            <button key={n} type="button" className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{l}</button>
+            <button key={n} type="button" className={'vz-fil' + (dana === n ? ' akt' : '')} onClick={() => setDana(n)}>{t(l)}</button>
           ))}
         </div>
         <div className="pvz-lista">
-          {ucitava && <p className="meta">Učitavam…</p>}
+          {ucitava && <p className="meta">{t('common.ucitavam')}</p>}
           {greska && <div className="greska">{greska}</div>}
-          {!ucitava && d && poslovi.length === 0 && <p className="meta">Nema upisanih gotovih poslova za „{d.radnik}" u tom razdoblju.</p>}
+          {!ucitava && d && poslovi.length === 0 && <p className="meta">{t('PovijestRadnika.nemaPoslova', { radnik: d.radnik })}</p>}
           {!ucitava && poslovi.length > 0 && (
             <div className="sekcija-naslov" style={{ marginTop: 10 }}>
-              „{d.radnik}" — {d.ukupno_poslova} {d.ukupno_poslova === 1 ? 'posao' : 'poslova'} · {d.vozila} {d.vozila === 1 ? 'vozilo' : 'vozila'}
+              {t('PovijestRadnika.zaglavlje', {
+                radnik: d.radnik,
+                poslovi: t(d.ukupno_poslova === 1 ? 'PovijestRadnika.posaoJedan' : 'PovijestRadnika.posaoViseNaloga', { n: d.ukupno_poslova }),
+                vozila: t(d.vozila === 1 ? 'PovijestRadnika.voziloJedan' : 'PovijestRadnika.vozilaVise', { n: d.vozila }),
+              })}
               {d.ukupno_minuta ? ` · ${trajanje(d.ukupno_minuta)}` : ''}
             </div>
           )}
@@ -76,12 +82,12 @@ export default function PovijestRadnika({ onZatvori }) {
               <div className="meta">
                 {datum(p.datum)}
                 {p.minute ? ` · ${trajanje(p.minute)}` : ''}
-                {p.nalog_broj ? ` · nalog ${p.nalog_broj}` : ''}
+                {p.nalog_broj ? ` · ${t('PovijestRadnika.nalog', { broj: p.nalog_broj })}` : ''}
                 {p.radnik && p.radnik.includes(',') ? ` · 👥 ${p.radnik}` : ''}
               </div>
             </div>
           ))}
-          {d?.skraceno && <p className="meta">Prikazano zadnjih 2000 poslova — odaberi kraće razdoblje.</p>}
+          {d?.skraceno && <p className="meta">{t('PovijestRadnika.skraceno')}</p>}
         </div>
       </div>
     </div>

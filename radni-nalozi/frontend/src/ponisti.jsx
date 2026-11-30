@@ -10,6 +10,7 @@
 //    tekst, stari status, kvačica natrag). „Poništi" je izvrši.
 // Radnje se slažu u stog (najnovija gore) — svaki klik na „Poništi" vraća jedan korak.
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { useT } from './i18n'
 
 export const ODGODA_MS = 10000          // koliko dugo se brisanje može poništiti
 const IZMJENA_MS = 120000               // koliko dugo se pamti izmjena za poništavanje
@@ -19,6 +20,7 @@ const Ctx = createContext(null)
 let brojac = 0
 
 export function PonistiProvider({ children }) {
+  const { t } = useT()
   const [stog, setStog] = useState([])            // [{id, opis, vrsta, do}]
   const [skriveni, setSkriveni] = useState(() => new Set())
   const radnje = useRef(new Map())                // id → {izvrsi, vrati, kljuc, timer}
@@ -123,9 +125,9 @@ export function PonistiProvider({ children }) {
             {preostalo != null && <span className="ponisti-sek"> · {preostalo} s</span>}
           </span>
           <button type="button" className="ponisti-gumb" onClick={ponisti}>
-            ↶ Poništi{stog.length > 1 ? ` (${stog.length})` : ''}
+            {t('ponisti.ponisti')}{stog.length > 1 ? ` (${stog.length})` : ''}
           </button>
-          <button type="button" className="ponisti-x" onClick={zatvori} aria-label="Zatvori">✕</button>
+          <button type="button" className="ponisti-x" onClick={zatvori} aria-label={t('common.zatvori')}>✕</button>
         </div>
       )}
     </Ctx.Provider>

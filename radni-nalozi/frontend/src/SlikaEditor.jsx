@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useT } from './i18n'
 
 // Editor poslikane fotografije: prikaže sliku i pusti korisnika da PRSTOM (ili mišem)
 // crveno zaokruži / označi što je slikao, pa vrati označenu sliku kao JPEG File.
 // Namijenjeno ponovnoj upotrebi (narudžbe dijelova, štete, prijave kvara…).
 // Bez vanjskih biblioteka — obično <canvas>.
 export default function SlikaEditor({ file, onGotovo, onOdustani }) {
+  const { t } = useT()
   const platnoRef = useRef(null)
   const bazaRef = useRef(null)        // mala offscreen kopija slike (bez crteža) — štedi memoriju
   const crtaRef = useRef(false)
@@ -108,7 +110,7 @@ export default function SlikaEditor({ file, onGotovo, onOdustani }) {
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
                   padding: 12, boxSizing: 'border-box' }}>
       <div style={{ color: '#fff', fontWeight: 700, marginBottom: 8, fontSize: 15 }}>
-        ✏️ Zaokruži prstom što si slikao
+        ✏️ {t('SlikaEditor.naslov')}
       </div>
       <canvas
         ref={platnoRef}
@@ -116,13 +118,13 @@ export default function SlikaEditor({ file, onGotovo, onOdustani }) {
         style={{ maxWidth: '100%', maxHeight: '62vh', touchAction: 'none', background: '#000',
                  borderRadius: 8, boxShadow: '0 4px 24px rgba(0,0,0,.5)', cursor: 'crosshair' }}
       />
-      {!spreman && <div style={{ color: '#fff', marginTop: 10 }}>Učitavam sliku…</div>}
+      {!spreman && <div style={{ color: '#fff', marginTop: 10 }}>{t('SlikaEditor.ucitavam')}</div>}
       <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap', justifyContent: 'center' }}>
-        <button className="btn mali" type="button" onClick={ponisti} disabled={!imaCrtez || salje}>↶ Poništi</button>
-        <button className="btn mali" type="button" onClick={ocisti} disabled={!imaCrtez || salje}>Očisti</button>
-        <button className="btn mali" type="button" onClick={onOdustani} disabled={salje}>Odustani</button>
+        <button className="btn mali" type="button" onClick={ponisti} disabled={!imaCrtez || salje}>{t('SlikaEditor.ponisti')}</button>
+        <button className="btn mali" type="button" onClick={ocisti} disabled={!imaCrtez || salje}>{t('SlikaEditor.ocisti')}</button>
+        <button className="btn mali" type="button" onClick={onOdustani} disabled={salje}>{t('common.odustani')}</button>
         <button className="btn" type="button" onClick={spremi} disabled={!spreman || salje}>
-          {salje ? 'Spremam…' : (imaCrtez ? '✓ Spremi s oznakom' : '✓ Spremi')}
+          {salje ? t('common.spremam') : (imaCrtez ? t('SlikaEditor.spremiOznaka') : t('SlikaEditor.spremi'))}
         </button>
       </div>
     </div>

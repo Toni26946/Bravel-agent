@@ -93,7 +93,7 @@ function RadnikChip({ r, onPromjena }) {
   const boja = status === 'godisnji' ? 'go' : status === 'bolovanje' ? 'bo' : status === 'odsutan' ? 'od' : status === 'teren' ? 'te' : ''
   const emo = status === 'godisnji' ? '🌴 ' : status === 'bolovanje' ? '🤒 ' : status === 'odsutan' ? '⛔ ' : status === 'teren' ? '🚜 ' : ''
   const naslov = status && r.odsutnost_do
-    ? `${t('ods.' + status)} do ${r.odsutnost_do}` : (status ? t('ods.' + status) : '')
+    ? t('Nadzor.odsutanDo', { vrsta: t('ods.' + status), datum: r.odsutnost_do }) : (status ? t('ods.' + status) : '')
 
   return (
     <span className="chip-wrap">
@@ -259,6 +259,7 @@ export function VozilaURadu() {
 // Gotovi kamioni koji još stoje u krugu radione (GPS) — premješteno s „Spremnih
 // priključnih vozila" (Toni 25.11.2026.: priključna vozila na jednom mjestu).
 function GotoviKamioni() {
+  const { t } = useT()
   const nav = useNavigate()
   const [k, setK] = useState(null)
   const [otv, setOtv] = useState(false)
@@ -267,12 +268,12 @@ function GotoviKamioni() {
   return (
     <div className="karta" style={{ marginTop: 14 }}>
       <div className="fs-glava" onClick={() => setOtv((o) => !o)} style={{ cursor: 'pointer' }}>
-        <strong>🚚 Gotovi kamioni — još u radioni ({k.length})</strong>
+        <strong>{t('Nadzor.gotoviKamioni', { n: k.length })}</strong>
         <span className="meta">{otv ? '▲' : '▼'}</span>
       </div>
       {otv && (
         <>
-          <p className="meta" style={{ marginTop: 4 }}>Nalog je gotov, a kamion još nije otišao iz kruga radione. Nestaje s popisa čim ode (po GPS-u).</p>
+          <p className="meta" style={{ marginTop: 4 }}>{t('Nadzor.gotoviOpis')}</p>
           {k.map((x) => (
             <div className="sp-red" key={x.gb}>
               <div className="sp-info" onClick={() => x.nalog_id && nav(`/nalozi/${x.nalog_id}`)}>
@@ -282,7 +283,7 @@ function GotoviKamioni() {
               <span className="sp-gps">
                 {x.udaljenost_m != null
                   ? `📍 ${x.udaljenost_m < 1000 ? `${x.udaljenost_m} m` : `${(x.udaljenost_m / 1000).toFixed(1).replace('.', ',')} km`}`
-                  : (x.ima_gps ? '📍 radiona' : 'nema GPS-a')}
+                  : (x.ima_gps ? t('Nadzor.radiona') : t('Nadzor.nemaGps'))}
               </span>
             </div>
           ))}
@@ -306,7 +307,7 @@ function KartaNaloga({ n, sada, onClick }) {
       {uk > 0 && (
         <div className="nad-prog">
           <div className="nad-prog-traka"><div className="nad-prog-ispuna" style={{ width: pct + '%' }} /></div>
-          <div className="nad-prog-lbl">{pct}% završeno · {got}/{uk} operacija</div>
+          <div className="nad-prog-lbl">{t('Nadzor.postotak', { pct, got, uk })}</div>
         </div>
       )}
       <div className="nad-glava">

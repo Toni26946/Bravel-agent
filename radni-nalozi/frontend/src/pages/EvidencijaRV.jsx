@@ -4,10 +4,6 @@ import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 
-const DANI = ['ned', 'pon', 'uto', 'sri', 'čet', 'pet', 'sub']
-const MJESECI = ['Siječanj', 'Veljača', 'Ožujak', 'Travanj', 'Svibanj', 'Lipanj',
-  'Srpanj', 'Kolovoz', 'Rujan', 'Listopad', 'Studeni', 'Prosinac']
-
 const fmt = (n) => {
   const v = Number(n || 0)
   if (!v) return ''
@@ -146,9 +142,9 @@ export default function EvidencijaRV() {
       {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
 
       <div className="ev-alati">
-        <button className="btn mali" onClick={() => promijeniMjesec(-1)} aria-label="Prethodni">‹</button>
-        <span className="ev-mjesec">{MJESECI[mjesec - 1]} {godina}</span>
-        <button className="btn mali" onClick={() => promijeniMjesec(1)} aria-label="Sljedeći">›</button>
+        <button className="btn mali" onClick={() => promijeniMjesec(-1)} aria-label={t('EvidencijaRV.prethodni')}>‹</button>
+        <span className="ev-mjesec">{t('EvidencijaRV.mj' + mjesec)} {godina}</span>
+        <button className="btn mali" onClick={() => promijeniMjesec(1)} aria-label={t('EvidencijaRV.sljedeci')}>›</button>
         <div className="ev-tabovi">
           <button className={'ev-tab' + (tab === 'sati' ? ' aktivno' : '')} onClick={() => setTab('sati')}>{t('ev.tabSati')}</button>
           <button className={'ev-tab' + (tab === 'uzimanja' ? ' aktivno' : '')} onClick={() => setTab('uzimanja')}>{t('uzim.naslov')}</button>
@@ -175,7 +171,7 @@ export default function EvidencijaRV() {
                   {dani.map((x) => (
                     <th key={x.d} className={'ev-dan' + (x.vikend ? ' ev-vikend' : '')}>
                       <div className="ev-dan-br">{x.d}</div>
-                      <div className="ev-dan-dow">{DANI[x.dow]}</div>
+                      <div className="ev-dan-dow">{t('EvidencijaRV.dow' + x.dow)}</div>
                     </th>
                   ))}
                 </tr>
@@ -323,9 +319,9 @@ function Celija({ korisnikId, datum, dan, vikend, subota, onSpremljeno, onGreska
   return (
     <td className={cls}>
       <div className="ev-red1">
-        <input className="ev-in" value={aktivno ? od : ''} disabled={!aktivno} placeholder={aktivno ? 'od' : kod}
+        <input className="ev-in" value={aktivno ? od : ''} disabled={!aktivno} placeholder={aktivno ? t('EvidencijaRV.od') : kod}
           onChange={(e) => setOd(e.target.value)} onBlur={(e) => blurVrijeme('od', e.target.value)} />
-        <input className="ev-in" value={aktivno ? doo : ''} disabled={!aktivno} placeholder={aktivno ? 'do' : ''}
+        <input className="ev-in" value={aktivno ? doo : ''} disabled={!aktivno} placeholder={aktivno ? t('EvidencijaRV.do') : ''}
           onChange={(e) => setDoo(e.target.value)} onBlur={(e) => blurVrijeme('do', e.target.value)} />
       </div>
       <div className="ev-red2">
@@ -339,11 +335,11 @@ function Celija({ korisnikId, datum, dan, vikend, subota, onSpremljeno, onGreska
         </select>
       </div>
       {terenSati > 0 && (
-        <div className="ev-calc"><span className="ev-ter">{fmt(terenSati)} ter</span></div>
+        <div className="ev-calc"><span className="ev-ter">{t('EvidencijaRV.terSati', { sati: fmt(terenSati) })}</span></div>
       )}
       {kod !== 'TER' && kod !== 'OD' && (c.redovni > 0 || c.prekovremeni > 0) && (
         subota
-          ? <div className="ev-calc">{fmt(c.sati)}<span className="ev-obr" title="Subota: svi sati redovni ×1,5"> → {fmt(c.redovni)}</span></div>
+          ? <div className="ev-calc">{fmt(c.sati)}<span className="ev-obr" title={t('EvidencijaRV.subotaNaslov')}> → {fmt(c.redovni)}</span></div>
           : <div className="ev-calc">{fmt(c.redovni)}{c.prekovremeni > 0 && <span className="ev-pre">+{fmt(c.prekovremeni)}</span>}</div>
       )}
     </td>

@@ -1073,6 +1073,16 @@ const TL = {
 
 const PRIJEVODI = { hr: HR, en: EN, hi: HI, pa: PA, ne: NE, bn: BN, ur: UR, ar: AR, fr: FR, tl: TL }
 
+// Prijevodi po stranici (30.11.2026.): src/prijevodi/<Stranica>.js izvozi
+// `export default { hr: {...}, en: {...} }` s ključevima „<Stranica>.<ključ>".
+// Spajaju se ovdje; postojeći ključ iz gornjih rječnika ima prednost.
+for (const mod of Object.values(import.meta.glob('./prijevodi/*.js', { eager: true }))) {
+  for (const [jezik, rjecnik] of Object.entries(mod.default || {})) {
+    const cilj = PRIJEVODI[jezik] || (PRIJEVODI[jezik] = {})
+    for (const [k, v] of Object.entries(rjecnik)) if (!(k in cilj)) cilj[k] = v
+  }
+}
+
 function prevedi(jezik, kljuc, vars) {
   let s = (PRIJEVODI[jezik] && PRIJEVODI[jezik][kljuc])
     || PRIJEVODI.en[kljuc] || PRIJEVODI.hr[kljuc] || kljuc

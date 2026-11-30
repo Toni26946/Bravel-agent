@@ -1,0 +1,33 @@
+// Prijevodi prozora Povijest vozača (spaja ih i18n.jsx).
+export default {
+  hr: {
+    'PovijestVozaca.naslov': '📜 Povijest vozača',
+    'PovijestVozaca.opis': 'Upiši garažni broj (koji su vozači vozili vozilo) ili ime vozača (koja je vozila vozio).',
+    'PovijestVozaca.placeholder': 'GB ili ime vozača…',
+    'PovijestVozaca.trazi': 'Traži',
+    'PovijestVozaca.nemaPrikapcanja': 'Nema upisanih prikapčanja.',
+    'PovijestVozaca.nemaZapisa': 'Nema zapisa za zadnju godinu.',
+    'PovijestVozaca.gbPrikapcanja': 'GB {gb} — prikapčanja (tko ju je vukao)',
+    'PovijestVozaca.gbTkoVozio': 'GB {gb} — tko je vozio',
+    'PovijestVozaca.vozacVozila': '„{vozac}" — koja je vozila vozio',
+    'PovijestVozaca.naKamionu': 'na kamionu GB {gb}',
+    'PovijestVozaca.odTraje': 'od {d} (još traje)',
+    'PovijestVozaca.danJedan': '{n} dan',
+    'PovijestVozaca.danViseDana': '{n} dana',
+  },
+  en: {
+    'PovijestVozaca.naslov': '📜 Driver history',
+    'PovijestVozaca.opis': 'Enter a garage number (which drivers drove the vehicle) or a driver name (which vehicles they drove).',
+    'PovijestVozaca.placeholder': 'GB or driver name…',
+    'PovijestVozaca.trazi': 'Search',
+    'PovijestVozaca.nemaPrikapcanja': 'No coupling records.',
+    'PovijestVozaca.nemaZapisa': 'No records for the last year.',
+    'PovijestVozaca.gbPrikapcanja': 'GB {gb} — couplings (who towed it)',
+    'PovijestVozaca.gbTkoVozio': 'GB {gb} — who drove it',
+    'PovijestVozaca.vozacVozila': '“{vozac}” — which vehicles they drove',
+    'PovijestVozaca.naKamionu': 'on truck GB {gb}',
+    'PovijestVozaca.odTraje': 'from {d} (ongoing)',
+    'PovijestVozaca.danJedan': '{n} day',
+    'PovijestVozaca.danViseDana': '{n} days',
+  },
+}

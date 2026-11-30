@@ -58,7 +58,7 @@ export default function GlasovnaSteta({ vozila, vozaci, onPopuni, onZatvori }) {
     rec.onerror = (ev) => {
       if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
         zeliRef.current = false
-        setGreska('Mikrofon nije dopušten. Dopusti pristup mikrofonu u pregledniku.')
+        setGreska(t('GlasovnaSteta.mikrofon'))
       }
     }
     rec.onend = () => {

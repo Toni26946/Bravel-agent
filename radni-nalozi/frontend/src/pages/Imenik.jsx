@@ -3,6 +3,7 @@ import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner, Prazno } from '../ui'
 import { lijepBroj } from '../imenik'
+import { useT } from '../i18n'
 
 // ☎ IMENIK — službeni brojevi radnika. Izvor istine je Flota OS; ovdje se povlače uživo
 // (predmemorija 5 min), pa na oba portala uvijek piše isto. Ostali odjeli su samo za čitanje;
@@ -20,6 +21,7 @@ function vrijeme(ts) {
 }
 
 export default function Imenik() {
+  const { t } = useT()
   const [d, setD] = useState(null)
   const [greska, setGreska] = useState('')
   const [q, setQ] = useState('')
@@ -59,29 +61,29 @@ export default function Imenik() {
   }
 
   const spremi = async () => {
-    if (!uredi.broj.trim()) { setPoruka('⚠ Upiši broj.'); return }
+    if (!uredi.broj.trim()) { setPoruka(t('Imenik.upisiBroj')); return }
     setSprema(true); setPoruka('')
     try {
       setD(await api.imenikRadionaSpremi(uredi))         // backend vraća svježi imenik
-      setUredi(null); setPoruka('✓ Spremljeno u Flota OS.')
+      setUredi(null); setPoruka(t('Imenik.spremljeno'))
     } catch (e) { setPoruka(`⚠ ${e.message}`) }
     setSprema(false)
   }
 
   const deaktiviraj = async () => {
-    if (!window.confirm(`Maknuti ${uredi.ime || 'ovaj broj'} iz imenika (deaktivacija u Flota OS-u)?`)) return
+    if (!window.confirm(t('Imenik.makniPitanje', { ime: uredi.ime || t('Imenik.ovajBroj') }))) return
     setSprema(true); setPoruka('')
     try {
       setD(await api.imenikRadionaAktivan(uredi.id, false))
-      setUredi(null); setPoruka('✓ Deaktivirano.')
+      setUredi(null); setPoruka(t('Imenik.deaktivirano'))
     } catch (e) { setPoruka(`⚠ ${e.message}`) }
     setSprema(false)
   }
 
   const akcija = (
     <span style={{ display: 'flex', gap: 6 }}>
-      {smijeUpis && <button className="btn mali" onClick={() => otvori(null)}>➕ Dodaj broj</button>}
-      <button className="btn mali sekund" disabled={osvjezava} onClick={() => ucitaj(true)} title="Povuci svježe iz Flota OS-a">
+      {smijeUpis && <button className="btn mali" onClick={() => otvori(null)}>{t('Imenik.dodajBroj')}</button>}
+      <button className="btn mali sekund" disabled={osvjezava} onClick={() => ucitaj(true)} title={t('Imenik.povuciSvjeze')}>
         {osvjezava ? '…' : '↻'}
       </button>
     </span>
@@ -96,37 +98,36 @@ export default function Imenik() {
   )
 
   return (
-    <Layout naslov="Imenik" akcija={akcija}>
+    <Layout naslov={t('Imenik.naslov')} akcija={akcija}>
       <p className="meta" style={{ marginTop: 0 }}>
-        Službeni brojevi radnika iz <strong>Flota OS-a</strong>.
-        {smijeUpis ? ' Brojeve odjela RADIONA možeš dodati ili ispraviti i ovdje (klik na red); ostali odjeli su samo za čitanje.'
-          : ' Samo za čitanje — brojevi se mijenjaju u Flota OS-u.'}
+        {t('Imenik.opisA')} <strong>{t('Imenik.opisFlota')}</strong>.
+        {smijeUpis ? ' ' + t('Imenik.opisUpis') : ' ' + t('Imenik.opisCitanje')}
       </p>
 
       {greska && <div className="greska">{greska}</div>}
-      {d?.greska && <div className="greska">⚠ {d.greska}{d.zastarjelo && d.broj ? ` Prikazano stanje od ${vrijeme(d.dohvaceno)}.` : ''}</div>}
+      {d?.greska && <div className="greska">⚠ {d.greska}{d.zastarjelo && d.broj ? ' ' + t('Imenik.prikazanoStanje', { v: vrijeme(d.dohvaceno) }) : ''}</div>}
       {poruka && <p className={poruka.startsWith('⚠') ? 'greska' : 'meta'}>{poruka}</p>}
 
       {uredi && (
         <div className="karta" style={{ padding: '12px 14px', marginBottom: 10 }}>
-          <div className="sekcija-naslov" style={{ marginTop: 0 }}>{uredi.id ? 'Ispravak broja' : 'Novi broj'} · odjel RADIONA</div>
-          {polje('ime', 'Ime (prezime ime)')}
-          {polje('broj', 'Broj', { inputMode: 'tel', placeholder: '091 123 4567' })}
-          {polje('kratki', 'Kratki broj', { inputMode: 'numeric' })}
-          {polje('opis', 'Opis / uloga')}
-          {polje('tarifa', 'Tarifa')}
-          {polje('napomena', 'Napomena')}
+          <div className="sekcija-naslov" style={{ marginTop: 0 }}>{uredi.id ? t('Imenik.ispravakBroja') : t('Imenik.noviBroj')} · {t('Imenik.odjelRadiona')}</div>
+          {polje('ime', t('Imenik.poljeIme'))}
+          {polje('broj', t('Imenik.poljeBroj'), { inputMode: 'tel', placeholder: '091 123 4567' })}
+          {polje('kratki', t('Imenik.poljeKratki'), { inputMode: 'numeric' })}
+          {polje('opis', t('Imenik.poljeOpis'))}
+          {polje('tarifa', t('Imenik.poljeTarifa'))}
+          {polje('napomena', t('Imenik.poljeNapomena'))}
           <div className="btn-red">
-            <button className="btn mali" disabled={sprema} onClick={spremi}>{sprema ? '…' : 'Spremi'}</button>
-            <button className="btn sekund mali" disabled={sprema} onClick={() => setUredi(null)}>Odustani</button>
-            {uredi.id && <button className="btn sekund mali" disabled={sprema} onClick={deaktiviraj}>🚫 Makni iz imenika</button>}
+            <button className="btn mali" disabled={sprema} onClick={spremi}>{sprema ? '…' : t('common.spremi')}</button>
+            <button className="btn sekund mali" disabled={sprema} onClick={() => setUredi(null)}>{t('common.odustani')}</button>
+            {uredi.id && <button className="btn sekund mali" disabled={sprema} onClick={deaktiviraj}>{t('Imenik.makniIzImenika')}</button>}
           </div>
         </div>
       )}
 
-      <input className="pretraga-input" placeholder="Traži ime, broj ili kratki broj…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="pretraga-input" placeholder={t('Imenik.trazi')} value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="vz-filteri">
-        <button className={'vz-fil' + (odjel === '' ? ' akt' : '')} onClick={() => setOdjel('')}>Svi ({zapisi.length})</button>
+        <button className={'vz-fil' + (odjel === '' ? ' akt' : '')} onClick={() => setOdjel('')}>{t('Imenik.svi', { n: zapisi.length })}</button>
         {odjeli.map((o) => (
           <button key={o} className={'vz-fil' + (odjel === o ? ' akt' : '')} onClick={() => setOdjel(odjel === o ? '' : o)}>
             {o} ({zapisi.filter((z) => z.odjel === o).length})
@@ -135,21 +136,21 @@ export default function Imenik() {
       </div>
 
       {d === null && !greska ? <Spinner /> : filt.length === 0 ? (
-        <Prazno emo="☎️" tekst={q || odjel ? 'Nema rezultata.' : 'Imenik je prazan.'} />
+        <Prazno emo="☎️" tekst={q || odjel ? t('Imenik.nemaRezultata') : t('Imenik.prazan')} />
       ) : (
         <div className="karta">
           <table className="di-tab">
             <thead>
-              <tr><th>Ime</th><th>Broj</th><th>Kratki</th><th>Odjel</th></tr>
+              <tr><th>{t('Imenik.thIme')}</th><th>{t('Imenik.thBroj')}</th><th>{t('Imenik.thKratki')}</th><th>{t('Imenik.thOdjel')}</th></tr>
             </thead>
             <tbody>
               {filt.map((z) => {
                 const uredivo = smijeUpis && z.odjel === RADIONA
                 return (
                   <tr key={z.id} onClick={uredivo ? () => otvori(z) : undefined}
-                    style={uredivo ? { cursor: 'pointer' } : undefined} title={uredivo ? 'Klik za ispravak' : undefined}>
+                    style={uredivo ? { cursor: 'pointer' } : undefined} title={uredivo ? t('Imenik.klikZaIspravak') : undefined}>
                     <td>
-                      {z.ime || <span className="meta">(bez imena)</span>}{uredivo && <span className="meta"> ✏️</span>}
+                      {z.ime || <span className="meta">{t('Imenik.bezImena')}</span>}{uredivo && <span className="meta"> ✏️</span>}
                       {z.opis && <div className="meta" style={{ fontSize: 12 }}>{z.opis}</div>}
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
@@ -164,7 +165,7 @@ export default function Imenik() {
           </table>
         </div>
       )}
-      {d?.dohvaceno && <p className="meta" style={{ fontSize: 11.5 }}>Povučeno iz Flota OS-a: {vrijeme(d.dohvaceno)}</p>}
+      {d?.dohvaceno && <p className="meta" style={{ fontSize: 11.5 }}>{t('Imenik.povuceno', { v: vrijeme(d.dohvaceno) })}</p>}
     </Layout>
   )
 }

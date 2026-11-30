@@ -31,9 +31,9 @@ export default function Sifrarnik({ pocetniTab = 'vozila' }) {
       <div className="chips">
         <span className={`chip ${tab === 'vozila' ? 'akt' : ''}`} onClick={() => setTab('vozila')}>{t('sif.vozila')}</span>
         <span className={`chip ${tab === 'korisnici' ? 'akt' : ''}`} onClick={() => setTab('korisnici')}>{t('sif.korisnici')}</span>
-        {vlasnik && <span className={`chip ${tab === 'gps' ? 'akt' : ''}`} onClick={() => setTab('gps')}>📡 GPS uređaji</span>}
-        {vlasnik && <span className={`chip ${tab === 'integracije' ? 'akt' : ''}`} onClick={() => setTab('integracije')}>🔌 Integracije</span>}
-        {vlasnik && <span className={`chip ${tab === 'cartec' ? 'akt' : ''}`} onClick={() => setTab('cartec')}>🛞 Cartec valjci</span>}
+        {vlasnik && <span className={`chip ${tab === 'gps' ? 'akt' : ''}`} onClick={() => setTab('gps')}>{t('Sifrarnik.tabGps')}</span>}
+        {vlasnik && <span className={`chip ${tab === 'integracije' ? 'akt' : ''}`} onClick={() => setTab('integracije')}>{t('Sifrarnik.tabIntegracije')}</span>}
+        {vlasnik && <span className={`chip ${tab === 'cartec' ? 'akt' : ''}`} onClick={() => setTab('cartec')}>{t('Sifrarnik.tabCartec')}</span>}
       </div>
       {tab === 'korisnici' && <Korisnici />}
       {tab === 'vozila' && <Vozila />}
@@ -47,47 +47,47 @@ export default function Sifrarnik({ pocetniTab = 'vozila' }) {
 // --- Cartec valjci (vlasnik): računalo u radioni se samo prijavi, ovdje ga se odobri ---
 // Nitko ne prepisuje ključ: skripta dobije token pri prijavi, vlasnik je samo pusti.
 function CartecUredjaji() {
+  const { t } = useT()
   const [lista, setLista] = useState(null)
   const [greska, setGreska] = useState('')
-  const ucitaj = () => api.cartecUredjaji().then(setLista).catch((e) => setGreska(e.message || 'Greška'))
+  const ucitaj = () => api.cartecUredjaji().then(setLista).catch((e) => setGreska(e.message || t('Sifrarnik.greska')))
   useEffect(() => { ucitaj() }, [])
   const postavi = async (u, odobren) => {
     try { await api.cartecOdobri(u.id, odobren); ucitaj() } catch (e) { setGreska(e.message) }
   }
   const obrisi = async (u) => {
-    if (!confirm(`Ukloniti uređaj „${u.naziv}”?`)) return
+    if (!confirm(t('Sifrarnik.cartecUkloni', { naziv: u.naziv }))) return
     try { await api.cartecObrisi(u.id); ucitaj() } catch (e) { setGreska(e.message) }
   }
   const kad = (iso) => { try { return new Date(iso).toLocaleString('hr-HR') } catch { return '' } }
   if (!lista) return greska ? <div className="card" style={{ color: 'var(--crveno)' }}>{greska}</div> : <Spinner />
   return (
     <div className="card" style={{ maxWidth: 560 }}>
-      <h3 style={{ marginTop: 0 }}>Cartec valjci — računalo u radioni</h3>
+      <h3 style={{ marginTop: 0 }}>{t('Sifrarnik.cartecNaslov')}</h3>
       <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-        Skripta na računalu s valjcima šalje svaki test kočnica. Kad se prvi put pokrene, ovdje se pojavi
-        kao novi uređaj — klikni <b>Odobri</b>. Testovi su pod „Pregled radova → Testovi kočnica”.
+        {t('Sifrarnik.cartecOpisA')} <b>{t('Sifrarnik.cartecOdobri')}</b>. {t('Sifrarnik.cartecOpisB')}
       </p>
       {greska && <p style={{ color: 'var(--crveno)' }}>{greska}</p>}
-      {!lista.length && <p style={{ color: 'var(--muted)' }}>Još se nijedno računalo nije javilo.</p>}
+      {!lista.length && <p style={{ color: 'var(--muted)' }}>{t('Sifrarnik.cartecNijedno')}</p>}
       {lista.map((u) => (
         <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: '1px solid var(--rub, #e5e7eb)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700 }}>{u.naziv}</div>
             <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-              {u.odobren ? '✅ odobren' : '⏳ čeka odobrenje'} · javio se {u.zadnji_kontakt ? kad(u.zadnji_kontakt) : 'nikad'}
-              {u.verzija ? ` · skripta v${u.verzija}` : ''}
-              {u.stanje_vrijeme ? ` · stanje ${kad(u.stanje_vrijeme)}` : ''}
+              {u.odobren ? t('Sifrarnik.cartecOdobren') : t('Sifrarnik.cartecCeka')} · {t('Sifrarnik.cartecJavioSe', { kad: u.zadnji_kontakt ? kad(u.zadnji_kontakt) : t('Sifrarnik.cartecNikad') })}
+              {u.verzija ? ` · ${t('Sifrarnik.cartecSkripta', { v: u.verzija })}` : ''}
+              {u.stanje_vrijeme ? ` · ${t('Sifrarnik.cartecStanje', { kad: kad(u.stanje_vrijeme) })}` : ''}
             </div>
             {u.stanje && (
               <details style={{ marginTop: 4 }}>
-                <summary style={{ fontSize: 12, cursor: 'pointer' }}>Dnevnik skripte</summary>
+                <summary style={{ fontSize: 12, cursor: 'pointer' }}>{t('Sifrarnik.cartecDnevnik')}</summary>
                 <pre style={{ fontSize: 11, whiteSpace: 'pre-wrap', maxHeight: 260, overflow: 'auto', background: 'var(--pozadina, #f6f7f9)', padding: 6, margin: '4px 0 0' }}>{u.stanje}</pre>
               </details>
             )}
           </div>
           {u.odobren
-            ? <button className="btn ghost" style={{ width: 'auto', margin: 0 }} onClick={() => postavi(u, false)}>Isključi</button>
-            : <button className="btn" style={{ width: 'auto', margin: 0 }} onClick={() => postavi(u, true)}>Odobri</button>}
+            ? <button className="btn ghost" style={{ width: 'auto', margin: 0 }} onClick={() => postavi(u, false)}>{t('Sifrarnik.cartecIskljuci')}</button>
+            : <button className="btn" style={{ width: 'auto', margin: 0 }} onClick={() => postavi(u, true)}>{t('Sifrarnik.cartecOdobri')}</button>}
           <button className="btn ghost" style={{ width: 'auto', margin: 0, color: 'var(--crveno)' }} onClick={() => obrisi(u)}>✕</button>
         </div>
       ))}
@@ -99,6 +99,7 @@ function CartecUredjaji() {
 // Lokacija se veže SAMO po GB-u. Veza se pamti po uređaju, pa je preregistracija
 // ne mijenja. Novi uređaj (bez GB-a) se ovdje poveže jednom.
 function GpsUredaji() {
+  const { t } = useT()
   const [lista, setLista] = useState(null)
   const [greska, setGreska] = useState('')
   const [unos, setUnos] = useState({})
@@ -107,7 +108,7 @@ function GpsUredaji() {
 
   const ucitaj = () => {
     setGreska('')
-    api.gpsUredaji().then((d) => setLista(d.uredaji || [])).catch((e) => setGreska(e.message || 'Greška'))
+    api.gpsUredaji().then((d) => setLista(d.uredaji || [])).catch((e) => setGreska(e.message || t('Sifrarnik.greska')))
   }
   useEffect(ucitaj, [])
 
@@ -118,7 +119,7 @@ function GpsUredaji() {
       setUnos((x) => ({ ...x, [u.id]: undefined }))
       ucitaj()
     } catch (e) {
-      setGreska(e.message || 'Greška')
+      setGreska(e.message || t('Sifrarnik.greska'))
     } finally {
       setBusy('')
     }
@@ -136,9 +137,9 @@ function GpsUredaji() {
     return (
       <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 0', borderBottom: '1px solid var(--rub, #e5e7eb)' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 700 }}>{u.naziv || `uređaj ${u.id}`}</div>
+          <div style={{ fontWeight: 700 }}>{u.naziv || t('Sifrarnik.gpsUredaj', { id: u.id })}</div>
           <div style={{ fontSize: 12, color: 'var(--muted, #6b7280)' }}>
-            uređaj {u.id}{u.izvor ? ` · ${u.izvor === 'rucno' ? 'ručno povezan' : 'automatski'}` : ''}
+            {t('Sifrarnik.gpsUredaj', { id: u.id })}{u.izvor ? ` · ${u.izvor === 'rucno' ? t('Sifrarnik.gpsRucno') : t('Sifrarnik.gpsAuto')}` : ''}
           </div>
         </div>
         <span style={{ flex: 'none', fontSize: 13, fontWeight: 700 }}>GB</span>
@@ -152,7 +153,7 @@ function GpsUredaji() {
         />
         <button className="btn" disabled={busy === u.id || String(v) === String(u.gb || '')} onClick={() => spremi(u, v)}
           style={{ flex: 'none', width: 'auto', minWidth: 0, margin: 0, padding: '7px 14px', fontSize: 14 }}>
-          {busy === u.id ? '…' : 'Spremi'}
+          {busy === u.id ? '…' : t('common.spremi')}
         </button>
       </div>
     )
@@ -161,20 +162,19 @@ function GpsUredaji() {
   return (
     <div>
       <p style={{ fontSize: 13, color: 'var(--muted, #6b7280)', margin: '4px 0 10px' }}>
-        Lokacija vozila se veže samo po GB-u. Veza je spremljena po GPS uređaju, pa je promjena registracije ne mijenja.
-        Uređaju bez GB-a jednom upiši GB i spremi.
+        {t('Sifrarnik.gpsOpis')}
       </p>
       {greska && <div style={{ color: 'var(--crveno, #c62828)', marginBottom: 8 }}>{greska}</div>}
-      <input placeholder="🔎 Traži GB ili naziv uređaja" value={trazi} onChange={(e) => setTrazi(e.target.value)}
+      <input placeholder={t('Sifrarnik.gpsTrazi')} value={trazi} onChange={(e) => setTrazi(e.target.value)}
         style={{ width: '100%', maxWidth: 360, padding: '7px 10px', marginBottom: 10 }} />
       <div className="card" style={{ marginBottom: 12, padding: 12, border: "1px solid var(--rub, #e5e7eb)", borderRadius: 12 }}>
         <div style={{ fontWeight: 800, color: bez.length ? 'var(--crveno, #c62828)' : undefined, marginBottom: 4 }}>
-          ⚠ Bez GB-a ({bez.length})
+          {t('Sifrarnik.gpsBezGb', { n: bez.length })}
         </div>
-        {bez.length ? bez.map(red) : <div style={{ color: 'var(--muted, #6b7280)' }}>Svi uređaji imaju GB.</div>}
+        {bez.length ? bez.map(red) : <div style={{ color: 'var(--muted, #6b7280)' }}>{t('Sifrarnik.gpsSviImaju')}</div>}
       </div>
       <div className="card" style={{ padding: 12, border: "1px solid var(--rub, #e5e7eb)", borderRadius: 12 }}>
-        <div style={{ fontWeight: 800, marginBottom: 4 }}>Povezani ({s.length})</div>
+        <div style={{ fontWeight: 800, marginBottom: 4 }}>{t('Sifrarnik.gpsPovezani', { n: s.length })}</div>
         {s.map(red)}
       </div>
     </div>
@@ -183,6 +183,7 @@ function GpsUredaji() {
 
 // --- Integracije (vlasnik): APROSS / Zagreb Data — ključ se lijepi ovdje, bez terminala ---
 function Integracije() {
+  const { t } = useT()
   const [st, setSt] = useState(null)
   const [kljuc, setKljuc] = useState('')
   const [korisnik, setKorisnik] = useState('')
@@ -206,7 +207,7 @@ function Integracije() {
     setGreska(''); setPoruka(''); setCjenRadi(true)
     try {
       const r = await api.cjenikUvoz(file)
-      setPoruka(`Cjenik uvezen — ${r.uneseno} artikala (ukupno ${r.ukupno_u_cjeniku}).`)
+      setPoruka(t('Sifrarnik.intCjenikUvezen', { n: r.uneseno, u: r.ukupno_u_cjeniku }))
       ucitajCjenik()
     } catch (err) { setGreska(err.message) } finally { setCjenRadi(false) }
   }
@@ -222,7 +223,7 @@ function Integracije() {
       if (adresa.trim() !== (st?.adresa || '')) telo.adresa = adresa.trim()
       const novo = await api.arossSpremi(telo)
       setSt(novo); setKljuc(''); setLozinka(''); setAdresa(novo?.adresa || '')
-      setPoruka('Spremljeno.')
+      setPoruka(t('Sifrarnik.intSpremljeno'))
     } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
 
@@ -230,40 +231,40 @@ function Integracije() {
     setGreska(''); setPoruka(''); setRadi(true)
     try {
       const r = await api.arossTest()
-      setPoruka(r.poruka || (r.ok ? 'Spoj radi.' : 'Spoj ne radi.'))
+      setPoruka(r.poruka || (r.ok ? t('Sifrarnik.intSpojRadi') : t('Sifrarnik.intSpojNeRadi')))
     } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
 
   const obrisi = async () => {
-    if (!confirm('Obrisati spremljeni APROSS ključ?')) return
+    if (!confirm(t('Sifrarnik.intObrisiPitanje'))) return
     setGreska(''); setPoruka(''); setRadi(true)
-    try { setSt(await api.arossSpremi({ api_key: '' })); setPoruka('Ključ obrisan.') }
+    try { setSt(await api.arossSpremi({ api_key: '' })); setPoruka(t('Sifrarnik.intKljucObrisan')) }
     catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
 
   return (
     <div className="card" style={{ maxWidth: 560 }}>
-      <h3 style={{ marginTop: 0 }}>APROSS — skladišni dokumenti (Zagreb Data)</h3>
+      <h3 style={{ marginTop: 0 }}>{t('Sifrarnik.intNaslov')}</h3>
       {greska && <p style={{ color: 'var(--crveno)' }}>{greska}</p>}
       {poruka && <p style={{ color: 'var(--zelena, green)' }}>{poruka}</p>}
 
       <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-        Status:{' '}
+        {t('Sifrarnik.intStatus')}{' '}
         {st?.povezano
-          ? <b style={{ color: 'var(--zelena, green)' }}>povezano ✓ (ključ {st.kljuc_kraj})</b>
-          : <b style={{ color: 'var(--crveno)' }}>nije povezano</b>}
-        {st && st.ima_basic ? ' · Basic Auth postavljen' : ''}
+          ? <b style={{ color: 'var(--zelena, green)' }}>{t('Sifrarnik.intPovezano', { kraj: st.kljuc_kraj })}</b>
+          : <b style={{ color: 'var(--crveno)' }}>{t('Sifrarnik.intNijePovezano')}</b>}
+        {st && st.ima_basic ? ` · ${t('Sifrarnik.intBasic')}` : ''}
       </p>
       {st && (
         <p style={{ margin: '0 0 10px', padding: '6px 10px', borderRadius: 8, fontWeight: 700, fontSize: 13,
           background: st.testna ? 'var(--s-ceka-bg, #fdf1dd)' : 'rgba(22,163,74,.1)',
           color: st.testna ? 'var(--s-ceka, #b45309)' : 'var(--zelena, green)' }}>
-          {st.testna ? '🧪 TESTNA baza — primke i izdatnice NE idu u pravi Apross' : '✅ PRAVA baza — dokumenti idu u pravi Apross'}
+          {st.testna ? t('Sifrarnik.intTestna') : t('Sifrarnik.intPrava')}
         </p>
       )}
 
       <label style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
-        Adresa Apross API-ja (bez ključa; pravu adresu daje Zagreb Data):
+        {t('Sifrarnik.intAdresaLbl')}
       </label>
       <input
         type="text"
@@ -274,24 +275,24 @@ function Integracije() {
         style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 8 }}
       />
       <label style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
-        Zalijepi API-KEY (za tu adresu — testna i prava baza imaju različit ključ):
+        {t('Sifrarnik.intKljucLbl')}
       </label>
       <input
         type="password"
         value={kljuc}
         onChange={(e) => setKljuc(e.target.value)}
-        placeholder={st?.ima_kljuc ? 'API-KEY (spremljen — upiši samo za promjenu)' : 'API-KEY…'}
+        placeholder={st?.ima_kljuc ? t('Sifrarnik.intKljucSpremljen') : 'API-KEY…'}
         autoComplete="off"
         style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 8 }}
       />
       <label style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
-        Basic Auth — korisnik i lozinka (kad ih Zagreb Data pošalje):
+        {t('Sifrarnik.intBasicLbl')}
       </label>
       <input
         type="text"
         value={korisnik}
         onChange={(e) => setKorisnik(e.target.value)}
-        placeholder="korisnik"
+        placeholder={t('Sifrarnik.intKorisnikPh')}
         autoComplete="off"
         style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 8 }}
       />
@@ -299,35 +300,34 @@ function Integracije() {
         type="password"
         value={lozinka}
         onChange={(e) => setLozinka(e.target.value)}
-        placeholder={st?.ima_basic ? 'lozinka (spremljena — upiši samo za promjenu)' : 'lozinka'}
+        placeholder={st?.ima_basic ? t('Sifrarnik.intLozinkaSpremljena') : t('Sifrarnik.intLozinkaPh')}
         autoComplete="off"
         style={{ width: '100%', padding: 8, boxSizing: 'border-box', marginBottom: 8 }}
       />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn" disabled={radi || (!kljuc.trim() && !korisnik.trim() && !lozinka && adresa.trim() === (st?.adresa || ''))} onClick={spremi}>💾 Spremi</button>
-        <button className="btn ghost" disabled={radi || !st?.ima_kljuc} onClick={testiraj}>🔌 Testiraj spoj</button>
-        {st?.ima_kljuc && <button className="btn ghost" disabled={radi} onClick={obrisi} style={{ color: 'var(--crveno)' }}>Obriši</button>}
+        <button className="btn" disabled={radi || (!kljuc.trim() && !korisnik.trim() && !lozinka && adresa.trim() === (st?.adresa || ''))} onClick={spremi}>💾 {t('common.spremi')}</button>
+        <button className="btn ghost" disabled={radi || !st?.ima_kljuc} onClick={testiraj}>{t('Sifrarnik.intTestiraj')}</button>
+        {st?.ima_kljuc && <button className="btn ghost" disabled={radi} onClick={obrisi} style={{ color: 'var(--crveno)' }}>{t('common.obrisi')}</button>}
       </div>
       <p style={{ color: 'var(--muted)', fontSize: 12, marginBottom: 0 }}>
-        Ključ se sprema u bazu portala i ne prikazuje se natrag. Basic Auth (korisnik/lozinka) dodajemo kad ga Zagreb Data pošalje.
+        {t('Sifrarnik.intNapomena')}
       </p>
 
       <hr style={{ margin: '18px 0', border: 0, borderTop: '1px solid var(--line, #eee)' }} />
-      <h3 style={{ marginTop: 0 }}>Nabavne cijene (vrijednost zaliha)</h3>
+      <h3 style={{ marginTop: 0 }}>{t('Sifrarnik.intCijene')}</h3>
       <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-        APROSS API ne daje cijenu, pa je uvozimo iz izvoza <b>„Kocka stanja"</b> (.xls/.xlsx).
-        Jedinična nabavna = Stanje NC ÷ Stanje robno. Osvježi po potrebi (npr. mjesečno).
+        {t('Sifrarnik.intCijeneA')} <b>{t('Sifrarnik.intKocka')}</b> {t('Sifrarnik.intCijeneB')}
       </p>
       <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 0 }}>
-        Status:{' '}
+        {t('Sifrarnik.intStatus')}{' '}
         {cjen?.artikala
-          ? <b style={{ color: 'var(--zelena, green)' }}>{cjen.artikala} artikala u cjeniku{cjen.azurirano ? ` · ${datum(cjen.azurirano)}` : ''}</b>
-          : <b style={{ color: 'var(--crveno)' }}>cjenik još nije uvezen</b>}
+          ? <b style={{ color: 'var(--zelena, green)' }}>{t('Sifrarnik.intArtikala', { n: cjen.artikala })}{cjen.azurirano ? ` · ${datum(cjen.azurirano)}` : ''}</b>
+          : <b style={{ color: 'var(--crveno)' }}>{t('Sifrarnik.intCjenikNije')}</b>}
       </p>
       <input ref={datRef} type="file" accept=".xls,.xlsx,.xlsm" onChange={uveziCjenik}
         disabled={cjenRadi} style={{ display: 'none' }} />
       <button className="btn" disabled={cjenRadi} onClick={() => datRef.current?.click()}>
-        {cjenRadi ? 'Uvozim…' : '📥 Uvezi „Kocka stanja"'}
+        {cjenRadi ? t('sif.uvozim') : t('Sifrarnik.intUveziKocka')}
       </button>
     </div>
   )
@@ -496,7 +496,7 @@ function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijav
       </button>
       {k.funkcija && <p className="meta kk-funk">{k.funkcija}</p>}
       {imenik && (
-        <p className="meta kk-funk" title="Službeni broj iz imenika (Flota OS)">
+        <p className="meta kk-funk" title={t('Sifrarnik.imenikTitle')}>
           ☎️ <a href={'tel:' + imenik.broj}>{lijepBroj(imenik.broj)}</a>{imenik.kratki ? ` · ${imenik.kratki}` : ''}
         </p>
       )}
@@ -522,8 +522,8 @@ function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijav
             )}
             {k.uloga !== 'radnik' && (
               <button className={'btn mali ' + (k.radi_na_nalozima ? '' : 'sekund')} onClick={() => prebaciRadiNaNalozima(k)}
-                title="Može li se dodijeliti na nalog kao mehaničar">
-                {k.radi_na_nalozima ? '🔧 Radi na nalozima ✓' : '🔧 Radi na nalozima'}
+                title={t('Sifrarnik.radiNaNalozimaTitle')}>
+                {k.radi_na_nalozima ? t('Sifrarnik.radiNaNalozimaDa') : t('Sifrarnik.radiNaNalozima')}
               </button>
             )}
             <button className={'btn mali ' + (k.narucitelj ? '' : 'sekund')} onClick={() => prebaciNarucitelja(k)}>

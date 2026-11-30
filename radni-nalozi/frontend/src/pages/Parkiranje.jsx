@@ -113,7 +113,7 @@ function ParkingIspis({ lista, t }) {
       <table className="np-tablica">
         <thead>
           <tr>
-            <th>GB</th><th>Nalog</th><th>{t('parking.poslano')}</th>
+            <th>GB</th><th>{t('nadzor.nalog')}</th><th>{t('parking.poslano')}</th>
             <th>{t('parking.otvoreno')}</th><th>{t('parking.rijeseno')}</th><th>{t('parking.lokacija')}</th>
           </tr>
         </thead>

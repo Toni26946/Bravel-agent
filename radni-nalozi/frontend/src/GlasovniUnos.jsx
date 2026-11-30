@@ -65,7 +65,7 @@ export default function GlasovniUnos({ vozila, voditelji, vozaci, radnici = [], 
     rec.onerror = (ev) => {
       if (ev && (ev.error === 'not-allowed' || ev.error === 'service-not-allowed')) {
         zeliRef.current = false
-        setGreska('Mikrofon nije dopušten. Dopusti pristup mikrofonu u pregledniku.')
+        setGreska(t('GlasovniUnos.mikrofon'))
       }
     }
     rec.onend = () => {

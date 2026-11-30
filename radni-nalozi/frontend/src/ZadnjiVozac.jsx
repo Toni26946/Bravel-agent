@@ -3,6 +3,7 @@
 // prikapčanja. Jedan dohvat za cijelu aplikaciju (keš 5 min), ekrani ga samo čitaju.
 import { useEffect, useState } from 'react'
 import { api } from './api'
+import { useT } from './i18n'
 
 const TTL = 5 * 60 * 1000
 let mapa = null          // { gb: ime }
@@ -43,9 +44,10 @@ export function imeZadnjegVozaca(m, gb) {
 
 // Mali dodatak uz GB: „ · 🧑 Ime". `osim` = ime koje se već vidi (npr. vozač s naloga).
 export default function ZadnjiVozac({ gb, osim, prefiks = ' · ', style }) {
+  const { t } = useT()
   const m = useZadnjiVozaci()
   const ime = imeZadnjegVozaca(m, gb)
   if (!ime) return null
   if (osim && String(osim).trim().toLowerCase() === ime.trim().toLowerCase()) return null
-  return <span className="zadnji-vozac" title="Zadnji vozač" style={{ fontWeight: 400, ...style }}>{prefiks}🧑 {ime}</span>
+  return <span className="zadnji-vozac" title={t('ZadnjiVozac.title')} style={{ fontWeight: 400, ...style }}>{prefiks}🧑 {ime}</span>
 }
