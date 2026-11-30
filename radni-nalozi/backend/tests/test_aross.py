@@ -261,3 +261,28 @@ def test_adresa_iz_portala_prije_env(monkeypatch):
         aross_spremi(ArossIn(adresa="http://nesigurno.hr/api5"), db=db, _=None)
     aross_spremi(ArossIn(adresa=""), db=db, _=None)   # prazno = natrag na env (testna)
     assert aross.je_testna(db)
+
+
+def test_ponisti_apross_broj_primke():
+    """Primka poslana u testnu bazu → vlasnik makne broj pa je pošalje u pravu (30.11.2026.)."""
+    import os
+    os.environ.setdefault("DATABASE_URL", "sqlite://")
+    from fastapi import HTTPException
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.database import Base
+    from app.models import Korisnik, Primka, Uloga
+    from app.routers.integracije import aross_ponisti_primku
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    db = sessionmaker(bind=eng, autoflush=False)()
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(k); db.commit()
+    p = Primka(dobavljac="FRENUM", broj_otpremnice="2992-01-261", apross_broj=2481, kreirao_id=k.id)
+    db.add(p); db.commit()
+    r = aross_ponisti_primku(p.id, db=db, _=None)
+    assert r["stari_broj"] == 2481
+    db.refresh(p)
+    assert p.apross_broj is None
+    with pytest.raises(HTTPException):
+        aross_ponisti_primku(99999, db=db, _=None)

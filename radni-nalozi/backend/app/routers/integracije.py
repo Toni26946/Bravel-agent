@@ -609,6 +609,20 @@ def aross_posalji_primku(p: PrimkaIn, db: Session = Depends(get_db), _: Korisnik
     return {"ok": True, "erp_broj_primke": erp, "rezultat": rez}
 
 
+@router.post("/aross/primka/{primka_id}/ponisti")
+def aross_ponisti_primku(primka_id: int, db: Session = Depends(get_db), _: Korisnik = Depends(samo_vlasnik)):
+    """Makni Apross broj s lokalne primke (npr. poslana u TESTNU bazu, a treba u pravu —
+    Toni 30.11.2026.). U Aprossu se ništa ne briše; primka se nakon toga može poslati ponovno."""
+    from ..models import Primka
+    lokalna = db.get(Primka, primka_id)
+    if lokalna is None:
+        raise HTTPException(status_code=404, detail="Primka ne postoji.")
+    stari = lokalna.apross_broj
+    lokalna.apross_broj = None
+    db.commit()
+    return {"ok": True, "stari_broj": stari}
+
+
 # --- Izdatnice (utrošeni dijelovi na nalogu → Apross, na teret vozila) --------
 _MT_KES: dict = {"ts": 0.0, "lista": []}
 
