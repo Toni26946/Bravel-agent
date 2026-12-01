@@ -8,6 +8,9 @@ export default {
     'SkladisteDashboard.bezMehanicara': 'bez mehaničara',
     'SkladisteDashboard.naruceno': ' · naručeno: {dio}',
     'SkladisteDashboard.dioStigao': 'Dio stigao → vrati mehaničaru',
+    'SkladisteDashboard.zaGbFilter': 'Za vozilo (GB)',
+    'SkladisteDashboard.zaGb': 'za GB {gb}',
+    'SkladisteDashboard.zaGbTitle': 'Vozilo za koje je dio naručen (upisuje se na primci)',
     'SkladisteDashboard.zatvoriNijedna': 'Zatvori (ne pripada nijednoj)',
   },
   en: {
@@ -18,6 +21,9 @@ export default {
     'SkladisteDashboard.bezMehanicara': 'no mechanic',
     'SkladisteDashboard.naruceno': ' · ordered: {dio}',
     'SkladisteDashboard.dioStigao': 'Part arrived → return to mechanic',
+    'SkladisteDashboard.zaGbFilter': 'For vehicle (GB)',
+    'SkladisteDashboard.zaGb': 'for GB {gb}',
+    'SkladisteDashboard.zaGbTitle': 'Vehicle the part was ordered for (entered on the receipt)',
     'SkladisteDashboard.zatvoriNijedna': 'Close (does not belong to any)',
   },
 }

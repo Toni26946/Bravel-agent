@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_serializer
 
 from .models import (
     Hitnost,
@@ -654,7 +654,14 @@ class PrimkaStavka(BaseModel):
     jedinica: str = "kom"
     cijena: float | None = None
     narucio_id: int | None = None       # poslovođa koji je naručio TAJ dio
+    za_gb: str | None = None            # za koje vozilo (GB: kamion, priključno, malo auto) je dio naručen (01.12.2026.)
     razduzenja: list[Razduzenje] = []   # kamo je dio otišao (GB + količina)
+
+    @field_validator("za_gb", mode="before")
+    @classmethod
+    def _gb_cisto(cls, v):
+        s = str(v or "").strip().upper()
+        return s or None
 
 
 class StranicaOtpremnice(BaseModel):

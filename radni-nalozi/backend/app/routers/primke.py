@@ -398,7 +398,7 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     ws["B3"].number_format = "DD.MM.YYYY"
     ws.append([])
     red_zaglavlja = ws.max_row + 1
-    ws.append(["Artikl", "Količina", "Jedinica", "Cijena (EUR)", "Iznos (EUR)"])
+    ws.append(["Artikl", "Količina", "Jedinica", "Cijena (EUR)", "Iznos (EUR)", "Za vozilo (GB)"])
     for c in ws[red_zaglavlja]:
         c.font = c.font.copy(bold=True)
 
@@ -406,7 +406,7 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     ima = False
     for s in (p.stavke or []):
         kol, cij, iznos = _kol_cij(s)
-        ws.append([s.get("artikl"), kol, s.get("jedinica"), cij, iznos])
+        ws.append([s.get("artikl"), kol, s.get("jedinica"), cij, iznos, s.get("za_gb") or ""])
         if iznos is not None:
             ukupno += iznos
             ima = True
@@ -415,7 +415,7 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
         for c in ws[ws.max_row]:
             c.font = c.font.copy(bold=True)
 
-    for stupac, sirina in zip("ABCDE", (46, 10, 10, 13, 13)):
+    for stupac, sirina in zip("ABCDEF", (46, 10, 10, 13, 13, 14)):
         ws.column_dimensions[stupac].width = sirina
     return _xlsx_odgovor(wb, f"primka-{p.broj_otpremnice or p.id}")
 
@@ -501,14 +501,24 @@ def _stavke_kopija(p: Primka, idx: int) -> list[dict]:
 
 
 @router.patch("/{primka_id}/stavka/{idx}", response_model=PrimkaOut)
-def uredi_stavku(primka_id: int, idx: int, narucio_id: int | None = Body(default=None, embed=True),
+def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
                  _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Postavi poslovođu koji je naručio taj dio (po stavci)."""
+    """Uredi stavku: naručitelj (`narucio_id`) i/ili za koji kamion je naručena (`za_gb`).
+    Mijenja se samo poslano polje."""
     p = db.get(Primka, primka_id)
     if not p:
         raise HTTPException(status_code=404, detail="Primka ne postoji")
     stavke = _stavke_kopija(p, idx)
-    stavke[idx] = {**stavke[idx], "narucio_id": narucio_id}
+    izmjena: dict = {}
+    if "narucio_id" in podaci:
+        v = podaci.get("narucio_id")
+        try:
+            izmjena["narucio_id"] = int(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Neispravan naručitelj.")
+    if "za_gb" in podaci:
+        izmjena["za_gb"] = str(podaci.get("za_gb") or "").strip().upper() or None
+    stavke[idx] = {**stavke[idx], **izmjena}
     p.stavke = stavke
     db.commit()
     db.refresh(p)
