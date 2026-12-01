@@ -351,6 +351,9 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
         out_nal.append({
             "id": n.id, "gb": gb,
             "vozilo": ime_rv or naziv or (n.naslov or ""),
+            # Čisti naziv vozila (registar → marka/model), BEZ naslova naloga kao rezerve —
+            # prikazuje se uz GB na karticama Radnici (Veljko 01.12.2026., WhatsApp #501).
+            "vozNaziv": ime_rv or naziv or "",
             "reg": reg_rv or (voz.registracija if voz else "") or "",
             "vozac": vozac_po_gb.get(gb),     # zadnji vozač (kamion: Flota; prikolica: zadnje prikapčanje)
             "rang": n.plan_rang,

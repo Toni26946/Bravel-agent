@@ -317,6 +317,7 @@
   .rad-cell .rc-gb{font-weight:800;font-size:13px}
   /* Zadnji vozač uz GB (Veljko 26.11.2026., #433) */
   .rad-cell .rc-voz{display:block;font-size:11px;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rad-cell .rc-vn{display:block;font-size:11px;font-weight:700;color:#1e3a8a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .nhead .n-voz{color:#475569;font-weight:600;font-size:12.5px;white-space:nowrap}
   .rad-cell .rc-daleko{font-weight:600;font-size:10px;color:#b45309;background:#fef3c7;border-radius:6px;padding:0 4px;margin-left:4px;white-space:nowrap}
   .rad-cell .rc-op{font-size:11px;color:var(--muted);line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -518,6 +519,8 @@
   function nalogZavrsen(n){ return n.ops.length>0 && n.ops.every(function(o){return o.status==="gotovo";}); }
   function brHitnih(){ return nalozi.filter(function(n){return n.hitno && !n.cekaDijelove;}).length; }
   function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+  // Naziv vozila uz GB na karticama Radnici (Veljko 01.12.2026., WhatsApp #501)
+  function vozNazivTxt(n){ return (n&&n.vozNaziv)?'<span class="rc-vn" title="'+esc(n.vozNaziv)+'">🚚 '+esc(n.vozNaziv)+'</span>':''; }
   // Zadnji vozač uz GB (kamion: zadnji koji je vozio; prikolica: zadnje prikapčanje) — Veljko 26.11.2026., #433
   function vozTxt(n,kl){ return (n&&n.vozac)?'<span class="'+kl+'" title="Zadnji vozač">🧑 '+esc(n.vozac)+'</span>':''; }
   var CH = {plan:"c-plan",ceka:"c-ceka",radu:"c-radu",gotovo:"c-gotovo",dijelovi:"c-ceka",nedostupan:"c-ceka",pauza:"c-ceka"};
@@ -1131,7 +1134,7 @@
           h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-faza="'+fz+'" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni (>200 m)':'')+'">'+
              (uTijeku?'':'<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
              '<span class="rc-poz">'+(i+1)+'</span>'+
-             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" title="Vozilo nije u radioni (GPS > 200 m) — ide iza vozila u radioni">📍 vani</span>':'')+'</span>'+vozTxt(x.n,'rc-voz')+
+             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" title="Vozilo nije u radioni (GPS > 200 m) — ide iza vozila u radioni">📍 vani</span>':'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip '+CH[st]+'">'+LBL[st]+'</span>'+
              (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,'+x.o.id+',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>'+
@@ -1145,7 +1148,7 @@
           h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="Prijedlog — '+esc(x.o.naziv)+'">'+
              '<button class="rc-drag" title="Povuci drugom mehaničaru" aria-label="Premjesti prijedlog">⠿</button>'+
              '<span class="rc-poz">💡</span>'+
-             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+'</span>'+vozTxt(x.n,'rc-voz')+
+             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip c-prijedlog">💡 Prijedlog</span>'+
              '<div class="rc-str"><button class="rc-ok" onclick="PLAN.prijedlogPrihvati(event,'+x.o.id+')" title="Prihvati — zadatak postaje njegov">✓ Prihvati</button>'+
