@@ -121,6 +121,9 @@ async def lifespan(app: FastAPI):
         skupine.jednokratno_razdvoji_zavarivanje(db)   # zavarivanje odvojeno od limarije (#365, 23.11.2026.)
         skupine.jednokratno_razdvoji_v2(db)            # kočnice/ovjes/pneumatika, elektrika/dijagnostika/klima posebno (23.11.2026.)
         auto_sync_pri_pokretanju(db)
+    # Lozinke vidljive vlasniku: jednokratno prepoznaj stare zadane (bcrypt je spor → pozadina).
+    from .lozinke_vidljive import pokreni_u_pozadini as _lozinke_bg
+    _lozinke_bg()
     # Flota OS (GPS) nadzor — pokreni samo ako je konfigurirano.
     flota_task = None
     if flota.konfigurirano():

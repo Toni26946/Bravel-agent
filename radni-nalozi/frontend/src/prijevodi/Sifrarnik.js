@@ -64,6 +64,9 @@ export default {
     'Sifrarnik.radiNaNalozimaTitle': 'Može li se dodijeliti na nalog kao mehaničar',
     'Sifrarnik.radiNaNalozimaDa': '🔧 Radi na nalozima ✓',
     'Sifrarnik.radiNaNalozima': '🔧 Radi na nalozima',
+    'Sifrarnik.prikaziLozinke': '🔑 Prikaži lozinke',
+    'Sifrarnik.lozinka': '🔑 Lozinka:',
+    'Sifrarnik.lozinkaNepoznata': '🔑 Lozinka nepoznata (sam ju je promijenio) — postavi novu ispod',
   },
   en: {
     'Sifrarnik.greska': 'Error',
@@ -125,5 +128,8 @@ export default {
     'Sifrarnik.radiNaNalozimaTitle': 'Can be assigned to a work order as a mechanic',
     'Sifrarnik.radiNaNalozimaDa': '🔧 Works on orders ✓',
     'Sifrarnik.radiNaNalozima': '🔧 Works on orders',
+    'Sifrarnik.prikaziLozinke': '🔑 Show passwords',
+    'Sifrarnik.lozinka': '🔑 Password:',
+    'Sifrarnik.lozinkaNepoznata': '🔑 Password unknown (changed by the user) — set a new one below',
   },
 }

@@ -3,8 +3,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..auth import hash_lozinka, trenutni_korisnik, zahtijevaj_uloge
+from ..auth import hash_lozinka, trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_uloge
 from ..database import get_db
+from ..lozinke_vidljive import desifriraj, zapamti
 from ..models import Korisnik, Uloga
 from ..schemas import (
     KorisnikCreate,
@@ -20,6 +21,7 @@ router = APIRouter(prefix="/korisnici", tags=["korisnici"])
 
 samo_voditelj = zahtijevaj_uloge(Uloga.voditelj)
 voditelj_ili_poslovodja = zahtijevaj_uloge(Uloga.voditelj, Uloga.poslovodja)
+samo_vlasnik = zahtijevaj_ai_poslovodja()
 _VRSTE_ODSUTNOSTI = {"godisnji", "bolovanje", "odsutan", "teren"}
 
 # Preslikavanje hrvatskih/stranih slova u ASCII za korisničko ime.
@@ -88,6 +90,7 @@ def kreiraj(podaci: KorisnikCreate, _: Korisnik = Depends(samo_voditelj), db: Se
         funkcija=(podaci.funkcija or None),
         prijavljuje_se=True if podaci.prijavljuje_se is None else podaci.prijavljuje_se,
     )
+    zapamti(k, podaci.lozinka or _ZADANA_LOZINKA)
     db.add(k)
     db.commit()
     db.refresh(k)
@@ -128,12 +131,14 @@ def uvoz(podaci: KorisnikUvoz, _: Korisnik = Depends(samo_voditelj), db: Session
         if ime.lower() in postojeca:
             continue
         korisnicko = _jedinstveno(db, _slug(ime), zauzeti)
-        db.add(Korisnik(
+        novi = Korisnik(
             ime=ime.title(),
             korisnicko_ime=korisnicko,
             lozinka_hash=hash_lozinka(podaci.lozinka),
             uloga=podaci.uloga,
-        ))
+        )
+        zapamti(novi, podaci.lozinka)
+        db.add(novi)
         postojeca.add(ime.lower())
         dodani.append(KorisnikUvozStavka(ime=ime.title(), korisnicko_ime=korisnicko))
     db.commit()
@@ -178,9 +183,20 @@ def azuriraj(
         k.skupine_poslova = u_tekst(podaci.skupine_poslova)
     if podaci.lozinka:
         k.lozinka_hash = hash_lozinka(podaci.lozinka)
+        zapamti(k, podaci.lozinka)
     db.commit()
     db.refresh(k)
     return k
+
+
+@router.get("/lozinke")
+def lozinke(_: Korisnik = Depends(samo_vlasnik), db: Session = Depends(get_db)):
+    """Lozinke portala po korisniku — SAMO vlasnik. {id: lozinka | null}; null = nepoznata
+    (korisnik ju je sam promijenio ili je stari račun) → vlasnik postavi novu."""
+    return {
+        str(k.id): desifriraj(k.lozinka_vidljiva)
+        for k in db.query(Korisnik).all()
+    }
 
 
 @router.patch("/{korisnik_id}/odsutnost", response_model=KorisnikOut)

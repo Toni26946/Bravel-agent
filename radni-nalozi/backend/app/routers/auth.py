@@ -57,4 +57,5 @@ def promijeni_lozinku(
     if not provjeri_lozinku(podaci.stara_lozinka, korisnik.lozinka_hash):
         raise HTTPException(status_code=400, detail="Trenutna lozinka nije točna")
     korisnik.lozinka_hash = hash_lozinka(podaci.nova_lozinka)
+    korisnik.lozinka_vidljiva = None   # osobnu lozinku korisnika ne čuvamo (vidi lozinke_vidljive.py)
     db.commit()
