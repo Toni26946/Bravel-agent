@@ -491,7 +491,9 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno })
   const [dob, setDob] = useState(null)
   const [broj, setBroj] = useState(primka.broj_otpremnice || ('w' + primka.id))
   const [datum, setDatum] = useState(primka.datum || danas)
-  const [mape, setMape] = useState(() => (primka.stavke || []).map((s) => ({ artikl: null, kolicina: s.kolicina || 1, cijena: s.cijena ?? '' })))
+  // Stavka s već upisanom šifrom artikla odmah je povezana s tim Apross artiklom.
+  const [mape, setMape] = useState(() => (primka.stavke || []).map((s) => ({
+    artikl: s.sifra ? { sifra: s.sifra, naziv: s.artikl } : null, kolicina: s.kolicina || 1, cijena: s.cijena ?? '' })))
   const [greska, setGreska] = useState('')
   const [radi, setRadi] = useState(false)
   const [otv, setOtv] = useState(false)
@@ -555,8 +557,8 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno })
         m2 = mape.map((x, i) => { const k = nepovezane.indexOf(i); return k >= 0 && novi[k] ? { ...x, artikl: novi[k], predlozen: false } : x })
         setMape(m2)
       }
-      const stavke = m2.filter((m) => m.artikl && Number(m.kolicina) > 0)
-        .map((m) => ({ sifraArtikla: m.artikl.sifra, kolicina: Number(m.kolicina), cijena: Number(m.cijena) || 0 }))
+      const stavke = m2.map((m, idx) => ({ m, idx })).filter(({ m }) => m.artikl && Number(m.kolicina) > 0)
+        .map(({ m, idx }) => ({ sifraArtikla: m.artikl.sifra, kolicina: Number(m.kolicina), cijena: Number(m.cijena) || 0, idx }))
       if (!stavke.length) { setGreska(t('Skladiste.nemaStavkiZaSlanje')); return }
       const r = await api.arossPosaljiPrimku({ broj_primke: broj, sifra_dobavljaca: dob.sifra, datum, sifra_skladista: Number(sklId), stavke, napomena: primka.napomena || null, primka_id: primka.id })
       onPoslano && onPoslano(r.erp_broj_primke)
@@ -740,6 +742,7 @@ export function SkladistePrimke() {
           artikl: s.artikl || '', kolicina: s.kolicina ?? 1,
           jedinica: s.jedinica || 'kom', cijena: s.cijena ?? '',
           za: p.stavke[i]?.za || [],
+          sifra: p.stavke[i]?.sifra ?? '',
         })),
       }))
     } catch (err) {
@@ -769,6 +772,7 @@ export function SkladistePrimke() {
         cijena: s.cijena === '' || s.cijena == null ? null : parseFloat(s.cijena),
         narucio_id: narId,
         za: zaCisto(s.za),
+        sifra: s.sifra ? parseInt(s.sifra, 10) : null,
       }))
     const telo = {
       dobavljac: nova.dobavljac.trim() || null,
@@ -829,7 +833,7 @@ export function SkladistePrimke() {
     if (!uredjujeZa) return
     setGreska('')
     try {
-      const p = await api.urediStavku(pid, uredjujeZa.idx, { za: zaCisto(uredjujeZa.za) })
+      const p = await api.urediStavku(pid, uredjujeZa.idx, { za: zaCisto(uredjujeZa.za), sifra: uredjujeZa.sifra ?? '' })
       setDetalj(p)
       setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
       setUredjujeZa(null)
@@ -841,6 +845,7 @@ export function SkladistePrimke() {
     <table className="skl-tablica">
       <thead>
         <tr>
+          <th title={t('Skladiste.sifraTitle')}>{t('Skladiste.sifra')}</th>
           <th>{t('skl.artiklKratko')}</th>
           <th className="num">{t('skl.kolicina')}</th>
           <th>{t('skl.jedinica')}</th>
@@ -853,6 +858,7 @@ export function SkladistePrimke() {
         {stavke.map((s, i) => (
           <Fragment key={i}>
           <tr>
+            <td>{s.sifra ?? <span className="meta">—</span>}</td>
             <td>{s.artikl}</td>
             <td className="num">{broj(s.kolicina)}</td>
             <td>{s.jedinica}</td>
@@ -862,13 +868,19 @@ export function SkladistePrimke() {
               {zaOpis(s.za) || <span className="meta">—</span>}{' '}
               <button type="button" className="btn sekund mali" style={{ padding: '2px 8px', minHeight: 0 }}
                 title={t('Skladiste.urediRaspored')}
-                onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
+                onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, sifra: s.sifra ?? '', za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
             </td>
           </tr>
           {uredjujeZa?.idx === i && (
             <tr>
-              <td colSpan={6}>
-                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} onChange={(za) => setUredjujeZa({ idx: i, za })} />
+              <td colSpan={7}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <label style={{ margin: 0 }}>{t('Skladiste.sifra')}</label>
+                  <input value={uredjujeZa.sifra ?? ''} inputMode="numeric" placeholder={t('Skladiste.sifraPh')} title={t('Skladiste.sifraTitle')}
+                    style={{ margin: 0, flex: '0 1 120px', minWidth: 0 }}
+                    onChange={(e) => setUredjujeZa({ ...uredjujeZa, sifra: e.target.value.replace(/[^0-9]/g, '') })} />
+                </div>
+                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} onChange={(za) => setUredjujeZa({ ...uredjujeZa, za })} />
                 <div className="btn-red" style={{ marginTop: 6 }}>
                   <button type="button" className="btn mali" onClick={() => spremiZa(pid)}>{t('common.spremi')}</button>
                   <button type="button" className="btn sekund mali" onClick={() => setUredjujeZa(null)}>{t('common.odustani')}</button>
@@ -882,7 +894,7 @@ export function SkladistePrimke() {
       {zbrojStavki(stavke) != null && (
         <tfoot>
           <tr>
-            <td colSpan={4} style={{ fontWeight: 700 }}>{t('skl.ukupno')}</td>
+            <td colSpan={5} style={{ fontWeight: 700 }}>{t('skl.ukupno')}</td>
             <td className="num" style={{ fontWeight: 700 }}>{eur(zbrojStavki(stavke))}</td>
             <td />
           </tr>
@@ -933,7 +945,10 @@ export function SkladistePrimke() {
             && (p.broj_otpremnice || '').toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '') === detalj.broj_otpremnice.toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '')) : null}
           vlasnik={!!korisnik?.ai_poslovodja}
           onPonisteno={() => { setDetalj({ ...detalj, apross_broj: null }); ucitaj() }}
-          onPoslano={(erp) => { setDetalj({ ...detalj, apross_broj: erp }); setPoruka(t('Skladiste.poslanoPoruka', { erp })); ucitaj() }} />
+          onPoslano={(erp) => {
+            setDetalj({ ...detalj, apross_broj: erp }); setPoruka(t('Skladiste.poslanoPoruka', { erp })); ucitaj()
+            api.primka(detalj.id).then(setDetalj).catch(() => {})   // šifre artikala upisane pri slanju
+          }} />
       </Layout>
     )
   }
@@ -1006,8 +1021,13 @@ export function SkladistePrimke() {
           <label>{t('skl.stavke')} ({nova.stavke.length})</label>
           {nova.stavke.map((s, i) => (
             <div key={i} className="karta" style={{ padding: 8, marginTop: 6 }}>
-              <input placeholder={t('skl.artikl')} value={s.artikl}
-                onChange={(e) => postaviStavku(i, 'artikl', e.target.value)} />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input placeholder={t('Skladiste.sifraPh')} title={t('Skladiste.sifraTitle')} value={s.sifra ?? ''} inputMode="numeric"
+                  style={{ flex: '0 0 84px', minWidth: 0, margin: 0 }}
+                  onChange={(e) => postaviStavku(i, 'sifra', e.target.value.replace(/[^0-9]/g, ''))} />
+                <input placeholder={t('skl.artikl')} value={s.artikl} style={{ flex: 1, minWidth: 0, margin: 0 }}
+                  onChange={(e) => postaviStavku(i, 'artikl', e.target.value)} />
+              </div>
               <div style={{ display: 'flex', gap: 6, marginTop: 6, alignItems: 'flex-end' }}>
                 <div style={{ flex: '1 1 70px' }}>
                   <label style={{ marginTop: 0 }}>{t('skl.kolicina')}</label>
@@ -1055,7 +1075,8 @@ export function SkladistePrimke() {
   // --- Popis primki (kompaktno) ---
   const qn = norm(q.trim())
   // traži i po GB-u za koje je vozilo dio naručen
-  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || (s.za || []).some((z) => norm(z.gb) === qn)) : [])
+  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || String(s.sifra ?? '') === qn
+    || (s.za || []).some((z) => norm(z.gb) === qn)) : [])
   const odgovara = (p) => !qn
     || norm(p.dobavljac).includes(qn)
     || norm(p.broj_otpremnice).includes(qn)
@@ -1097,7 +1118,7 @@ export function SkladistePrimke() {
               </p>
               {mArt.length > 0 && (
                 <p className="meta" style={{ marginTop: 4, color: 'var(--plava, #2563eb)' }}>
-                  🔎 {mArt.slice(0, 3).map((s) => s.artikl + ((s.za || []).length ? ` (${zaOpis(s.za)})` : '')).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
+                  🔎 {mArt.slice(0, 3).map((s) => (s.sifra ? s.sifra + ' · ' : '') + s.artikl + ((s.za || []).length ? ` (${zaOpis(s.za)})` : '')).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
                 </p>
               )}
             </div>

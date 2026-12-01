@@ -45,6 +45,32 @@ def test_vise_vozila_i_skladiste():
     assert p.stavke[1]["za"] == []
 
 
+def test_sifra_rucno_i_pri_slanju_u_apross(monkeypatch):
+    from app import aross
+    from app.routers import integracije
+    from app.routers.primke import kreiraj, uredi_stavku
+    db = _db()
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(k); db.commit()
+    p = kreiraj(PrimkaCreate(dobavljac="FRENUM", stavke=[
+        {"artikl": "Guma", "kolicina": 2, "sifra": "27506"}, {"artikl": "Filter", "kolicina": 1}, {"artikl": "Ulje", "kolicina": 1},
+    ]), korisnik=k, db=db)
+    assert p.stavke[0]["sifra"] == 27506
+    p = uredi_stavku(p.id, 2, {"sifra": "123"}, _=None, db=db)
+    assert p.stavke[2]["sifra"] == 123
+    # slanje u Apross upiše šifre po idx
+    monkeypatch.setattr(aross, "konfigurirano", lambda db=None: True)
+    monkeypatch.setattr(aross, "kreiraj_primku", lambda *a, **kw: [{"erpBrojPrimke": 2700}])
+    r = integracije.aross_posalji_primku(integracije.PrimkaIn(
+        broj_primke="X1", sifra_dobavljaca=75, datum="2026-12-01", sifra_skladista=2, primka_id=p.id,
+        stavke=[{"sifraArtikla": 27506, "kolicina": 2, "cijena": 1, "idx": 0},
+                {"sifraArtikla": 999, "kolicina": 1, "cijena": 1, "idx": 1}]), db=db, _=None)
+    assert r["erp_broj_primke"] == 2700
+    db.refresh(p)
+    assert [s.get("sifra") for s in p.stavke] == [27506, 999, 123]
+    assert p.apross_broj == 2700
+
+
 def test_stari_za_gb_postaje_raspored():
     s = PrimkaStavka.model_validate({"artikl": "Guma", "kolicina": 2, "za_gb": "174"})
     assert s.za_gb is None

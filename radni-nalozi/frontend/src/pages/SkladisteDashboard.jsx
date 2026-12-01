@@ -79,7 +79,7 @@ export default function SkladisteDashboard() {
       const gotov = prim > 0 && preostalo <= 0
       const dana = datum ? Math.floor((danas - new Date(datum)) / 86400000) : 0
       const cij = s.cijena == null || s.cijena === '' ? null : parseFloat(s.cijena)
-      dijelovi.push({ pid: p.id, idx, artikl: s.artikl, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
+      dijelovi.push({ pid: p.id, idx, artikl: s.artikl, sifra: s.sifra ?? null, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
         ...rasporedStanje(s.za, razd, gotov, dana) })
@@ -237,7 +237,7 @@ export default function SkladisteDashboard() {
         return (
           <div key={kljuc(x)} className={'skl-dio-red' + cls}>
             <div className="sdr-glava">
-              <span className="sdr-naziv" title={x.artikl}>{x.artikl}</span>
+              <span className="sdr-naziv" title={x.artikl}>{x.sifra != null && <span className="sdr-sifra">{x.sifra}</span>}{x.artikl}</span>
               <span className="sdr-meta">
                 {x.gotov ? '✓ ' + t('skl.ugradjeno') : `${t('skl.preostalo')}: ${broj(x.preostalo)} ${x.jedinica}`}
                 {` · ${t('skl.primljeno')} ${broj(x.prim)}`}
