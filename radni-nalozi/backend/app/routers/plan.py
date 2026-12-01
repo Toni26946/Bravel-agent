@@ -363,8 +363,11 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             "ops": ops,
         })
     danas = datetime.now(timezone.utc).date()
+    # 💡 Automatski prijedlog NIJE promjena plana (Toni 01.12.2026.) — bilježi se, ali se
+    # ne prikazuje ni ne broji u „Promjene plana danas". Prihvaćeni prijedlog se broji.
     promjene = (
         db.query(PlanDogadaj).filter(PlanDogadaj.datum == danas)
+        .filter(or_(PlanDogadaj.tip.is_(None), PlanDogadaj.tip != "auto-prijedlog"))
         .order_by(PlanDogadaj.vrijeme.desc()).all()
     )
     st = db.get(PlanStanje, 1)
