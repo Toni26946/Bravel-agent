@@ -483,7 +483,7 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj }
 }
 
 // Slanje spremljene primke u Apross (mapiranje na prave šifre + primka/kreiraj).
-function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno }) {
+function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, otvoreno }) {
   const { t } = useT()
   const danas = new Date().toISOString().slice(0, 10)
   const [skl, setSkl] = useState([])
@@ -496,7 +496,10 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno })
     artikl: s.sifra ? { sifra: s.sifra, naziv: s.artikl } : null, kolicina: s.kolicina || 1, cijena: s.cijena ?? '' })))
   const [greska, setGreska] = useState('')
   const [radi, setRadi] = useState(false)
-  const [otv, setOtv] = useState(false)
+  const [otv, setOtv] = useState(!!otvoreno)
+  const kartaRef = useRef(null)
+  // Otvoreno odmah nakon „Spremi i pošalji" → pomakni ekran na slanje u Apross.
+  useEffect(() => { if (otvoreno && kartaRef.current) kartaRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
 
   useEffect(() => { if (otv && skl.length === 0) api.arossSkladistaPopis().then((d) => setSkl(d || [])).catch(() => {}) }, [otv])
 
@@ -566,7 +569,7 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno })
   }
 
   return (
-    <div className="karta" style={{ marginTop: 10 }}>
+    <div className="karta" style={{ marginTop: 10 }} ref={kartaRef}>
       <div className="naslov-red" style={{ cursor: 'pointer' }} onClick={() => setOtv(!otv)}>
         <h3 style={{ margin: 0 }}>{t('Skladiste.posaljiApross')} {otv ? '▾' : '▸'}</h3>
       </div>
@@ -686,6 +689,7 @@ export function SkladistePrimke() {
   const [poruka, setPoruka] = useState('')
   const [nova, setNova] = useState(null)       // objekt forme ili null (zatvoreno)
   const [detalj, setDetalj] = useState(null)   // otvorena primka (pregled) ili null
+  const [otvoriApross, setOtvoriApross] = useState(false)   // nakon „Spremi i pošalji" — slanje odmah otvoreno
   const [q, setQ] = useState('')               // pretraga po artiklu (i dobavljaču/broju)
   const [narucitelji, setNarucitelji] = useState([])
   const [dodajem, setDodajem] = useState(false)   // učitavanje stranice
@@ -760,7 +764,9 @@ export function SkladistePrimke() {
   const dodajStavku = () => setNova((p) => ({ ...p, stavke: [...p.stavke, praznaStavka()] }))
   const makniStavku = (i) => setNova((p) => ({ ...p, stavke: p.stavke.filter((_, j) => j !== i) }))
 
-  const spremi = async () => {
+  // „📤 Spremi i pošalji u Apross" (Toni 01.12.2026.): spremi pa odmah otvori primku s
+  // otvorenim slanjem u Apross (provjera dobavljača/artikala ostaje prije konačnog slanja).
+  const spremi = async (iUApross = false) => {
     setGreska('')
     const narId = nova.narucio_id ? parseInt(nova.narucio_id, 10) : null
     const stavke = nova.stavke
@@ -796,8 +802,9 @@ export function SkladistePrimke() {
     }
     setSpremam(true)
     try {
-      await api.kreirajPrimku(telo)
+      const p = await api.kreirajPrimku(telo)
       setNova(null); setPoruka(t('skl.spremljeno')); ucitaj()
+      if (iUApross === true && p && p.id) { setUredjujeZa(null); setOtvoriApross(true); setDetalj(p) }
     } catch (err) {
       setGreska(err.message)
     } finally {
@@ -940,7 +947,7 @@ export function SkladistePrimke() {
             <button className="btn sekund mali" onClick={() => obrisi(detalj)}>{t('skl.obrisi')}</button>
           </div>
         </div>
-        <PosaljiUApross primka={detalj}
+        <PosaljiUApross key={detalj.id} primka={detalj} otvoreno={otvoriApross}
           vecPoslana={detalj.broj_otpremnice ? (lista || []).find((p) => p.id !== detalj.id && p.apross_broj
             && (p.broj_otpremnice || '').toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '') === detalj.broj_otpremnice.toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '')) : null}
           vlasnik={!!korisnik?.ai_poslovodja}
@@ -1061,8 +1068,14 @@ export function SkladistePrimke() {
           <label style={{ marginTop: 10 }}>{t('skl.napomena')}</label>
           <textarea value={nova.napomena} onChange={(e) => postaviPolje('napomena', e.target.value)} />
 
+          {/* Nakon učitavanja (ima stavki): spremi i odmah na slanje u Apross */}
+          {nova.stavke.some((s) => (s.artikl || '').trim()) && (
+            <button className="btn" style={{ marginTop: 10, width: '100%' }} onClick={() => spremi(true)} disabled={spremam || citam || dodajem}>
+              {spremam ? t('skl.spremam') : t('Skladiste.spremiIPosalji')}
+            </button>
+          )}
           <div className="btn-red" style={{ marginTop: 10 }}>
-            <button className="btn" onClick={spremi} disabled={spremam || citam || dodajem}>
+            <button className="btn" onClick={() => spremi(false)} disabled={spremam || citam || dodajem}>
               {spremam ? t('skl.spremam') : t('skl.spremi')}
             </button>
             <button className="btn sekund" onClick={odustani} disabled={spremam}>{t('skl.odustani')}</button>
@@ -1105,7 +1118,7 @@ export function SkladistePrimke() {
           const uk = zbrojStavki(p.stavke)
           const mArt = matchArtikli(p)
           return (
-            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setUredjujeZa(null); setDetalj(p) }} style={{ cursor: 'pointer' }}>
+            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setUredjujeZa(null); setOtvoriApross(false); setDetalj(p) }} style={{ cursor: 'pointer' }}>
               <div className="naslov-red">
                 <h3>{p.dobavljac || t('skl.bezDobavljaca')}</h3>
                 <span className="meta">{datumHR(p.datum)} ›</span>
