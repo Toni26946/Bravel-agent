@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '../Layout'
 import { useAuth } from '../auth'
@@ -7,7 +7,50 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 
-const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za_gb: '' })
+const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za: [] })
+
+// Raspored stavke: za koje vozilo (GB) / skladište i koliko — npr. 4 akumulatora: 2 za 174, 1 za P12, 1 skladište.
+const brojKol = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n }
+export const zaCisto = (za) => (za || [])
+  .map((z) => ({ gb: z.skladiste ? null : ((z.gb || '').trim().toUpperCase() || null), skladiste: !!z.skladiste, kolicina: brojKol(z.kolicina) }))
+  .filter((z) => (z.gb || z.skladiste) && z.kolicina > 0)
+export const zaOpis = (za) => (za || []).map((z) => `${z.skladiste ? '📦' : z.gb} ×${String(z.kolicina).replace('.', ',')}`).join(' · ')
+
+export function RasporedVozila({ za, kolicina, onChange }) {
+  const { t } = useT()
+  const ukupno = brojKol(kolicina)
+  const rasporedjeno = (za || []).reduce((a, z) => a + brojKol(z.kolicina), 0)
+  const ostatak = Math.max(0, Math.round((ukupno - rasporedjeno) * 1000) / 1000)
+  const postavi = (i, polje, v) => onChange((za || []).map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
+  const dodaj = (skladiste) => onChange([...(za || []), { gb: '', skladiste, kolicina: ostatak || 1 }])
+  return (
+    <div className="raspored-vozila" title={t('Skladiste.zaGbTitle')}>
+      <div className="rv-naslov">
+        <span>{t('Skladiste.zaGb')}</span>
+        {(za || []).length > 0 && (
+          <span className={'rv-zbroj' + (Math.abs(rasporedjeno - ukupno) > 1e-9 ? ' rv-krivo' : '')}>
+            {t('Skladiste.rasporedjeno', { r: String(rasporedjeno).replace('.', ','), u: String(ukupno).replace('.', ',') })}
+          </span>
+        )}
+      </div>
+      {(za || []).map((z, i) => (
+        <div key={i} className="rv-red">
+          {z.skladiste
+            ? <span className="rv-skl">📦 {t('Skladiste.skladiste')}</span>
+            : <input value={z.gb || ''} placeholder="GB" maxLength={20} className="rv-gb"
+                onChange={(e) => postavi(i, 'gb', e.target.value.toUpperCase())} />}
+          <input type="text" inputMode="decimal" value={z.kolicina} className="rv-kol" aria-label={t('skl.kolicina')}
+            onChange={(e) => postavi(i, 'kolicina', e.target.value.replace(/[^0-9.,]/g, ''))} />
+          <button type="button" className="btn sekund mali" onClick={() => onChange((za || []).filter((_, j) => j !== i))} title={t('skl.makni')}>✕</button>
+        </div>
+      ))}
+      <div className="rv-gumbi">
+        <button type="button" className="btn sekund mali" onClick={() => dodaj(false)}>{t('Skladiste.dodajVozilo')}</button>
+        <button type="button" className="btn sekund mali" onClick={() => dodaj(true)}>{t('Skladiste.dodajSkladiste')}</button>
+      </div>
+    </div>
+  )
+}
 
 // --- Narudžbe (dijelovi upisani iz naloga) — skladištar vidi i obrađuje ---
 const NAR_ST = {
@@ -696,7 +739,7 @@ export function SkladistePrimke() {
         stavke: (r.stavke && r.stavke.length ? r.stavke : p.stavke).map((s, i) => ({
           artikl: s.artikl || '', kolicina: s.kolicina ?? 1,
           jedinica: s.jedinica || 'kom', cijena: s.cijena ?? '',
-          za_gb: s.za_gb || p.stavke[i]?.za_gb || '',
+          za: p.stavke[i]?.za || [],
         })),
       }))
     } catch (err) {
@@ -725,7 +768,7 @@ export function SkladistePrimke() {
         jedinica: (s.jedinica || 'kom').trim() || 'kom',
         cijena: s.cijena === '' || s.cijena == null ? null : parseFloat(s.cijena),
         narucio_id: narId,
-        za_gb: (s.za_gb || '').trim().toUpperCase() || null,
+        za: zaCisto(s.za),
       }))
     const telo = {
       dobavljac: nova.dobavljac.trim() || null,
@@ -780,16 +823,16 @@ export function SkladistePrimke() {
   }
 
   // Tablica stavki (s iznosom po retku) — koristi se u pregledu primke.
-  // „Za kamion (GB)" se može upisati i naknadno, izravno u tablici (sprema se pri izlasku iz polja).
-  const spremiZaGb = async (pid, idx, vrijednost) => {
-    const gb = (vrijednost || '').trim().toUpperCase() || null
-    const stara = (detalj?.stavke || [])[idx]?.za_gb || null
-    if (gb === stara) return
+  // Raspored „za vozilo / skladište" se može urediti i naknadno, u pregledu primke.
+  const [uredjujeZa, setUredjujeZa] = useState(null)   // { idx, za } ili null
+  const spremiZa = async (pid) => {
+    if (!uredjujeZa) return
     setGreska('')
     try {
-      const p = await api.urediStavku(pid, idx, { za_gb: gb })
+      const p = await api.urediStavku(pid, uredjujeZa.idx, { za: zaCisto(uredjujeZa.za) })
       setDetalj(p)
       setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
+      setUredjujeZa(null)
     } catch (err) { setGreska(err.message) }
   }
 
@@ -808,19 +851,32 @@ export function SkladistePrimke() {
       </thead>
       <tbody>
         {stavke.map((s, i) => (
-          <tr key={i}>
+          <Fragment key={i}>
+          <tr>
             <td>{s.artikl}</td>
             <td className="num">{broj(s.kolicina)}</td>
             <td>{s.jedinica}</td>
             <td className="num">{s.cijena != null ? eur(s.cijena) : ''}</td>
             <td className="num">{redIznos(s) != null ? eur(redIznos(s)) : ''}</td>
-            <td>
-              <input key={`${pid}:${i}:${s.za_gb || ''}`} defaultValue={s.za_gb || ''} placeholder="GB" maxLength={20}
-                style={{ width: 72, margin: 0, padding: '4px 6px', textTransform: 'uppercase' }}
-                onBlur={(e) => spremiZaGb(pid, i, e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+            <td style={{ whiteSpace: 'nowrap' }}>
+              {zaOpis(s.za) || <span className="meta">—</span>}{' '}
+              <button type="button" className="btn sekund mali" style={{ padding: '2px 8px', minHeight: 0 }}
+                title={t('Skladiste.urediRaspored')}
+                onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
             </td>
           </tr>
+          {uredjujeZa?.idx === i && (
+            <tr>
+              <td colSpan={6}>
+                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} onChange={(za) => setUredjujeZa({ idx: i, za })} />
+                <div className="btn-red" style={{ marginTop: 6 }}>
+                  <button type="button" className="btn mali" onClick={() => spremiZa(pid)}>{t('common.spremi')}</button>
+                  <button type="button" className="btn sekund mali" onClick={() => setUredjujeZa(null)}>{t('common.odustani')}</button>
+                </div>
+              </td>
+            </tr>
+          )}
+          </Fragment>
         ))}
       </tbody>
       {zbrojStavki(stavke) != null && (
@@ -969,11 +1025,7 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
-              <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }} title={t('Skladiste.zaGbTitle')}>
-                <label style={{ margin: 0, whiteSpace: 'nowrap' }}>{t('Skladiste.zaGb')}</label>
-                <input value={s.za_gb || ''} placeholder="GB" maxLength={20} style={{ margin: 0, flex: '0 1 120px', minWidth: 0 }}
-                  onChange={(e) => postaviStavku(i, 'za_gb', e.target.value.toUpperCase())} />
-              </div>
+              <RasporedVozila za={s.za || []} kolicina={s.kolicina} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
               )}
@@ -1003,7 +1055,7 @@ export function SkladistePrimke() {
   // --- Popis primki (kompaktno) ---
   const qn = norm(q.trim())
   // traži i po GB-u za koje je vozilo dio naručen
-  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || norm(s.za_gb) === qn) : [])
+  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || (s.za || []).some((z) => norm(z.gb) === qn)) : [])
   const odgovara = (p) => !qn
     || norm(p.dobavljac).includes(qn)
     || norm(p.broj_otpremnice).includes(qn)
@@ -1032,7 +1084,7 @@ export function SkladistePrimke() {
           const uk = zbrojStavki(p.stavke)
           const mArt = matchArtikli(p)
           return (
-            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setDetalj(p) }} style={{ cursor: 'pointer' }}>
+            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setUredjujeZa(null); setDetalj(p) }} style={{ cursor: 'pointer' }}>
               <div className="naslov-red">
                 <h3>{p.dobavljac || t('skl.bezDobavljaca')}</h3>
                 <span className="meta">{datumHR(p.datum)} ›</span>
@@ -1045,7 +1097,7 @@ export function SkladistePrimke() {
               </p>
               {mArt.length > 0 && (
                 <p className="meta" style={{ marginTop: 4, color: 'var(--plava, #2563eb)' }}>
-                  🔎 {mArt.slice(0, 3).map((s) => s.artikl + (s.za_gb ? ` (GB ${s.za_gb})` : '')).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
+                  🔎 {mArt.slice(0, 3).map((s) => s.artikl + ((s.za || []).length ? ` (${zaOpis(s.za)})` : '')).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
                 </p>
               )}
             </div>

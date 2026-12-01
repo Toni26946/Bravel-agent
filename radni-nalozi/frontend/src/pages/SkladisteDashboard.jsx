@@ -25,6 +25,21 @@ function rasponZa(kljuc) {
   return null
 }
 
+// Raspored „za vozilo / skladište" (s primke) naspram razduženja:
+//  - po vozilu: naručeno / razduženo na taj GB
+//  - kasni (crveno) samo ako dio za neko VOZILO još nije razdužen (roba za skladište ne kasni)
+//  - predloženi GB za Razduži = prvo vozilo kojem još fali
+function rasporedStanje(zaRaw, razd, gotov, dana) {
+  const za = (zaRaw || []).map((z) => ({ gb: z.skladiste ? null : String(z.gb || '').toUpperCase() || null, skladiste: !!z.skladiste, kolicina: parseFloat(z.kolicina) || 0 }))
+  const naGb = (gb) => razd.filter((r) => String(r.gb || '').toUpperCase() === gb).reduce((a, r) => a + (parseFloat(r.kolicina) || 0), 0)
+  const stavkeZa = za.map((z) => (z.gb ? { ...z, razduzeno: naGb(z.gb), fali: Math.max(0, Math.round((z.kolicina - naGb(z.gb)) * 1000) / 1000) } : { ...z, razduzeno: 0, fali: 0 }))
+  const imaVozila = stavkeZa.some((z) => z.gb)
+  const faliVozilima = stavkeZa.reduce((a, z) => a + z.fali, 0)
+  const kasni = za.length ? (imaVozila && faliVozilima > 0 && dana > 6) : (!gotov && dana > 6)
+  const prijedlog = stavkeZa.find((z) => z.gb && z.fali > 0)
+  return { za: stavkeZa, kasni, prijedlogGb: prijedlog ? prijedlog.gb : '', prijedlogKol: prijedlog ? prijedlog.fali : null }
+}
+
 export default function SkladisteDashboard() {
   const { t } = useT()
   const [primke, setPrimke] = useState(null)
@@ -67,13 +82,13 @@ export default function SkladisteDashboard() {
       dijelovi.push({ pid: p.id, idx, artikl: s.artikl, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
-        zaGb: s.za_gb || '' })
+        ...rasporedStanje(s.za, razd, gotov, dana) })
     })
   }
   let vidljivi = dijelovi
-  if (samoStari) vidljivi = vidljivi.filter((x) => !x.gotov && x.dana > 6)
+  if (samoStari) vidljivi = vidljivi.filter((x) => x.kasni)
   const gbQ = filterGb.trim().toUpperCase()
-  if (gbQ) vidljivi = vidljivi.filter((x) => x.zaGb === gbQ || x.razd.some((r) => String(r.gb || '').toUpperCase() === gbQ))
+  if (gbQ) vidljivi = vidljivi.filter((x) => x.za.some((z) => z.gb === gbQ) || x.razd.some((r) => String(r.gb || '').toUpperCase() === gbQ))
   const usporedba = {
     dana: (a, b) => b.dana - a.dana,
     naziv: (a, b) => (a.artikl || '').localeCompare(b.artikl || '', 'hr'),
@@ -89,7 +104,7 @@ export default function SkladisteDashboard() {
 
   const razduzi = async (x) => {
     const u = unos[kljuc(x)] || {}
-    const gb = (u.gb || '').trim() || x.zaGb   // prazno → vozilo za koje je dio naručen
+    const gb = (u.gb || '').trim() || x.prijedlogGb   // prazno → vozilo za koje je dio naručen (a još fali)
     const kol = parseFloat(String(u.kol || '').replace(',', '.'))
     if (!gb || !kol) { setGreska(t('skl.unesiGbKol')); return }
     setGreska('')
@@ -216,7 +231,7 @@ export default function SkladisteDashboard() {
       {vidljivi.length === 0 ? (
         <p className="meta">{t('skl.nemaDijelova')}</p>
       ) : vidljivi.map((x) => {
-        const cls = x.gotov ? ' gotov' : (x.dana > 6 ? ' kasni' : '')
+        const cls = x.gotov ? ' gotov' : (x.kasni ? ' kasni' : '')
         const u = unos[kljuc(x)] || {}
         const narIme = narucitelji.find((n) => n.id === x.narucioId)?.ime
         return (
@@ -234,9 +249,9 @@ export default function SkladisteDashboard() {
             </div>
             {!x.gotov && (
               <>
-                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.zaGb || t('skl.gb')} />
+                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.prijedlogGb || t('skl.gb')} />
                 <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
-                  onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.preostalo)} />
+                  onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.prijedlogKol ?? x.preostalo)} />
               </>
             )}
             <div className="sdr-narwrap">
@@ -249,9 +264,13 @@ export default function SkladisteDashboard() {
             {!x.gotov && (
               <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
             )}
-            {(x.razd.length > 0 || narIme || x.zaGb) && (
+            {(x.razd.length > 0 || narIme || x.za.length > 0) && (
               <div className="sdr-razd">
-                {x.zaGb && <span className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>🎯 {t('SkladisteDashboard.zaGb', { gb: x.zaGb })}</span>}
+                {x.za.map((z, zi) => (z.skladiste
+                  ? <span key={'z' + zi} className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>📦 {t('SkladisteDashboard.zaSkladiste', { n: broj(z.kolicina) })}</span>
+                  : <span key={'z' + zi} className={'sdr-chip sdr-narchip' + (z.fali > 0 ? '' : ' sdr-zagotov')} title={t('SkladisteDashboard.zaGbTitle')}>
+                      {z.fali > 0 ? '🎯' : '✓'} {t('SkladisteDashboard.zaGb', { gb: z.gb, r: broj(z.razduzeno), n: broj(z.kolicina) })}
+                    </span>))}
                 {x.razd.map((r, ri) => (
                   <span key={ri} className="sdr-chip">{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
