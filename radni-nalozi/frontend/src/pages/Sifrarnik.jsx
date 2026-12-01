@@ -350,8 +350,16 @@ function Korisnici() {
   const [uvozRezultat, setUvozRezultat] = useState(null)
   const [uvozRadi, setUvozRadi] = useState(false)
 
-  const ucitaj = () => api.korisnici().then(setLista).catch((e) => setGreska(e.message))
+  // 🔑 Lozinke portala — vidi ih SAMO vlasnik (šifrirana kopija na serveru)
+  const { korisnik: ja } = useAuth()
+  const vlasnik = !!ja?.ai_poslovodja
+  const [prikaziLozinke, setPrikaziLozinke] = useState(false)
+  const [lozinke, setLozinke] = useState({})
+  const ucitajLozinke = () => { if (vlasnik) api.lozinkeKorisnika().then(setLozinke).catch((e) => setGreska(e.message)) }
+
+  const ucitaj = () => { api.korisnici().then(setLista).catch((e) => setGreska(e.message)); if (prikaziLozinke) ucitajLozinke() }
   useEffect(() => { ucitaj() }, [])
+  useEffect(() => { if (prikaziLozinke) ucitajLozinke() }, [prikaziLozinke])
 
   const uvezi = async () => {
     setGreska(''); setUvozRezultat(null); setUvozRadi(true)
@@ -472,17 +480,25 @@ function Korisnici() {
         <input type="checkbox" checked={samoPortal} onChange={(e) => setSamoPortal(e.target.checked)} />
         {t('sif.samoPortal')}
       </label>
+      {vlasnik && (
+        <label className="portal-filter">
+          <input type="checkbox" checked={prikaziLozinke} onChange={(e) => setPrikaziLozinke(e.target.checked)} />
+          {t('Sifrarnik.prikaziLozinke')}
+        </label>
+      )}
       {lista.filter((k) => !samoPortal || ['voditelj', 'poslovodja', 'skladistar'].includes(k.uloga)).map((k) => (
         <KorisnikKartica key={k.id} k={k} ULOGE={ULOGE}
           prebaciAktivan={prebaciAktivan} prebaciUlogu={prebaciUlogu} prebaciPrijavu={prebaciPrijavu}
           prebaciNarucitelja={prebaciNarucitelja} prebaciRadiNaNalozima={prebaciRadiNaNalozima} urediFunkciju={urediFunkciju} setGreska={setGreska}
-          imenik={izImenika[kljucImena(k.ime)]} />
+          imenik={izImenika[kljucImena(k.ime)]}
+          lozinka={vlasnik && prikaziLozinke ? (lozinke[String(k.id)] ?? null) : undefined}
+          naLozinkuPostavljenu={ucitajLozinke} />
       ))}
     </>
   )
 }
 
-function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijavu, prebaciNarucitelja, prebaciRadiNaNalozima, urediFunkciju, setGreska, imenik }) {
+function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijavu, prebaciNarucitelja, prebaciRadiNaNalozima, urediFunkciju, setGreska, imenik, lozinka, naLozinkuPostavljenu }) {
   const { t } = useT()
   const [otvoren, setOtvoren] = useState(false)
   return (
@@ -498,6 +514,11 @@ function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijav
       {imenik && (
         <p className="meta kk-funk" title={t('Sifrarnik.imenikTitle')}>
           ☎️ <a href={'tel:' + imenik.broj}>{lijepBroj(imenik.broj)}</a>{imenik.kratki ? ` · ${imenik.kratki}` : ''}
+        </p>
+      )}
+      {lozinka !== undefined && (
+        <p className="meta kk-funk" style={{ userSelect: 'all' }}>
+          {lozinka ? <>{t('Sifrarnik.lozinka')} <b style={{ fontFamily: 'monospace', fontSize: 14 }}>{lozinka}</b></> : t('Sifrarnik.lozinkaNepoznata')}
         </p>
       )}
       {otvoren && (
@@ -534,7 +555,7 @@ function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijav
             </button>
           </div>
           <ModuliEditor k={k} naGresku={setGreska} />
-          <ResetLozinke korisnikId={k.id} naGresku={setGreska} />
+          <ResetLozinke korisnikId={k.id} naGresku={setGreska} naPostavljeno={naLozinkuPostavljenu} />
         </div>
       )}
     </div>
@@ -582,7 +603,7 @@ function ModuliEditor({ k, naGresku }) {
   )
 }
 
-function ResetLozinke({ korisnikId, naGresku }) {
+function ResetLozinke({ korisnikId, naGresku, naPostavljeno }) {
   const { t } = useT()
   const [otvori, setOtvori] = useState(false)
   const [nova, setNova] = useState('')
@@ -604,6 +625,7 @@ function ResetLozinke({ korisnikId, naGresku }) {
       // Reset lozinke ujedno AKTIVIRA račun — inače prijava i dalje ne radi.
       await api.azurirajKorisnika(korisnikId, { lozinka: nova, aktivan: true })
       setUspjeh(true)
+      naPostavljeno?.()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
   return (
