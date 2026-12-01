@@ -211,6 +211,13 @@ export const api = {
   dodajSlobodnogVozaca: (b) => zahtjev('/slobodni-vozaci', { method: 'POST', body: b }),
   urediSlobodnogVozaca: (id, b) => zahtjev(`/slobodni-vozaci/${id}`, { method: 'PUT', body: b }),
   zatvoriSlobodnogVozaca: (id) => zahtjev(`/slobodni-vozaci/${id}/zatvori`, { method: 'POST' }),
+  // Alat radnika (#490): što je radnik zadužio, kada, sa slikom
+  alatRadnici: () => zahtjev('/alat-radnika/radnici'),
+  alatRadnika: (radnikId, sve) => zahtjev(`/alat-radnika?radnik_id=${radnikId}` + (sve ? '&sve=true' : '')),
+  zaduziAlat: (fd) => zahtjev('/alat-radnika', { method: 'POST', form: fd }),
+  slikaAlata: (id, fd) => zahtjev(`/alat-radnika/${id}/slika`, { method: 'POST', form: fd }),
+  razduziAlat: (id) => zahtjev(`/alat-radnika/${id}/razduzi`, { method: 'POST', form: new FormData() }),
+  ponistiRazduzenjeAlata: (id) => zahtjev(`/alat-radnika/${id}/ponisti-razduzenje`, { method: 'POST' }),
   vozaci: (aktivni) => zahtjev('/vozaci' + (aktivni ? '?aktivni=true' : '')),
   dodajVozaca: (b) => zahtjev('/vozaci', { method: 'POST', body: b }),
   azurirajVozaca: (id, b) => zahtjev(`/vozaci/${id}`, { method: 'PATCH', body: b }),
