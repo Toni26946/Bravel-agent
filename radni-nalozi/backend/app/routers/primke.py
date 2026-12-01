@@ -406,7 +406,7 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     ima = False
     for s in (p.stavke or []):
         kol, cij, iznos = _kol_cij(s)
-        ws.append([s.get("artikl"), kol, s.get("jedinica"), cij, iznos, s.get("za_gb") or ""])
+        ws.append([s.get("artikl"), kol, s.get("jedinica"), cij, iznos, _za_tekst(s)])
         if iznos is not None:
             ukupno += iznos
             ima = True
@@ -418,6 +418,21 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     for stupac, sirina in zip("ABCDEF", (46, 10, 10, 13, 13, 14)):
         ws.column_dimensions[stupac].width = sirina
     return _xlsx_odgovor(wb, f"primka-{p.broj_otpremnice or p.id}")
+
+
+def _za_tekst(s: dict) -> str:
+    """„174 ×2, P12 ×1, skladište ×1" — za Excel."""
+    za = s.get("za") or ([{"gb": s.get("za_gb"), "kolicina": s.get("kolicina")}] if s.get("za_gb") else [])
+    dijelovi = []
+    for z in za:
+        kol = z.get("kolicina")
+        try:
+            kol_t = f"{float(kol):g}".replace(".", ",")
+        except (TypeError, ValueError):
+            kol_t = str(kol or "")
+        naziv = "skladište" if z.get("skladiste") else (z.get("gb") or "")
+        dijelovi.append(f"{naziv} ×{kol_t}")
+    return ", ".join(dijelovi)
 
 
 def _norm_broj(s: str | None) -> str:
@@ -516,8 +531,17 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
             izmjena["narucio_id"] = int(v) if v not in (None, "") else None
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Neispravan naručitelj.")
-    if "za_gb" in podaci:
-        izmjena["za_gb"] = str(podaci.get("za_gb") or "").strip().upper() or None
+    if "za" in podaci:
+        from ..schemas import ocisti_za
+        try:
+            izmjena["za"] = ocisti_za(podaci.get("za"))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Neispravan raspored po vozilima.")
+        izmjena["za_gb"] = None
+    elif "za_gb" in podaci:   # stari klijent: jedan GB za cijelu količinu
+        gb = str(podaci.get("za_gb") or "").strip().upper() or None
+        izmjena["za_gb"] = None
+        izmjena["za"] = [{"gb": gb, "skladiste": False, "kolicina": stavke[idx].get("kolicina") or 1}] if gb else []
     stavke[idx] = {**stavke[idx], **izmjena}
     p.stavke = stavke
     db.commit()

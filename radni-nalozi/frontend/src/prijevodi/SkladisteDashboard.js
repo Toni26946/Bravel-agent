@@ -9,8 +9,9 @@ export default {
     'SkladisteDashboard.naruceno': ' · naručeno: {dio}',
     'SkladisteDashboard.dioStigao': 'Dio stigao → vrati mehaničaru',
     'SkladisteDashboard.zaGbFilter': 'Za vozilo (GB)',
-    'SkladisteDashboard.zaGb': 'za GB {gb}',
-    'SkladisteDashboard.zaGbTitle': 'Vozilo za koje je dio naručen (upisuje se na primci)',
+    'SkladisteDashboard.zaGb': 'za GB {gb}: {r}/{n}',
+    'SkladisteDashboard.zaSkladiste': 'skladište ×{n}',
+    'SkladisteDashboard.zaGbTitle': 'Za koje vozilo / skladište je dio naručen (upisuje se na primci); razduženo / naručeno',
     'SkladisteDashboard.zatvoriNijedna': 'Zatvori (ne pripada nijednoj)',
   },
   en: {
@@ -22,8 +23,9 @@ export default {
     'SkladisteDashboard.naruceno': ' · ordered: {dio}',
     'SkladisteDashboard.dioStigao': 'Part arrived → return to mechanic',
     'SkladisteDashboard.zaGbFilter': 'For vehicle (GB)',
-    'SkladisteDashboard.zaGb': 'for GB {gb}',
-    'SkladisteDashboard.zaGbTitle': 'Vehicle the part was ordered for (entered on the receipt)',
+    'SkladisteDashboard.zaGb': 'for GB {gb}: {r}/{n}',
+    'SkladisteDashboard.zaSkladiste': 'stock ×{n}',
+    'SkladisteDashboard.zaGbTitle': 'Vehicle / stock the part was ordered for (entered on the receipt); issued / ordered',
     'SkladisteDashboard.zatvoriNijedna': 'Close (does not belong to any)',
   },
 }

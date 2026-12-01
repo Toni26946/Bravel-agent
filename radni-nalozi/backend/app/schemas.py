@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_serializer
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_serializer, field_validator, model_serializer, model_validator
 
 from .models import (
     Hitnost,
@@ -648,13 +648,39 @@ class RazduzenjeIn(BaseModel):
     kolicina: float = 1
 
 
+class ZaVozilo(BaseModel):
+    """Za koga je dio naručen: vozilo (GB — kamion, priključno, malo auto) ILI skladište (zaliha)."""
+    gb: str | None = None
+    skladiste: bool = False
+    kolicina: float = 1
+
+    @field_validator("gb", mode="before")
+    @classmethod
+    def _gb_cisto(cls, v):
+        s = str(v or "").strip().upper()
+        return s or None
+
+
+def ocisti_za(lista) -> list[dict]:
+    """Normalizira raspored „za vozilo": makne prazne retke, GB velikim slovima."""
+    out: list[dict] = []
+    for x in (lista or []):
+        z = ZaVozilo.model_validate(x)
+        if (z.gb or z.skladiste) and z.kolicina and z.kolicina > 0:
+            out.append({"gb": None if z.skladiste else z.gb, "skladiste": z.skladiste, "kolicina": z.kolicina})
+    return out
+
+
 class PrimkaStavka(BaseModel):
     artikl: str
     kolicina: float = 1
     jedinica: str = "kom"
     cijena: float | None = None
     narucio_id: int | None = None       # poslovođa koji je naručio TAJ dio
-    za_gb: str | None = None            # za koje vozilo (GB: kamion, priključno, malo auto) je dio naručen (01.12.2026.)
+    # Za koje vozilo / skladište je dio naručen, s količinom — npr. 4 akumulatora:
+    # [{gb:"174",kolicina:2},{gb:"P12",kolicina:1},{skladiste:true,kolicina:1}] (01.12.2026.)
+    za: list[ZaVozilo] = []
+    za_gb: str | None = None            # ZASTARJELO (prva verzija, samo jedan GB) → prebacuje se u `za`
     razduzenja: list[Razduzenje] = []   # kamo je dio otišao (GB + količina)
 
     @field_validator("za_gb", mode="before")
@@ -662,6 +688,18 @@ class PrimkaStavka(BaseModel):
     def _gb_cisto(cls, v):
         s = str(v or "").strip().upper()
         return s or None
+
+    @model_validator(mode="after")
+    def _za_iz_starog(self):
+        # stari zapis s jednim GB-om → raspored na cijelu količinu
+        if not self.za and self.za_gb:
+            self.za = [ZaVozilo(gb=self.za_gb, kolicina=self.kolicina or 1)]
+        self.za_gb = None
+        self.za = [z for z in self.za if (z.gb or z.skladiste) and z.kolicina > 0]
+        for z in self.za:
+            if z.skladiste:
+                z.gb = None
+        return self
 
 
 class StranicaOtpremnice(BaseModel):

@@ -837,6 +837,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .skl-red { transition: background .12s; }
 .skl-red:hover { background: var(--svijetla, #f3f4f6); }
 .skl-red:active { background: var(--rub, #e5e7eb); }
+/* Primka: raspored stavke po vozilima (GB) / skladištu */
+.raspored-vozila { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--rub, #e5e7eb); }
+.rv-naslov { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--muted, #6b7280); flex-wrap: wrap; }
+.rv-zbroj { font-weight: 500; }
+.rv-zbroj.rv-krivo { color: var(--crvena, #dc2626); }
+.rv-red { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.rv-red input { margin: 0; }
+.rv-gb { flex: 0 1 110px; min-width: 0; text-transform: uppercase; }
+.rv-kol { flex: 0 0 64px; min-width: 0; }
+.rv-skl { flex: 0 1 110px; font-weight: 600; white-space: nowrap; }
+.rv-gumbi { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.sdr-chip.sdr-zagotov { opacity: .65; }
 /* Dashboard skladišta — dio u jednom retku */
 .skl-dio-red { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; margin-top: 6px;
   border: 1px solid var(--rub, #e5e7eb); border-left: 4px solid var(--rub, #e5e7eb); border-radius: 8px; }
