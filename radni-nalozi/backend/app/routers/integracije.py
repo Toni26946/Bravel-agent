@@ -568,6 +568,7 @@ class PrimkaStavkaIn(BaseModel):
     sifraArtikla: int
     kolicina: float
     cijena: float
+    idx: int | None = None        # redni broj stavke lokalne primke → tamo se upiše šifra artikla
 
 
 class PrimkaIn(BaseModel):
@@ -605,6 +606,12 @@ def aross_posalji_primku(p: PrimkaIn, db: Session = Depends(get_db), _: Korisnik
         raise HTTPException(status_code=502, detail=f"APROSS nije vratio broj primke: {str(rez)[:200]}")
     if lokalna is not None:
         lokalna.apross_broj = int(erp)
+        # Apross šifra artikla na svaku poslanu stavku (da se vidi u primci i evidenciji dijelova)
+        lst = [dict(s) for s in (lokalna.stavke or [])]
+        for s in p.stavke:
+            if s.idx is not None and 0 <= s.idx < len(lst):
+                lst[s.idx]["sifra"] = s.sifraArtikla
+        lokalna.stavke = lst
         db.commit()
     return {"ok": True, "erp_broj_primke": erp, "rezultat": rez}
 

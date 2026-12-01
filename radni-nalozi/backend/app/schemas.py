@@ -673,6 +673,7 @@ def ocisti_za(lista) -> list[dict]:
 
 class PrimkaStavka(BaseModel):
     artikl: str
+    sifra: int | None = None            # Apross šifra artikla (upiše se pri slanju u Apross ili ručno)
     kolicina: float = 1
     jedinica: str = "kom"
     cijena: float | None = None
@@ -688,6 +689,16 @@ class PrimkaStavka(BaseModel):
     def _gb_cisto(cls, v):
         s = str(v or "").strip().upper()
         return s or None
+
+    @field_validator("sifra", mode="before")
+    @classmethod
+    def _sifra_broj(cls, v):
+        if v in (None, ""):
+            return None
+        try:
+            return int(str(v).strip())
+        except ValueError:
+            return None
 
     @model_validator(mode="after")
     def _za_iz_starog(self):

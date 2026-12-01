@@ -398,7 +398,7 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     ws["B3"].number_format = "DD.MM.YYYY"
     ws.append([])
     red_zaglavlja = ws.max_row + 1
-    ws.append(["Artikl", "Količina", "Jedinica", "Cijena (EUR)", "Iznos (EUR)", "Za vozilo (GB)"])
+    ws.append(["Šifra", "Artikl", "Količina", "Jedinica", "Cijena (EUR)", "Iznos (EUR)", "Za vozilo (GB) / skladište"])
     for c in ws[red_zaglavlja]:
         c.font = c.font.copy(bold=True)
 
@@ -406,16 +406,16 @@ def izvoz_jedne(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = 
     ima = False
     for s in (p.stavke or []):
         kol, cij, iznos = _kol_cij(s)
-        ws.append([s.get("artikl"), kol, s.get("jedinica"), cij, iznos, _za_tekst(s)])
+        ws.append([s.get("sifra"), s.get("artikl"), kol, s.get("jedinica"), cij, iznos, _za_tekst(s)])
         if iznos is not None:
             ukupno += iznos
             ima = True
     if ima:
-        ws.append(["", "", "", "Ukupno", round(ukupno, 2)])
+        ws.append(["", "", "", "", "Ukupno", round(ukupno, 2)])
         for c in ws[ws.max_row]:
             c.font = c.font.copy(bold=True)
 
-    for stupac, sirina in zip("ABCDEF", (46, 10, 10, 13, 13, 14)):
+    for stupac, sirina in zip("ABCDEFG", (9, 46, 10, 10, 13, 13, 24)):
         ws.column_dimensions[stupac].width = sirina
     return _xlsx_odgovor(wb, f"primka-{p.broj_otpremnice or p.id}")
 
@@ -531,6 +531,11 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
             izmjena["narucio_id"] = int(v) if v not in (None, "") else None
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Neispravan naručitelj.")
+    if "sifra" in podaci:
+        v = str(podaci.get("sifra") or "").strip()
+        if v and not v.isdigit():
+            raise HTTPException(status_code=400, detail="Šifra artikla mora biti broj.")
+        izmjena["sifra"] = int(v) if v else None
     if "za" in podaci:
         from ..schemas import ocisti_za
         try:

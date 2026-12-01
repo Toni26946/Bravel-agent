@@ -849,6 +849,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .rv-skl { flex: 0 1 110px; font-weight: 600; white-space: nowrap; }
 .rv-gumbi { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .sdr-chip.sdr-zagotov { opacity: .65; }
+.sdr-sifra { font-weight: 600; color: var(--muted, #6b7280); margin-right: 6px; font-variant-numeric: tabular-nums; }
 /* Dashboard skladišta — dio u jednom retku */
 .skl-dio-red { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; margin-top: 6px;
   border: 1px solid var(--rub, #e5e7eb); border-left: 4px solid var(--rub, #e5e7eb); border-radius: 8px; }
