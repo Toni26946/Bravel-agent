@@ -7,7 +7,7 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 
-const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '' })
+const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za_gb: '' })
 
 // --- Narudžbe (dijelovi upisani iz naloga) — skladištar vidi i obrađuje ---
 const NAR_ST = {
@@ -693,9 +693,10 @@ export function SkladistePrimke() {
         dobavljac: r.dobavljac || p.dobavljac || '',
         broj_otpremnice: r.broj_otpremnice || p.broj_otpremnice || '',
         datum: r.datum || p.datum || '',
-        stavke: (r.stavke && r.stavke.length ? r.stavke : p.stavke).map((s) => ({
+        stavke: (r.stavke && r.stavke.length ? r.stavke : p.stavke).map((s, i) => ({
           artikl: s.artikl || '', kolicina: s.kolicina ?? 1,
           jedinica: s.jedinica || 'kom', cijena: s.cijena ?? '',
+          za_gb: s.za_gb || p.stavke[i]?.za_gb || '',
         })),
       }))
     } catch (err) {
@@ -724,6 +725,7 @@ export function SkladistePrimke() {
         jedinica: (s.jedinica || 'kom').trim() || 'kom',
         cijena: s.cijena === '' || s.cijena == null ? null : parseFloat(s.cijena),
         narucio_id: narId,
+        za_gb: (s.za_gb || '').trim().toUpperCase() || null,
       }))
     const telo = {
       dobavljac: nova.dobavljac.trim() || null,
@@ -778,7 +780,21 @@ export function SkladistePrimke() {
   }
 
   // Tablica stavki (s iznosom po retku) — koristi se u pregledu primke.
-  const tablicaStavki = (stavke) => (
+  // „Za kamion (GB)" se može upisati i naknadno, izravno u tablici (sprema se pri izlasku iz polja).
+  const spremiZaGb = async (pid, idx, vrijednost) => {
+    const gb = (vrijednost || '').trim().toUpperCase() || null
+    const stara = (detalj?.stavke || [])[idx]?.za_gb || null
+    if (gb === stara) return
+    setGreska('')
+    try {
+      const p = await api.urediStavku(pid, idx, { za_gb: gb })
+      setDetalj(p)
+      setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
+    } catch (err) { setGreska(err.message) }
+  }
+
+  const tablicaStavki = (stavke, pid) => (
+    <div style={{ overflowX: 'auto' }}>
     <table className="skl-tablica">
       <thead>
         <tr>
@@ -787,6 +803,7 @@ export function SkladistePrimke() {
           <th>{t('skl.jedinica')}</th>
           <th className="num">{t('skl.cijena')}</th>
           <th className="num">{t('skl.iznos')}</th>
+          <th title={t('Skladiste.zaGbTitle')}>{t('Skladiste.zaGb')}</th>
         </tr>
       </thead>
       <tbody>
@@ -797,6 +814,12 @@ export function SkladistePrimke() {
             <td>{s.jedinica}</td>
             <td className="num">{s.cijena != null ? eur(s.cijena) : ''}</td>
             <td className="num">{redIznos(s) != null ? eur(redIznos(s)) : ''}</td>
+            <td>
+              <input key={`${pid}:${i}:${s.za_gb || ''}`} defaultValue={s.za_gb || ''} placeholder="GB" maxLength={20}
+                style={{ width: 72, margin: 0, padding: '4px 6px', textTransform: 'uppercase' }}
+                onBlur={(e) => spremiZaGb(pid, i, e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+            </td>
           </tr>
         ))}
       </tbody>
@@ -805,10 +828,12 @@ export function SkladistePrimke() {
           <tr>
             <td colSpan={4} style={{ fontWeight: 700 }}>{t('skl.ukupno')}</td>
             <td className="num" style={{ fontWeight: 700 }}>{eur(zbrojStavki(stavke))}</td>
+            <td />
           </tr>
         </tfoot>
       )}
     </table>
+    </div>
   )
 
   if (lista === null) return <Layout naslov={t('skl.primkeTab')}><Spinner /></Layout>
@@ -833,7 +858,7 @@ export function SkladistePrimke() {
             {detalj.kreirao ? `${detalj.broj_otpremnice ? ' · ' : ''}${detalj.kreirao.ime}` : ''}
           </p>
           {detalj.napomena && <p className="meta">{detalj.napomena}</p>}
-          {(detalj.stavke || []).length > 0 && tablicaStavki(detalj.stavke)}
+          {(detalj.stavke || []).length > 0 && tablicaStavki(detalj.stavke, detalj.id)}
           {str.length > 0 && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
               {str.map((f, i) => (
@@ -944,6 +969,11 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
+              <div style={{ display: 'flex', gap: 8, marginTop: 6, alignItems: 'center' }} title={t('Skladiste.zaGbTitle')}>
+                <label style={{ margin: 0, whiteSpace: 'nowrap' }}>{t('Skladiste.zaGb')}</label>
+                <input value={s.za_gb || ''} placeholder="GB" maxLength={20} style={{ margin: 0, flex: '0 1 120px', minWidth: 0 }}
+                  onChange={(e) => postaviStavku(i, 'za_gb', e.target.value.toUpperCase())} />
+              </div>
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
               )}
@@ -972,7 +1002,8 @@ export function SkladistePrimke() {
 
   // --- Popis primki (kompaktno) ---
   const qn = norm(q.trim())
-  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn)) : [])
+  // traži i po GB-u za koje je vozilo dio naručen
+  const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || norm(s.za_gb) === qn) : [])
   const odgovara = (p) => !qn
     || norm(p.dobavljac).includes(qn)
     || norm(p.broj_otpremnice).includes(qn)
@@ -1014,7 +1045,7 @@ export function SkladistePrimke() {
               </p>
               {mArt.length > 0 && (
                 <p className="meta" style={{ marginTop: 4, color: 'var(--plava, #2563eb)' }}>
-                  🔎 {mArt.slice(0, 3).map((s) => s.artikl).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
+                  🔎 {mArt.slice(0, 3).map((s) => s.artikl + (s.za_gb ? ` (GB ${s.za_gb})` : '')).join(' · ')}{mArt.length > 3 ? ` +${mArt.length - 3}` : ''}
                 </p>
               )}
             </div>

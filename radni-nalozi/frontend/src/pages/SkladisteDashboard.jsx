@@ -34,6 +34,7 @@ export default function SkladisteDashboard() {
   const [od, setOd] = useState('')
   const [doDat, setDoDat] = useState('')
   const [samoStari, setSamoStari] = useState(false)
+  const [filterGb, setFilterGb] = useState('')   // samo dijelovi naručeni za to vozilo (ili na njega razduženi)
   const [sort, setSort] = useState('dana')   // dana | naziv | iznos | preostalo | dobavljac
   const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol} }
   const [pridruzi, setPridruzi] = useState(null)   // { gb, ops:[...] } — prozorčić „Pridruži operaciji"
@@ -65,11 +66,14 @@ export default function SkladisteDashboard() {
       const cij = s.cijena == null || s.cijena === '' ? null : parseFloat(s.cijena)
       dijelovi.push({ pid: p.id, idx, artikl: s.artikl, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
-        prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id })
+        prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
+        zaGb: s.za_gb || '' })
     })
   }
   let vidljivi = dijelovi
-  if (samoStari) vidljivi = dijelovi.filter((x) => !x.gotov && x.dana > 6)
+  if (samoStari) vidljivi = vidljivi.filter((x) => !x.gotov && x.dana > 6)
+  const gbQ = filterGb.trim().toUpperCase()
+  if (gbQ) vidljivi = vidljivi.filter((x) => x.zaGb === gbQ || x.razd.some((r) => String(r.gb || '').toUpperCase() === gbQ))
   const usporedba = {
     dana: (a, b) => b.dana - a.dana,
     naziv: (a, b) => (a.artikl || '').localeCompare(b.artikl || '', 'hr'),
@@ -85,7 +89,7 @@ export default function SkladisteDashboard() {
 
   const razduzi = async (x) => {
     const u = unos[kljuc(x)] || {}
-    const gb = (u.gb || '').trim()
+    const gb = (u.gb || '').trim() || x.zaGb   // prazno → vozilo za koje je dio naručen
     const kol = parseFloat(String(u.kol || '').replace(',', '.'))
     if (!gb || !kol) { setGreska(t('skl.unesiGbKol')); return }
     setGreska('')
@@ -183,6 +187,11 @@ export default function SkladisteDashboard() {
             <option value="dobavljac">{t('skl.sDobavljac')}</option>
           </select>
         </div>
+        <div style={{ flex: '1 1 130px' }}>
+          <label style={{ marginTop: 0 }}>{t('SkladisteDashboard.zaGbFilter')}</label>
+          <input style={{ width: '100%' }} value={filterGb} placeholder="GB" maxLength={20}
+            onChange={(e) => setFilterGb(e.target.value.toUpperCase())} />
+        </div>
         <label className="pos-toggle" style={{ flex: '1 1 220px', marginTop: 0, paddingBottom: 8 }}>
           <input type="checkbox" checked={samoStari} onChange={(e) => setSamoStari(e.target.checked)} />
           {t('skl.stari6')}
@@ -225,7 +234,7 @@ export default function SkladisteDashboard() {
             </div>
             {!x.gotov && (
               <>
-                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={t('skl.gb')} />
+                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.zaGb || t('skl.gb')} />
                 <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
                   onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.preostalo)} />
               </>
@@ -240,8 +249,9 @@ export default function SkladisteDashboard() {
             {!x.gotov && (
               <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
             )}
-            {(x.razd.length > 0 || narIme) && (
+            {(x.razd.length > 0 || narIme || x.zaGb) && (
               <div className="sdr-razd">
+                {x.zaGb && <span className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>🎯 {t('SkladisteDashboard.zaGb', { gb: x.zaGb })}</span>}
                 {x.razd.map((r, ri) => (
                   <span key={ri} className="sdr-chip">{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
