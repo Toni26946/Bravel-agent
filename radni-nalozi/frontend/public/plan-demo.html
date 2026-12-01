@@ -1063,12 +1063,13 @@
       if(m.odsutnost==='teren' && !l.length && !pr.length){ slobodniOdsutni.push(m); return; }
       if(l.length||pr.length) saZad.push({m:m,lista:l,prij:pr}); else slobodniPrisutni.push(m);   // prisutni bez zadatka → vrh, crveno
     });
-    // Uvijek poredano: najmanje zadataka → najviše (tko ima manje je gore, za dopunu);
-    // isti broj → abecedno.
-    saZad.sort(function(a,b){
-      if(a.lista.length!==b.lista.length) return a.lista.length-b.lista.length;
-      return a.m.ime<b.m.ime?-1:(a.m.ime>b.m.ime?1:0);
-    });
+    // Fiksno po abecedi (Toni 01.12.2026.) — redovi ne skaču kad se broj zadataka promijeni.
+    // Prisutni bez zadatka su na svom abecednom mjestu (crveni, ⚠).
+    var poImenu=function(a,b){ return (a.ime||"").localeCompare(b.ime||"","hr"); };
+    saZad.sort(function(a,b){ return poImenu(a.m,b.m); });
+    var sviRedovi=saZad.map(function(r){ return {r:r}; })
+      .concat(slobodniPrisutni.map(function(m){ return {slob:m}; }))
+      .sort(function(a,b){ return poImenu(a.r?a.r.m:a.slob, b.r?b.r.m:b.slob); });
     var brPrij=brojPrijedloga();
     var ukupno=0, trebaDopunu=0;
     saZad.forEach(function(r){
@@ -1101,12 +1102,15 @@
       var razd=function(n){ return '<div class="rad-razd" style="margin-left:'+(Math.max(0,KOL-n)*160)+'px" aria-hidden="true"></div>'; };
       h+='<div class="rad-scroll" style="zoom:'+_radZoom+'"><div class="rad-tbl">';
       h+='<div class="rad-row rad-glava"><div class="rg-ime"></div><div class="rg-zad" style="width:'+(KOL*160-8)+'px">📋 Zadani zadaci</div><div class="rg-prij">💡 Prijedlozi'+(brPrij?' ('+brPrij+')':'')+'</div></div>';
-      // Prisutni BEZ zadatka — na vrhu, crveno (hitno im dodijeliti posao).
-      slobodniPrisutni.forEach(function(m){
-        h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, '', 'rstat-')+'</div>'+
-           '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>'+razd(1)+'</div></div>';
-      });
-      saZad.forEach(function(r){
+      sviRedovi.forEach(function(red){
+        // Prisutni BEZ zadatka — crveno (hitno im dodijeliti posao), na svom abecednom mjestu.
+        if(red.slob){
+          var m=red.slob;
+          h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, '', 'rstat-')+'</div>'+
+             '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>'+razd(1)+'</div></div>';
+          return;
+        }
+        var r=red.r;
         var teren=(r.m.odsutnost==='teren');   // teren / druga radiona (#413): bez ⚠ i crvenog
         var malo=!teren && r.cekaju<PRAG;
         var nije=!teren && !r.lista.some(function(x){ return mehStatus(x.o, r.m.id)==="radu"; });   // ON nigdje ne radi → crveno
