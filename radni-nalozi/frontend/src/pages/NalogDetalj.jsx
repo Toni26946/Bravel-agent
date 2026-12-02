@@ -1043,12 +1043,12 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                     {x.sifra ? <b className="meta" style={{ marginRight: 6 }}>{x.sifra}</b> : null}{x.artikl}
                     <div className="meta">
                       {t('NalogDetalj.preostalo', { n: x.preostalo, jmj: x.jedinica })} · {x.dobavljac}{x.datum ? ` · ${datum(x.datum)}` : ''}
-                      {!x.sifra && <span style={{ color: 'var(--crvena)' }}> · {t('NalogDetalj.bezSifrePrimka')}</span>}
+                      {!x.sifra && <span style={{ color: 'var(--narancasta, #b45309)' }}> · {t('NalogDetalj.bezSifrePrimka')}</span>}
                     </div>
                   </div>
                   <input type="number" step="any" min="0" value={kolPred[kljuc] ?? x.preostalo}
                     onChange={(e) => setKolPred((s) => ({ ...s, [kljuc]: e.target.value }))} className="naruceno-kol" />
-                  <button className="btn mali" disabled={radi || !x.sifra} onClick={() => ugradi(x)}>{t('NalogDetalj.ugradjeno')}</button>
+                  <button className="btn mali" disabled={radi} onClick={() => ugradi(x)}>{t('NalogDetalj.ugradjeno')}</button>
                 </div>
               )
             })}
