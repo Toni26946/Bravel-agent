@@ -850,6 +850,12 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .rv-gumbi { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .sdr-chip.sdr-zagotov { opacity: .65; }
 .sdr-sifra { font-weight: 600; color: var(--muted, #6b7280); margin-right: 6px; font-variant-numeric: tabular-nums; }
+/* Primka → raspored „Iz narudžbe" */
+.rv-skl.rv-nar { flex: 1 1 auto; font-weight: 600; white-space: normal; overflow-wrap: break-word; min-width: 0; font-size: 13px; }
+.rv-narudzbe { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 240px; overflow-y: auto; }
+.rv-nar-opcija { text-align: left; background: var(--karta, #fff); border: 1px solid var(--line, #ddd); border-radius: 6px; padding: 6px 8px; font-size: 13px; cursor: pointer; color: inherit; }
+.rv-nar-opcija:hover { border-color: var(--plava, #2563eb); }
+.rv-nar-slicna { border-color: var(--plava, #2563eb); background: var(--bg2, rgba(37,99,235,.06)); }
 /* Nalog → „Naručeno za ovo vozilo" (dijelovi s primki za GB) */
 .naruceno-gb { border: 1px solid var(--line, #e5e7eb); border-radius: 8px; padding: 8px; margin-bottom: 10px; background: var(--bg2, rgba(37,99,235,.04)); }
 .naruceno-red { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line, #eee); }
