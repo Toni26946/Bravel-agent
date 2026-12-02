@@ -881,7 +881,7 @@ export function SkladistePrimke() {
     if (!uredjujeZa) return
     setGreska('')
     try {
-      const p = await api.urediStavku(pid, uredjujeZa.idx, { za: zaCisto(uredjujeZa.za), sifra: uredjujeZa.sifra ?? '' })
+      const p = await api.urediStavku(pid, uredjujeZa.idx, { za: zaCisto(uredjujeZa.za), sifra: uredjujeZa.sifra ?? '', artikl: uredjujeZa.artikl ?? '' })
       setDetalj(p)
       setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
       setUredjujeZa(null)
@@ -917,12 +917,15 @@ export function SkladistePrimke() {
               {zaOpis(s.za) || <span className="meta">—</span>}{' '}
               <button type="button" className="btn sekund mali" style={{ padding: '2px 8px', minHeight: 0 }}
                 title={t('Skladiste.urediRaspored')}
-                onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, sifra: s.sifra ?? '', za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
+                onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, sifra: s.sifra ?? '', artikl: s.artikl || '', za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
             </td>
           </tr>
           {uredjujeZa?.idx === i && (
             <tr>
               <td colSpan={7}>
+                <label style={{ marginTop: 0 }}>{t('skl.artiklKratko')}</label>
+                <textarea value={uredjujeZa.artikl ?? ''} rows={2} style={{ width: '100%', boxSizing: 'border-box', marginBottom: 6 }}
+                  onChange={(e) => setUredjujeZa({ ...uredjujeZa, artikl: e.target.value })} />
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <label style={{ margin: 0 }}>{t('Skladiste.sifra')}</label>
                   <input value={uredjujeZa.sifra ?? ''} inputMode="numeric" placeholder={t('Skladiste.sifraPh')} title={t('Skladiste.sifraTitle')}
