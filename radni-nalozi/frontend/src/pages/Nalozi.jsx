@@ -29,7 +29,17 @@ export default function Nalozi() {
   const nav = useNavigate()
   const [lista, setLista] = useState(null)
   const [filter, setFilter] = useState('')
-  const [samo, setSamo] = useState(false) // kvačica: samo odabrani status (bez nje = kumulativno)
+  // Kvačica „samo": odabrani čip prikazuje SAMO naloge tog statusa (isti broj kao na čipu).
+  // Zadano UKLJUČENO (#509, Veljko: „ne mogu pronaći naloge koji su gotovi ili zatvoreni" —
+  // kumulativni prikaz je ispod „Gotovi"/„Zatvoreni" stavljao i sve otvorene naloge, pa se
+  // gotovi gubili u popisu). Bez kvačice = kumulativno; izbor se pamti na uređaju.
+  const [samo, setSamoS] = useState(() => {
+    try { return localStorage.getItem('nalozi_samo') !== '0' } catch { return true }
+  })
+  const setSamo = (v) => {
+    setSamoS(v)
+    try { localStorage.setItem('nalozi_samo', v ? '1' : '0') } catch { /* bez spremanja */ }
+  }
   const [q, setQ] = useState('')
   const [greska, setGreska] = useState('')
   const [brisi, setBrisi] = useState(null) // nalog koji se potvrđuje za brisanje
