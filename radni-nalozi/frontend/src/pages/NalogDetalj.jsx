@@ -967,19 +967,24 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
   // Dijelovi s primki naručeni za ovaj GB (samo skladište/voditelj; ostali dobiju 403 → prazno)
   const [pred, setPred] = useState([])
   const [kolPred, setKolPred] = useState({})
+  // Dijelovi koji su primkama ušli na skladište (Toni 02.12.2026.) — sklopljeno dok se ne otvori
+  const [sklad, setSklad] = useState([])
+  const [skladOtv, setSkladOtv] = useState(false)
+  const [skladQ, setSkladQ] = useState('')
   const ucitaj = () => {
     api.izdatnice(nalogId).then(setLista).catch((e) => naGresku(e.message))
     api.predvideniDijelovi(nalogId).then((d) => setPred(d || [])).catch(() => setPred([]))
+    api.skladisniDijelovi(nalogId).then((d) => setSklad(d || [])).catch(() => setSklad([]))
   }
   useEffect(() => { ucitaj() }, [nalogId])
-  const ugradi = async (x) => {
-    const kljuc = `${x.primka_id}:${x.idx}`
+  const ugradi = async (x, saSkladista = false) => {
+    const kljuc = `${saSkladista ? 's' : 'n'}:${x.primka_id}:${x.idx}`
     const v = kolPred[kljuc]
     const k = v === undefined || v === '' ? null : Number(v)
     if (k !== null && !(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     setRadi(true)
     try {
-      await api.ugradiDio(nalogId, { primka_id: x.primka_id, idx: x.idx, kolicina: k })
+      await api.ugradiDio(nalogId, { primka_id: x.primka_id, idx: x.idx, kolicina: k, sa_skladista: saSkladista })
       setKolPred((s) => { const n = { ...s }; delete n[kljuc]; return n })
       ucitaj()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
@@ -1026,7 +1031,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
             <div style={{ fontWeight: 700 }}>{t('NalogDetalj.narucenoZaVozilo')}</div>
             <p className="meta" style={{ margin: '2px 0 6px' }}>{t('NalogDetalj.narucenoOpis', { gb })}</p>
             {pred.map((x) => {
-              const kljuc = `${x.primka_id}:${x.idx}`
+              const kljuc = `n:${x.primka_id}:${x.idx}`
               return (
                 <div key={kljuc} className="naruceno-red">
                   <div className="naruceno-txt">
@@ -1042,6 +1047,39 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                 </div>
               )
             })}
+          </div>
+        )}
+        {sklad.length > 0 && (
+          <div className="naruceno-gb sa-skladista">
+            <div style={{ fontWeight: 700, cursor: 'pointer' }} onClick={() => setSkladOtv(!skladOtv)}>
+              {t('NalogDetalj.saSkladista', { n: sklad.length })} {skladOtv ? '▾' : '▸'}
+            </div>
+            {skladOtv && (
+              <>
+                <p className="meta" style={{ margin: '2px 0 6px' }}>{t('NalogDetalj.saSkladistaOpis')}</p>
+                {sklad.length > 6 && (
+                  <input value={skladQ} placeholder={t('NalogDetalj.traziSkladiste')} onChange={(e) => setSkladQ(e.target.value)}
+                    style={{ width: '100%', boxSizing: 'border-box', marginBottom: 4 }} />
+                )}
+                {sklad.filter((x) => !skladQ.trim() || `${x.sifra || ''} ${x.artikl || ''}`.toLowerCase().includes(skladQ.trim().toLowerCase())).map((x) => {
+                  const kljuc = `s:${x.primka_id}:${x.idx}`
+                  return (
+                    <div key={kljuc} className="naruceno-red">
+                      <div className="naruceno-txt">
+                        {x.sifra ? <b className="meta" style={{ marginRight: 6 }}>{x.sifra}</b> : null}{x.artikl}
+                        <div className="meta">
+                          {t('NalogDetalj.naSkladistu', { n: x.preostalo, jmj: x.jedinica })} · {x.dobavljac}{x.datum ? ` · ${datum(x.datum)}` : ''}
+                          {!x.sifra && <span style={{ color: 'var(--narancasta, #b45309)' }}> · {t('NalogDetalj.bezSifrePrimka')}</span>}
+                        </div>
+                      </div>
+                      <input type="number" step="any" min="0" value={kolPred[kljuc] ?? 1}
+                        onChange={(e) => setKolPred((s) => ({ ...s, [kljuc]: e.target.value }))} className="naruceno-kol" />
+                      <button className="btn mali" disabled={radi} onClick={() => ugradi(x, true)}>{t('NalogDetalj.ugradjeno')}</button>
+                    </div>
+                  )
+                })}
+              </>
+            )}
           </div>
         )}
         <div style={{ position: 'relative' }}>

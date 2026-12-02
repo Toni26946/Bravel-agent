@@ -643,6 +643,7 @@ class Razduzenje(BaseModel):
     kolicina: float = 1
     nalog_id: int | None = None      # razduženo na nalogu (izdatnica)
     izdatnica_id: int | None = None
+    sa_skladista: bool = False       # dio je bio na skladištu (nije naručen za taj GB)
 
 
 class RazduzenjeIn(BaseModel):

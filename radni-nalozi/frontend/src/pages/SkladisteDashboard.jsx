@@ -31,8 +31,10 @@ function rasponZa(kljuc) {
 //  - predloženi GB za Razduži = prvo vozilo kojem još fali
 function rasporedStanje(zaRaw, razd, gotov, dana) {
   const za = (zaRaw || []).map((z) => ({ gb: z.skladiste ? null : String(z.gb || '').toUpperCase() || null, skladiste: !!z.skladiste, kolicina: parseFloat(z.kolicina) || 0 }))
-  const naGb = (gb) => razd.filter((r) => String(r.gb || '').toUpperCase() === gb).reduce((a, r) => a + (parseFloat(r.kolicina) || 0), 0)
-  const stavkeZa = za.map((z) => (z.gb ? { ...z, razduzeno: naGb(z.gb), fali: Math.max(0, Math.round((z.kolicina - naGb(z.gb)) * 1000) / 1000) } : { ...z, razduzeno: 0, fali: 0 }))
+  // Razduženja „sa skladišta" (nalog → 📦 Sa skladišta) troše skladišnu količinu, ne GB-ovu.
+  const naGb = (gb) => razd.filter((r) => !r.sa_skladista && String(r.gb || '').toUpperCase() === gb).reduce((a, r) => a + (parseFloat(r.kolicina) || 0), 0)
+  const izSkladista = razd.filter((r) => r.sa_skladista).reduce((a, r) => a + (parseFloat(r.kolicina) || 0), 0)
+  const stavkeZa = za.map((z) => (z.gb ? { ...z, razduzeno: naGb(z.gb), fali: Math.max(0, Math.round((z.kolicina - naGb(z.gb)) * 1000) / 1000) } : { ...z, razduzeno: izSkladista, fali: 0 }))
   const imaVozila = stavkeZa.some((z) => z.gb)
   const faliVozilima = stavkeZa.reduce((a, z) => a + z.fali, 0)
   const kasni = za.length ? (imaVozila && faliVozilima > 0 && dana > 6) : (!gotov && dana > 6)
@@ -267,7 +269,9 @@ export default function SkladisteDashboard() {
             {(x.razd.length > 0 || narIme || x.za.length > 0) && (
               <div className="sdr-razd">
                 {x.za.map((z, zi) => (z.skladiste
-                  ? <span key={'z' + zi} className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>📦 {t('SkladisteDashboard.zaSkladiste', { n: broj(z.kolicina) })}</span>
+                  ? <span key={'z' + zi} className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>📦 {z.razduzeno > 0
+                      ? t('SkladisteDashboard.skladisteOstalo', { o: broj(Math.max(0, z.kolicina - z.razduzeno)), n: broj(z.kolicina) })
+                      : t('SkladisteDashboard.zaSkladiste', { n: broj(z.kolicina) })}</span>
                   : <span key={'z' + zi} className={'sdr-chip sdr-narchip' + (z.fali > 0 ? '' : ' sdr-zagotov')} title={t('SkladisteDashboard.zaGbTitle')}>
                       {z.fali > 0 ? '🎯' : '✓'} {t('SkladisteDashboard.zaGb', { gb: z.gb, r: broj(z.razduzeno), n: broj(z.kolicina) })}
                     </span>))}

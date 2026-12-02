@@ -135,3 +135,27 @@ def test_bez_sifre_ceka_primku_pa_ide(monkeypatch):
     assert i.artikl_sifra == 4444 and i.apross_greska is None
     assert ia.posalji_nalog(db, n) == 77
     assert poslano == [[{"sifraArtikla": 4444, "kolicina": 1.0}]]
+
+
+def test_sa_skladista_na_nalog():
+    """Dio koji je primkom ušao na skladište → na bilo kojem nalogu „✓ Ugrađeno" (sa skladišta)."""
+    from app import izdatnice_auto as ia
+    db = _db()
+    k, n, p = _osnova(db)          # stavka 2 = Ulje, 5 na skladište
+    sk = ia.skladisni_dijelovi(db)
+    assert [(x["artikl"], x["preostalo"]) for x in sk] == [("Ulje", 5)]
+    i = ia.ugradi(db, n, p.id, 2, None, k, sa_skladista=True)   # zadano 1 kom
+    assert (i.artikl_sifra, i.kolicina, i.vozilo_gb) == (9, 1, "79")
+    db.refresh(p)
+    assert p.stavke[2]["razduzenja"][0]["sa_skladista"] is True
+    assert ia.skladisni_dijelovi(db)[0]["preostalo"] == 4
+    # razduženje sa skladišta ne smanjuje „naručeno za ovo vozilo"
+    assert [x["artikl"] for x in ia.predvideni_dijelovi(db, n)] == ["Akumulator", "Filter"]
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 2, 9, k, sa_skladista=True)   # više nego ima
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 0, 1, k, sa_skladista=True)   # Akumulator nije na skladištu
+    # brisanje izdatnice vraća dio na skladište
+    ia.ukloni_razduzenje(db, i)
+    db.delete(i); db.commit()
+    assert ia.skladisni_dijelovi(db)[0]["preostalo"] == 5

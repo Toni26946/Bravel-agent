@@ -1451,6 +1451,7 @@ class UgradiIn(BaseModel):
     primka_id: int
     idx: int
     kolicina: float | None = None   # prazno = sve što je preostalo za ovo vozilo
+    sa_skladista: bool = False      # dio s popisa „📦 Sa skladišta"
 
 
 @router.get("/{nalog_id}/predvideni-dijelovi")
@@ -1460,13 +1461,22 @@ def predvideni_dijelovi(nalog_id: int, korisnik: Korisnik = Depends(_skladiste),
     return _pred(db, _dohvati_ovlasten(db, nalog_id, korisnik))
 
 
+@router.get("/{nalog_id}/skladisni-dijelovi")
+def skladisni_dijelovi(nalog_id: int, korisnik: Korisnik = Depends(_skladiste),
+                       db: Session = Depends(get_db)):
+    """Dijelovi koji su primkama ušli na skladište i još nisu razduženi (Toni 02.12.2026.)."""
+    from ..izdatnice_auto import skladisni_dijelovi as _sk
+    _dohvati_ovlasten(db, nalog_id, korisnik)
+    return _sk(db)
+
+
 @router.post("/{nalog_id}/ugradi", status_code=201)
 def ugradi_dio(nalog_id: int, p: UgradiIn, korisnik: Korisnik = Depends(_skladiste),
                db: Session = Depends(get_db)):
     from ..izdatnice_auto import ugradi
     nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
     try:
-        i = ugradi(db, nalog, p.primka_id, p.idx, p.kolicina, korisnik)
+        i = ugradi(db, nalog, p.primka_id, p.idx, p.kolicina, korisnik, sa_skladista=p.sa_skladista)
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:

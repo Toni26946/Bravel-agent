@@ -56,7 +56,7 @@ def predvideni_dijelovi(db, nalog: Nalog) -> list[dict]:
             if za <= 0:
                 continue
             razd = sum(_kol(r.get("kolicina")) for r in (s.get("razduzenja") or [])
-                       if isinstance(r, dict) and gb_kljuc(r.get("gb")) == gb)
+                       if isinstance(r, dict) and not r.get("sa_skladista") and gb_kljuc(r.get("gb")) == gb)
             preostalo = round(za - razd, 4)
             if preostalo <= 0:
                 continue
@@ -70,9 +70,37 @@ def predvideni_dijelovi(db, nalog: Nalog) -> list[dict]:
     return out
 
 
+def skladisni_dijelovi(db) -> list[dict]:
+    """Stavke primki koje su (dijelom) ušle NA SKLADIŠTE i još nisu razdužene na vozila.
+    Na nalogu ih skladištar bira „✓ Ugrađeno" bez traženja po šifri (Toni 02.12.2026.)."""
+    out = []
+    for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
+        for idx, s in enumerate(p.stavke or []):
+            if not isinstance(s, dict):
+                continue
+            na_sklad = sum(_kol(z.get("kolicina")) for z in (s.get("za") or [])
+                           if isinstance(z, dict) and z.get("skladiste"))
+            if na_sklad <= 0:
+                continue
+            izdano = sum(_kol(r.get("kolicina")) for r in (s.get("razduzenja") or [])
+                         if isinstance(r, dict) and r.get("sa_skladista"))
+            preostalo = round(na_sklad - izdano, 4)
+            if preostalo <= 0:
+                continue
+            out.append({
+                "primka_id": p.id, "idx": idx, "dobavljac": p.dobavljac,
+                "datum": p.datum.isoformat() if p.datum else None,
+                "artikl": s.get("artikl"), "sifra": s.get("sifra"),
+                "jedinica": s.get("jedinica") or "kom", "cijena": s.get("cijena"),
+                "na_skladiste": na_sklad, "izdano": izdano, "preostalo": preostalo,
+            })
+    return out
+
+
 def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
-           korisnik: Korisnik) -> Izdatnica:
-    """Dio s primke ugrađen na vozilo naloga → izdatnica naloga + razduženje na primki."""
+           korisnik: Korisnik, sa_skladista: bool = False) -> Izdatnica:
+    """Dio s primke ugrađen na vozilo naloga → izdatnica naloga + razduženje na primki.
+    `sa_skladista` = dio je primkom ušao na skladište (nije bio naručen za ovaj GB)."""
     gb_n = (nalog.vozilo.gb if nalog.vozilo else "") or ""
     if not gb_n:
         raise ValueError("Nalog nema vozilo (GB).")
@@ -83,15 +111,17 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
     s = stavke[idx]
     # Bez šifre smije: šifru stavka dobije kad se primka pošalje u Apross,
     # tada se upiše i u ovu izdatnicu (upisi_sifru_izdatnicama).
-    pred =next((x for x in predvideni_dijelovi(db, nalog)
-                 if x["primka_id"] == primka_id and x["idx"] == idx), None)
+    izvor = skladisni_dijelovi(db) if sa_skladista else predvideni_dijelovi(db, nalog)
+    pred = next((x for x in izvor if x["primka_id"] == primka_id and x["idx"] == idx), None)
     if pred is None:
-        raise ValueError("Ovaj dio nije naručen za ovo vozilo ili je već ugrađen.")
-    kol = _kol(kolicina) if kolicina is not None else pred["preostalo"]
+        raise ValueError("Tog dijela više nema na skladištu." if sa_skladista
+                         else "Ovaj dio nije naručen za ovo vozilo ili je već ugrađen.")
+    kol = _kol(kolicina) if kolicina is not None else (1.0 if sa_skladista else pred["preostalo"])
     if kol <= 0:
         raise ValueError("Količina mora biti veća od 0.")
     if kol > pred["preostalo"] + 1e-9:
-        raise ValueError(f"Za ovo vozilo je preostalo samo {pred['preostalo']:g}.")
+        raise ValueError(f"Na skladištu je ostalo samo {pred['preostalo']:g}." if sa_skladista
+                         else f"Za ovo vozilo je preostalo samo {pred['preostalo']:g}.")
     i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n,
                   artikl_sifra=(int(s["sifra"]) if s.get("sifra") else None),
                   artikl_naziv=str(s.get("artikl") or "")[:200] or "dio",
@@ -100,7 +130,10 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
     db.add(i)
     db.flush()
     razd = list(s.get("razduzenja") or [])
-    razd.append({"gb": gb_n, "kolicina": kol, "nalog_id": nalog.id, "izdatnica_id": i.id})
+    zapis = {"gb": gb_n, "kolicina": kol, "nalog_id": nalog.id, "izdatnica_id": i.id}
+    if sa_skladista:
+        zapis["sa_skladista"] = True
+    razd.append(zapis)
     stavke[idx] = {**s, "razduzenja": razd}
     p.stavke = stavke
     db.commit()
