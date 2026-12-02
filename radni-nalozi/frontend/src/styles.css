@@ -850,6 +850,13 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .rv-gumbi { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .sdr-chip.sdr-zagotov { opacity: .65; }
 .sdr-sifra { font-weight: 600; color: var(--muted, #6b7280); margin-right: 6px; font-variant-numeric: tabular-nums; }
+/* Naručeni dio: Traženo → Naručeno → Stiglo → Ugrađeno → U Aprossu */
+.faza-dijela { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.fd-korak { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; border: 1px solid transparent; }
+.fd-korak small { font-weight: 400; opacity: .85; }
+.fd-gotovo { background: #dcfce7; color: #047857; }
+.fd-sada { background: #1d4ed8; color: #fff; }
+.fd-jos { background: transparent; color: var(--muted, #9ca3af); border-color: var(--line, #e5e7eb); }
 /* Primka → raspored „Iz narudžbe" */
 .rv-skl.rv-nar { flex: 1 1 auto; font-weight: 600; white-space: normal; overflow-wrap: break-word; min-width: 0; font-size: 13px; }
 .rv-narudzbe { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 240px; overflow-y: auto; }

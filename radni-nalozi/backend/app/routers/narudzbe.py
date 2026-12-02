@@ -23,8 +23,36 @@ skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
 _STATUSI = ("trazeno", "naruceno", "stiglo")
 
 
+def _faza(n: NarudzbaDio) -> dict:
+    """Gdje je dio u lancu: trazeno → naruceno → stiglo (primka) → ugradjeno (izdatnica na
+    nalogu, „✓ Ugrađeno") → apross (izdatnica poslana u Apross). (Toni 02.12.2026.)"""
+    out = {"faza": n.status, "ugradjeno": 0.0, "apross_broj": None, "ugradjeno_kad": None}
+    if not (n.primka_id is not None and n.primka_idx is not None):
+        return out
+    from sqlalchemy.orm import object_session
+    from ..models import Izdatnica
+    db = object_session(n)
+    if db is None:
+        return out
+    red = (db.query(Izdatnica)
+           .filter(Izdatnica.primka_id == n.primka_id, Izdatnica.primka_idx == n.primka_idx,
+                   Izdatnica.nalog_id == n.nalog_id).all())
+    if not red:
+        return out
+    out["ugradjeno"] = round(sum(i.kolicina or 0 for i in red), 4)
+    out["ugradjeno_kad"] = max((i.kreiran for i in red if i.kreiran), default=None)
+    out["ugradjeno_kad"] = out["ugradjeno_kad"].isoformat() if out["ugradjeno_kad"] else None
+    poslane = [i.apross_broj for i in red if i.apross_broj]
+    if len(poslane) == len(red):
+        out["faza"], out["apross_broj"] = "apross", poslane[-1]
+    else:
+        out["faza"] = "ugradjeno"
+    return out
+
+
 def _out(n: NarudzbaDio) -> dict:
     return {
+        **_faza(n),
         "id": n.id, "nalog_id": n.nalog_id, "vozilo_gb": n.vozilo_gb,
         "naziv": n.naziv, "kataloski": n.kataloski, "kolicina": n.kolicina,
         "jmj": n.jmj, "napomena": n.napomena, "fotografije": n.fotografije or [],

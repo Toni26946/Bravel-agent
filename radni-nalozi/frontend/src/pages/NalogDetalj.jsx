@@ -12,6 +12,7 @@ import SlikaEditor from '../SlikaEditor'
 import { CrtezOsovina } from './TestoviKocnica'
 import { usePonisti } from '../ponisti'
 import ZadnjiVozac from '../ZadnjiVozac'
+import FazaDijela from '../FazaDijela'
 
 // Dozvoljeni sljedeći statusi po ulozi i trenutnom statusu.
 function ciljeviStatusa(uloga, status) {
@@ -835,18 +836,6 @@ function DodajZadatak({ nalogId, opId, naGotovo }) {
 }
 
 // --- Utrošeni dijelovi (izdatnice) na nalogu → vozilo / trošak po vozilu ---
-// Oznake statusa narudžbe (dio za naručiti)
-const NAR_STATUS = {
-  trazeno: { k: 'NalogDetalj.narTrazeno', c: '#b45309', b: '#fff2db' },
-  naruceno: { k: 'NalogDetalj.narNaruceno', c: '#1d4ed8', b: '#e5edff' },
-  stiglo: { k: 'NalogDetalj.narStiglo', c: '#047857', b: '#dcfce7' },
-}
-function NarStatusBadge({ s }) {
-  const { t } = useT()
-  const o = NAR_STATUS[s] || NAR_STATUS.trazeno
-  return <span style={{ fontSize: 11, fontWeight: 700, color: o.c, background: o.b, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>{t(o.k)}</span>
-}
-
 // Unos dijelova za naručiti iz radnog naloga (ide u karticu „Narudžbe" skladištara).
 function NarudzbeBlok({ nalogId, gb, naGresku }) {
   const { t } = useT()
@@ -948,9 +937,10 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
                         ))}
                       </div>
                     )}
+                    <FazaDijela n={i} />
                   </td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}</td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right' }}><NarStatusBadge s={i.status} /></td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{i.kolicina} {i.jmj}</td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right', verticalAlign: 'top' }} />
                   <td style={{ padding: '4px 6px', textAlign: 'right' }}>{i.status === 'trazeno' ? <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span> : null}</td>
                 </tr>
               ))}
