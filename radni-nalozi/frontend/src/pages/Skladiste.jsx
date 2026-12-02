@@ -31,7 +31,9 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
   const ukupno = brojKol(kolicina)
   const rasporedjeno = (za || []).reduce((a, z) => a + brojKol(z.kolicina), 0)
   const ostatak = Math.max(0, Math.round((ukupno - rasporedjeno) * 1000) / 1000)
-  const postavi = (i, polje, v) => onChange((za || []).map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
+  const postavi = (i, polje, v) => ((za || []).length
+    ? onChange(za.map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
+    : onChange([{ gb: '', skladiste: false, kolicina: ukupno || 1, [polje]: v }]))
   const dodaj = (skladiste) => onChange([...(za || []), { gb: '', skladiste, kolicina: ostatak || 1 }])
   // Dio stigao po narudžbi s kartice „Naručeni dijelovi" → GB i količina iz narudžbe.
   const nar = (id) => narudzbe.find((n) => n.id === id)
@@ -53,7 +55,9 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
           </span>
         )}
       </div>
-      {(za || []).map((z, i) => (
+      {/* Prazan raspored: polje za GB odmah spremno (Toni 02.12.2026. „ne možemo upisati GB") —
+          prikazuje se kao red 0, pa upisivanje ne gubi fokus kad red postane pravi. */}
+      {((za || []).length ? za : [{ gb: '', skladiste: false, kolicina: ukupno || 1, _prazan: true }]).map((z, i) => (
         <div key={i} className="rv-red">
           {z.narudzba_id
             ? <span className="rv-skl rv-nar" title={t('Skladiste.izNarudzbeTitle')}>🛒 GB {z.gb}{nar(z.narudzba_id) ? ` · ${nar(z.narudzba_id).naziv || nar(z.narudzba_id).kataloski || ''}` : ''}</span>
@@ -63,7 +67,7 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
                 onChange={(e) => postavi(i, 'gb', e.target.value.toUpperCase())} />}
           <input type="text" inputMode="decimal" value={z.kolicina} className="rv-kol" aria-label={t('skl.kolicina')}
             onChange={(e) => postavi(i, 'kolicina', e.target.value.replace(/[^0-9.,]/g, ''))} />
-          <button type="button" className="btn sekund mali" onClick={() => onChange((za || []).filter((_, j) => j !== i))} title={t('skl.makni')}>✕</button>
+          {!z._prazan && <button type="button" className="btn sekund mali" onClick={() => onChange((za || []).filter((_, j) => j !== i))} title={t('skl.makni')}>✕</button>}
         </div>
       ))}
       <div className="rv-gumbi">
