@@ -1,0 +1,220 @@
+"""Izdatnice dijelova — što jednostavnije (Toni 02.12.2026.).
+
+1. Na primki se upiše za koji GB je dio naručen (raspored „za vozilo").
+2. Na nalogu tog GB-a skladištar vidi „Naručeno za ovo vozilo" i jednim klikom
+   „✓ Ugrađeno" prebaci dio u izdatnicu naloga (šifra, količina i cijena s primke).
+   Mehaničar ništa ne potvrđuje.
+3. Kad se nalog zatvori (gotov/zatvoren), neposlane stavke idu SAME u Apross kao
+   jedna izdatnica na mjesto troška = GB. Skladištar dobije obavijest samo za grešku.
+"""
+import asyncio
+import copy
+import logging
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+from . import aross
+from .database import SessionLocal
+from .models import Izdatnica, Korisnik, Nalog, Primka, StatusNaloga, Uloga
+from .push import obavijesti_ulogu
+
+log = logging.getLogger("izdatnice_auto")
+
+_INTERVAL = 300                    # provjera svakih 5 min
+_ODGODA = timedelta(minutes=30)    # pričekaj da skladištar stigne dodati zadnje dijelove
+_ZAVRSENI = (StatusNaloga.gotov, StatusNaloga.zatvoren)
+_ZAGREB = ZoneInfo("Europe/Zagreb")
+
+
+def gb_kljuc(gb) -> str:
+    """GB za usporedbu: bez razmaka, velika slova, bez vodećih nula („079" = „79")."""
+    s = str(gb or "").strip().upper()
+    return str(int(s)) if s.isdigit() else s
+
+
+def _kol(x) -> float:
+    try:
+        return float(x or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def predvideni_dijelovi(db, nalog: Nalog) -> list[dict]:
+    """Stavke primki naručene za GB ovog naloga koje još nisu (sve) ugrađene."""
+    gb = gb_kljuc(nalog.vozilo.gb if nalog.vozilo else "")
+    if not gb:
+        return []
+    out = []
+    for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
+        for idx, s in enumerate(p.stavke or []):
+            if not isinstance(s, dict):
+                continue
+            za = sum(_kol(z.get("kolicina")) for z in (s.get("za") or [])
+                     if isinstance(z, dict) and not z.get("skladiste") and gb_kljuc(z.get("gb")) == gb)
+            if za <= 0 and gb_kljuc(s.get("za_gb")) == gb:   # stari zapis (jedan GB)
+                za = _kol(s.get("kolicina")) or 1
+            if za <= 0:
+                continue
+            razd = sum(_kol(r.get("kolicina")) for r in (s.get("razduzenja") or [])
+                       if isinstance(r, dict) and gb_kljuc(r.get("gb")) == gb)
+            preostalo = round(za - razd, 4)
+            if preostalo <= 0:
+                continue
+            out.append({
+                "primka_id": p.id, "idx": idx, "dobavljac": p.dobavljac,
+                "datum": p.datum.isoformat() if p.datum else None,
+                "artikl": s.get("artikl"), "sifra": s.get("sifra"),
+                "jedinica": s.get("jedinica") or "kom", "cijena": s.get("cijena"),
+                "naruceno": za, "ugradjeno": razd, "preostalo": preostalo,
+            })
+    return out
+
+
+def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
+           korisnik: Korisnik) -> Izdatnica:
+    """Dio s primke ugrađen na vozilo naloga → izdatnica naloga + razduženje na primki."""
+    gb_n = (nalog.vozilo.gb if nalog.vozilo else "") or ""
+    if not gb_n:
+        raise ValueError("Nalog nema vozilo (GB).")
+    p = db.get(Primka, primka_id)
+    if not p or idx < 0 or idx >= len(p.stavke or []):
+        raise LookupError("Stavka primke ne postoji.")
+    stavke = copy.deepcopy(list(p.stavke or []))
+    s = stavke[idx]
+    if not s.get("sifra"):
+        raise ValueError("Stavka nema Apross šifru artikla — upiši je na primki pa ponovi.")
+    pred = next((x for x in predvideni_dijelovi(db, nalog)
+                 if x["primka_id"] == primka_id and x["idx"] == idx), None)
+    if pred is None:
+        raise ValueError("Ovaj dio nije naručen za ovo vozilo ili je već ugrađen.")
+    kol = _kol(kolicina) if kolicina is not None else pred["preostalo"]
+    if kol <= 0:
+        raise ValueError("Količina mora biti veća od 0.")
+    if kol > pred["preostalo"] + 1e-9:
+        raise ValueError(f"Za ovo vozilo je preostalo samo {pred['preostalo']:g}.")
+    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n, artikl_sifra=int(s["sifra"]),
+                  artikl_naziv=str(s.get("artikl") or "")[:200] or "dio",
+                  jmj=(s.get("jedinica") or "kom")[:20], kolicina=kol, cijena=s.get("cijena"),
+                  kreirao_id=korisnik.id, primka_id=p.id, primka_idx=idx)
+    db.add(i)
+    db.flush()
+    razd = list(s.get("razduzenja") or [])
+    razd.append({"gb": gb_n, "kolicina": kol, "nalog_id": nalog.id, "izdatnica_id": i.id})
+    stavke[idx] = {**s, "razduzenja": razd}
+    p.stavke = stavke
+    db.commit()
+    db.refresh(i)
+    return i
+
+
+def ukloni_razduzenje(db, izd: Izdatnica) -> None:
+    """Obrisana izdatnica s primke → makni i njeno razduženje (dio opet „čeka ugradnju")."""
+    if not izd.primka_id:
+        return
+    p = db.get(Primka, izd.primka_id)
+    if not p:
+        return
+    stavke = copy.deepcopy(list(p.stavke or []))
+    for s in stavke:
+        if isinstance(s, dict) and s.get("razduzenja"):
+            s["razduzenja"] = [r for r in s["razduzenja"]
+                               if not (isinstance(r, dict) and r.get("izdatnica_id") == izd.id)]
+    p.stavke = stavke
+
+
+def _skladiste_roba(db) -> int:
+    """Šifra skladišta „Roba" (sve izdatnice idu s Robe — Toni 17.11.2026.)."""
+    try:
+        for s in aross.skladista(db) or []:
+            if str(s.get("naziv") or "").strip().lower() == "roba":
+                return int(s.get("sifra"))
+    except Exception:  # noqa: BLE001
+        pass
+    return 2
+
+
+def _zabiljezi_gresku(db, nalog: Nalog, stavke: list[Izdatnica], greska: str) -> None:
+    nova = any(i.apross_greska != greska for i in stavke)
+    for i in stavke:
+        i.apross_greska = greska
+    if nova:
+        gb = (nalog.vozilo.gb if nalog.vozilo else "") or "?"
+        obavijesti_ulogu(db, Uloga.skladistar, "Izdatnica nije otišla u Apross",
+                         f"GB {gb} · {nalog.broj}: {greska}"[:300], url=f"/nalozi/{nalog.id}")
+    log.warning("Izdatnica naloga %s nije poslana: %s", nalog.id, greska)
+
+
+def posalji_nalog(db, nalog: Nalog) -> int | None:
+    """Pošalji sve neposlane stavke naloga kao jednu izdatnicu. Vraća ERP broj ili None."""
+    from .routers.integracije import _nadji_mjesto_troska
+    red = (db.query(Izdatnica)
+           .filter(Izdatnica.nalog_id == nalog.id, Izdatnica.apross_broj.is_(None))
+           .order_by(Izdatnica.id).all())
+    if not red:
+        return None
+    bez = [i for i in red if not i.artikl_sifra]
+    sa = [i for i in red if i.artikl_sifra]
+    if bez:
+        _zabiljezi_gresku(db, nalog, bez, "stavka nema Apross šifru artikla")
+    if not sa:
+        db.commit()
+        return None
+    try:
+        mt = _nadji_mjesto_troska(db, nalog)
+        if not mt:
+            raise aross.ArossGreska("mjesto troška (GB) nije pronađeno u Aprossu")
+        gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
+        zatv = nalog.zatvoren or datetime.now(timezone.utc)
+        if zatv.tzinfo is None:          # SQLite vraća bez zone — u bazi je UTC
+            zatv = zatv.replace(tzinfo=timezone.utc)
+        kad = zatv.astimezone(_ZAGREB).date().isoformat()
+        rez = aross.kreiraj_izdatnicu(
+            f"N{nalog.id}-{sa[0].id}", kad, _skladiste_roba(db), int(mt.get("sifra")),
+            [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in sa],
+            f"Radni nalog {nalog.broj}" + (f", GB {gb}" if gb else ""), db=db)
+        erp = rez[0].get("erpBrojIzdatnice") if isinstance(rez, list) and rez and isinstance(rez[0], dict) else None
+        if erp is None:
+            raise aross.ArossGreska(f"Apross nije vratio broj izdatnice: {str(rez)[:150]}")
+    except Exception as e:  # noqa: BLE001
+        _zabiljezi_gresku(db, nalog, sa, str(e)[:250])
+        db.commit()
+        return None
+    for i in sa:
+        i.apross_broj = int(erp)
+        i.apross_greska = None
+    db.commit()
+    log.info("Izdatnica naloga %s poslana u Apross: #%s (%d stavki)", nalog.id, erp, len(sa))
+    return int(erp)
+
+
+def obradi() -> int:
+    """Jedan prolaz: zatvoreni nalozi (starije od odgode) s neposlanim stavkama → Apross."""
+    with SessionLocal() as db:
+        if not aross.konfigurirano(db):
+            return 0
+        granica = datetime.now(timezone.utc) - _ODGODA
+        ids = {nid for (nid,) in db.query(Izdatnica.nalog_id)
+               .filter(Izdatnica.apross_broj.is_(None)).all()}
+        poslano = 0
+        for nid in ids:
+            n = db.get(Nalog, nid)
+            if not n or n.status not in _ZAVRSENI or not n.zatvoren:
+                continue
+            zatv = n.zatvoren if n.zatvoren.tzinfo else n.zatvoren.replace(tzinfo=timezone.utc)
+            if zatv > granica:
+                continue
+            if posalji_nalog(db, n):
+                poslano += 1
+        return poslano
+
+
+async def petlja() -> None:
+    log.info("Automatsko slanje izdatnica u Apross pokrenuto (svakih %ss).", _INTERVAL)
+    while True:
+        try:
+            await asyncio.to_thread(obradi)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.warning("Izdatnice auto greška: %s", e)
+        await asyncio.sleep(_INTERVAL)

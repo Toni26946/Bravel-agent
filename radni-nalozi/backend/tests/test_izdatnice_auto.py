@@ -1,0 +1,108 @@
+"""Izdatnice: dio naručen za GB → „✓ Ugrađeno" na nalogu → u Apross kad se nalog zatvori (02.12.2026.)."""
+import os
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.database import Base
+from app.models import Izdatnica, Korisnik, Nalog, Primka, StatusNaloga, Uloga, Vozilo
+
+
+def _db():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    return sessionmaker(bind=eng, autoflush=False)()
+
+
+def _osnova(db, gb="79"):
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    v = Vozilo(gb=gb)
+    db.add_all([k, v]); db.commit()
+    n = Nalog(broj="RN-1", vozilo_id=v.id, naslov="Servis", kreirao_id=k.id)
+    p = Primka(dobavljac="FRENUM", kreirao_id=k.id, stavke=[
+        {"artikl": "Akumulator", "kolicina": 4, "sifra": 123, "cijena": 100, "jedinica": "kom",
+         "za": [{"gb": "079", "skladiste": False, "kolicina": 2}, {"gb": "174", "skladiste": False, "kolicina": 2}]},
+        {"artikl": "Filter", "kolicina": 1, "za": [{"gb": "79", "skladiste": False, "kolicina": 1}]},   # bez šifre
+        {"artikl": "Ulje", "kolicina": 5, "sifra": 9, "za": [{"gb": None, "skladiste": True, "kolicina": 5}]},
+    ])
+    db.add_all([n, p]); db.commit()
+    return k, n, p
+
+
+def test_predvideni_ugradi_i_ponisti():
+    from app import izdatnice_auto as ia
+    db = _db()
+    k, n, p = _osnova(db)
+    pred = ia.predvideni_dijelovi(db, n)
+    assert [(x["artikl"], x["preostalo"]) for x in pred] == [("Akumulator", 2), ("Filter", 1)]
+    i = ia.ugradi(db, n, p.id, 0, 1, k)
+    assert (i.artikl_sifra, i.kolicina, i.cijena, i.vozilo_gb) == (123, 1, 100, "79")
+    db.refresh(p)
+    assert p.stavke[0]["razduzenja"] == [{"gb": "79", "kolicina": 1, "nalog_id": n.id, "izdatnica_id": i.id}]
+    assert [(x["artikl"], x["preostalo"]) for x in ia.predvideni_dijelovi(db, n)] == [("Akumulator", 1), ("Filter", 1)]
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 0, 5, k)        # više nego preostalo
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 1, None, k)     # stavka bez šifre
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 2, None, k)     # skladište, nije za ovo vozilo
+    # brisanje izdatnice vraća dio u „čeka ugradnju"
+    ia.ukloni_razduzenje(db, i)
+    db.delete(i); db.commit()
+    db.refresh(p)
+    assert p.stavke[0]["razduzenja"] == []
+    assert ia.predvideni_dijelovi(db, n)[0]["preostalo"] == 2
+
+
+def test_slanje_kad_se_nalog_zatvori(monkeypatch):
+    from app import aross, izdatnice_auto as ia
+    from app.routers import integracije
+    db = _db()
+    k, n, p = _osnova(db)
+    ia.ugradi(db, n, p.id, 0, None, k)   # sve preostalo = 2
+    db.add(Izdatnica(nalog_id=n.id, vozilo_gb="79", artikl_naziv="Ručno bez šifre", kolicina=1, kreirao_id=k.id))
+    db.commit()
+    poslano = {}
+    monkeypatch.setattr(integracije, "_nadji_mjesto_troska", lambda db, nalog: {"sifra": 79})
+    monkeypatch.setattr(ia, "_skladiste_roba", lambda db: 2)
+    monkeypatch.setattr(ia, "obavijesti_ulogu", lambda *a, **kw: None)
+
+    def _kreiraj(broj, datum, skl, mt, stavke, napomena, db=None):
+        poslano.update(broj=broj, datum=datum, skl=skl, mt=mt, stavke=stavke)
+        return [{"erpBrojIzdatnice": 555}]
+    monkeypatch.setattr(aross, "kreiraj_izdatnicu", _kreiraj)
+    n.status = StatusNaloga.zatvoren
+    n.zatvoren = datetime(2026, 12, 2, 23, 30, tzinfo=timezone.utc)   # 03.12. po Zagrebu
+    db.commit()
+    assert ia.posalji_nalog(db, n) == 555
+    assert poslano["mt"] == 79 and poslano["skl"] == 2 and poslano["datum"] == "2026-12-03"
+    assert poslano["stavke"] == [{"sifraArtikla": 123, "kolicina": 2}]
+    st = {i.artikl_naziv: i for i in db.query(Izdatnica).all()}
+    assert st["Akumulator"].apross_broj == 555 and st["Akumulator"].apross_greska is None
+    assert st["Ručno bez šifre"].apross_broj is None and "šifru" in st["Ručno bez šifre"].apross_greska
+
+
+def test_greska_apross_ostaje_za_ponovni_pokusaj(monkeypatch):
+    from app import aross, izdatnice_auto as ia
+    from app.routers import integracije
+    db = _db()
+    k, n, p = _osnova(db)
+    ia.ugradi(db, n, p.id, 0, 1, k)
+    javljeno = []
+    monkeypatch.setattr(integracije, "_nadji_mjesto_troska", lambda db, nalog: None)
+    monkeypatch.setattr(ia, "obavijesti_ulogu", lambda *a, **kw: javljeno.append(a))
+    n.status = StatusNaloga.gotov
+    n.zatvoren = datetime.now(timezone.utc) - timedelta(hours=1)
+    db.commit()
+    assert ia.posalji_nalog(db, n) is None
+    assert ia.posalji_nalog(db, n) is None
+    i = db.query(Izdatnica).one()
+    assert i.apross_broj is None and "mjesto troška" in i.apross_greska
+    assert len(javljeno) == 1   # ista greška se javlja samo jednom
