@@ -1393,7 +1393,8 @@ def _izd_out(i: Izdatnica) -> dict:
         "id": i.id, "artikl_sifra": i.artikl_sifra, "artikl_naziv": i.artikl_naziv,
         "kataloski": i.kataloski, "jmj": i.jmj, "kolicina": i.kolicina,
         "cijena": i.cijena, "iznos": iznos, "vozilo_gb": i.vozilo_gb,
-        "apross_broj": i.apross_broj,
+        "apross_broj": i.apross_broj, "apross_greska": i.apross_greska,
+        "s_primke": bool(i.primka_id),
         "kreiran": i.kreiran.isoformat() if i.kreiran else None,
         "kreirao": (i.kreirao.ime if i.kreirao else None),
     }
@@ -1436,5 +1437,38 @@ def izdatnica_obrisi(nalog_id: int, izd_id: int, korisnik: Korisnik = Depends(tr
         raise HTTPException(status_code=404, detail="Izdatnica ne postoji")
     if i.apross_broj:
         raise HTTPException(status_code=409, detail=f"Već poslano u Apross (izdatnica #{i.apross_broj}) — ne može se obrisati.")
+    from ..izdatnice_auto import ukloni_razduzenje
+    ukloni_razduzenje(db, i)   # dio s primke opet „čeka ugradnju"
     db.delete(i)
     db.commit()
+
+
+# Dijelovi naručeni na primki za GB ovog naloga → skladištar „✓ Ugrađeno" (Toni 02.12.2026.)
+_skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
+
+
+class UgradiIn(BaseModel):
+    primka_id: int
+    idx: int
+    kolicina: float | None = None   # prazno = sve što je preostalo za ovo vozilo
+
+
+@router.get("/{nalog_id}/predvideni-dijelovi")
+def predvideni_dijelovi(nalog_id: int, korisnik: Korisnik = Depends(_skladiste),
+                        db: Session = Depends(get_db)):
+    from ..izdatnice_auto import predvideni_dijelovi as _pred
+    return _pred(db, _dohvati_ovlasten(db, nalog_id, korisnik))
+
+
+@router.post("/{nalog_id}/ugradi", status_code=201)
+def ugradi_dio(nalog_id: int, p: UgradiIn, korisnik: Korisnik = Depends(_skladiste),
+               db: Session = Depends(get_db)):
+    from ..izdatnice_auto import ugradi
+    nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
+    try:
+        i = ugradi(db, nalog, p.primka_id, p.idx, p.kolicina, korisnik)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _izd_out(i)

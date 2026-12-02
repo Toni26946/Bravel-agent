@@ -641,6 +641,8 @@ class StetaOut(ORM):
 class Razduzenje(BaseModel):
     gb: str                      # garažni broj vozila na koje je dio otišao
     kolicina: float = 1
+    nalog_id: int | None = None      # razduženo na nalogu (izdatnica)
+    izdatnica_id: int | None = None
 
 
 class RazduzenjeIn(BaseModel):

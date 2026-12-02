@@ -590,6 +590,14 @@ def obrisi_razduzenje(primka_id: int, idx: int, rid: int,
     razd = list(stavke[idx].get("razduzenja") or [])
     if rid < 0 or rid >= len(razd):
         raise HTTPException(status_code=404, detail="Razduženje ne postoji")
+    # Razduženje napravljeno na nalogu („✓ Ugrađeno") → obriši i izdatnicu, ako nije poslana.
+    izd_id = razd[rid].get("izdatnica_id") if isinstance(razd[rid], dict) else None
+    if izd_id:
+        izd = db.get(Izdatnica, izd_id)
+        if izd and izd.apross_broj:
+            raise HTTPException(status_code=409, detail=f"Već poslano u Apross (izdatnica #{izd.apross_broj}) — ne može se poništiti.")
+        if izd:
+            db.delete(izd)
     razd.pop(rid)
     stavke[idx] = {**stavke[idx], "razduzenja": razd}
     p.stavke = stavke

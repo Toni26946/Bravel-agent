@@ -974,8 +974,26 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
   const [radi, setRadi] = useState(false)
   const tref = useRef(null)
 
-  const ucitaj = () => api.izdatnice(nalogId).then(setLista).catch((e) => naGresku(e.message))
+  // Dijelovi s primki naručeni za ovaj GB (samo skladište/voditelj; ostali dobiju 403 → prazno)
+  const [pred, setPred] = useState([])
+  const [kolPred, setKolPred] = useState({})
+  const ucitaj = () => {
+    api.izdatnice(nalogId).then(setLista).catch((e) => naGresku(e.message))
+    api.predvideniDijelovi(nalogId).then((d) => setPred(d || [])).catch(() => setPred([]))
+  }
   useEffect(() => { ucitaj() }, [nalogId])
+  const ugradi = async (x) => {
+    const kljuc = `${x.primka_id}:${x.idx}`
+    const v = kolPred[kljuc]
+    const k = v === undefined || v === '' ? null : Number(v)
+    if (k !== null && !(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
+    setRadi(true)
+    try {
+      await api.ugradiDio(nalogId, { primka_id: x.primka_id, idx: x.idx, kolicina: k })
+      setKolPred((s) => { const n = { ...s }; delete n[kljuc]; return n })
+      ucitaj()
+    } catch (e) { naGresku(e.message) } finally { setRadi(false) }
+  }
 
   const run = (v) => {
     setQ(v); setArtikl(null); setOpen(true)
@@ -1013,6 +1031,29 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
     <>
       <div className="sekcija-naslov">🧰 {t('NalogDetalj.utroseniDijelovi')} {gb ? `· GB ${gb}` : ''}</div>
       <div className="karta">
+        {pred.length > 0 && (
+          <div className="naruceno-gb">
+            <div style={{ fontWeight: 700 }}>{t('NalogDetalj.narucenoZaVozilo')}</div>
+            <p className="meta" style={{ margin: '2px 0 6px' }}>{t('NalogDetalj.narucenoOpis', { gb })}</p>
+            {pred.map((x) => {
+              const kljuc = `${x.primka_id}:${x.idx}`
+              return (
+                <div key={kljuc} className="naruceno-red">
+                  <div className="naruceno-txt">
+                    {x.sifra ? <b className="meta" style={{ marginRight: 6 }}>{x.sifra}</b> : null}{x.artikl}
+                    <div className="meta">
+                      {t('NalogDetalj.preostalo', { n: x.preostalo, jmj: x.jedinica })} · {x.dobavljac}{x.datum ? ` · ${datum(x.datum)}` : ''}
+                      {!x.sifra && <span style={{ color: 'var(--crvena)' }}> · {t('NalogDetalj.bezSifrePrimka')}</span>}
+                    </div>
+                  </div>
+                  <input type="number" step="any" min="0" value={kolPred[kljuc] ?? x.preostalo}
+                    onChange={(e) => setKolPred((s) => ({ ...s, [kljuc]: e.target.value }))} className="naruceno-kol" />
+                  <button className="btn mali" disabled={radi || !x.sifra} onClick={() => ugradi(x)}>{t('NalogDetalj.ugradjeno')}</button>
+                </div>
+              )
+            })}
+          </div>
+        )}
         <div style={{ position: 'relative' }}>
           <input value={q} placeholder={t('NalogDetalj.phArtikl')} onChange={(e) => run(e.target.value)} onFocus={() => setOpen(true)}
             onKeyDown={(e) => {
@@ -1048,7 +1089,9 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
             <tbody>
               {vidljivo.map((i) => (
                 <tr key={i.id} style={{ borderTop: '1px solid var(--line, #eee)' }}>
-                  <td style={{ padding: '4px 6px' }}>{i.artikl_naziv}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}</td>
+                  <td style={{ padding: '4px 6px' }}>{i.artikl_naziv}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
+                    {i.apross_greska && !i.apross_broj && <div className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.greskaApross', { g: i.apross_greska })}</div>}
+                  </td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {i.apross_broj
@@ -1062,7 +1105,10 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
           </table>
         )}
         {vidljivo && vidljivo.some((i) => !i.apross_broj) && (
-          <IzdatnicaApross nalogId={nalogId} brojNeposlanih={lista.filter((i) => !i.apross_broj).length} onPoslano={ucitaj} naGresku={naGresku} />
+          <>
+            <p className="meta" style={{ margin: '8px 0 0' }}>{t('NalogDetalj.autoApross', { n: lista.filter((i) => !i.apross_broj).length })}</p>
+            <IzdatnicaApross nalogId={nalogId} brojNeposlanih={lista.filter((i) => !i.apross_broj).length} onPoslano={ucitaj} naGresku={naGresku} />
+          </>
         )}
       </div>
     </>
@@ -1114,7 +1160,7 @@ function IzdatnicaApross({ nalogId, brojNeposlanih, onPoslano, naGresku }) {
   return (
     <div style={{ marginTop: 10, borderTop: '1px solid var(--line, #eee)', paddingTop: 8 }}>
       {poruka && <div className="meta" style={{ color: 'var(--zelena, green)', marginBottom: 6 }}>{poruka}</div>}
-      <div style={{ cursor: 'pointer', fontWeight: 700 }} onClick={() => setOtv(!otv)}>📤 {t('NalogDetalj.posaljiUApross', { n: brojNeposlanih })} {otv ? '▾' : '▸'}</div>
+      <div className="meta" style={{ cursor: 'pointer' }} onClick={() => setOtv(!otv)}>{t('NalogDetalj.posaljiUApross', { n: brojNeposlanih })} {otv ? '▾' : '▸'}</div>
       {otv && (
         <div style={{ marginTop: 8 }}>
           {prip && !prip.povezano && <p className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.apNijePovezan')}</p>}

@@ -501,6 +501,11 @@ class Izdatnica(Base):
     kolicina: Mapped[float] = mapped_column(Float, default=1)
     cijena: Mapped[float | None] = mapped_column(Float, nullable=True)   # jedinična (EUR)
     apross_broj: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ERP broj izdatnice
+    # Zadnja greška automatskog slanja u Apross (prazno = nije bilo greške).
+    apross_greska: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Ako je dio „ugrađen" s primke (naručen za ovaj GB): koja primka i stavka.
+    primka_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    primka_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
