@@ -141,6 +141,48 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
     return i
 
 
+def nalog_za_gb(db, gb: str) -> Nalog | None:
+    """Nalog na koji ide dio za taj GB: najnoviji koji nije „zatvoren", inače najnoviji."""
+    from .models import Vozilo
+    kljuc = gb_kljuc(gb)
+    vozila = [v.id for v in db.query(Vozilo).all() if gb_kljuc(v.gb) == kljuc]
+    if not vozila:
+        return None
+    red = (db.query(Nalog).filter(Nalog.vozilo_id.in_(vozila))
+           .order_by(Nalog.kreiran.desc(), Nalog.id.desc()).all())
+    otvoreni = [n for n in red if n.status != StatusNaloga.zatvoren]
+    return (otvoreni or red or [None])[0]
+
+
+def razduzi_na_nalog(db, p: Primka, idx: int, gb: str, kol: float, korisnik: Korisnik) -> Izdatnica:
+    """„Razduži" s pregleda skladišta: dio na vozilo GB → izdatnica na nalogu tog GB-a
+    + razduženje na primki (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište)."""
+    nalog = nalog_za_gb(db, gb)
+    if nalog is None:
+        raise ValueError(f"GB {gb} nema radni nalog — otvori nalog pa razduži (dio mora ići u Apross).")
+    stavke = copy.deepcopy(list(p.stavke or []))
+    s = stavke[idx]
+    za = [z for z in (s.get("za") or []) if isinstance(z, dict)]
+    u_rasporedu = any(not z.get("skladiste") and gb_kljuc(z.get("gb")) == gb_kljuc(gb) for z in za)
+    sa_skladista = (not u_rasporedu) and any(z.get("skladiste") for z in za)
+    gb_n = (nalog.vozilo.gb if nalog.vozilo else gb) or gb
+    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n,
+                  artikl_sifra=(int(s["sifra"]) if s.get("sifra") else None),
+                  artikl_naziv=str(s.get("artikl") or "")[:200] or "dio",
+                  jmj=(s.get("jedinica") or "kom")[:20], kolicina=kol, cijena=s.get("cijena"),
+                  kreirao_id=korisnik.id, primka_id=p.id, primka_idx=idx)
+    db.add(i)
+    db.flush()
+    zapis = {"gb": gb_n, "kolicina": kol, "nalog_id": nalog.id, "izdatnica_id": i.id}
+    if sa_skladista:
+        zapis["sa_skladista"] = True
+    stavke[idx] = {**s, "razduzenja": list(s.get("razduzenja") or []) + [zapis]}
+    p.stavke = stavke
+    db.commit()
+    db.refresh(i)
+    return i
+
+
 def upisi_sifru_izdatnicama(db, primka_id: int, idx: int, sifra) -> int:
     """Stavka primke dobila Apross šifru → upiši je u njene još neposlane izdatnice."""
     try:

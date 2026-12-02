@@ -576,8 +576,9 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
 
 @router.post("/{primka_id}/stavka/{idx}/razduzenje", response_model=PrimkaOut)
 def dodaj_razduzenje(primka_id: int, idx: int, podaci: RazduzenjeIn,
-                     _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Dio je otišao na vozilo (GB) u nekoj količini."""
+                     korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Dio je otišao na vozilo (GB) u nekoj količini → izdatnica na nalogu tog GB-a
+    (pa sama ide u Apross kad se nalog zatvori). Toni 02.12.2026.: bez rupe u lancu."""
     gb = (podaci.gb or "").strip()
     if not gb:
         raise HTTPException(status_code=400, detail="Upiši garažni broj (GB).")
@@ -590,12 +591,12 @@ def dodaj_razduzenje(primka_id: int, idx: int, podaci: RazduzenjeIn,
     p = db.get(Primka, primka_id)
     if not p:
         raise HTTPException(status_code=404, detail="Primka ne postoji")
-    stavke = _stavke_kopija(p, idx)
-    razd = list(stavke[idx].get("razduzenja") or [])
-    razd.append({"gb": gb, "kolicina": kol})
-    stavke[idx] = {**stavke[idx], "razduzenja": razd}
-    p.stavke = stavke
-    db.commit()
+    _stavke_kopija(p, idx)   # provjera da stavka postoji (404)
+    from ..izdatnice_auto import razduzi_na_nalog
+    try:
+        razduzi_na_nalog(db, p, idx, gb, kol, korisnik)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     db.refresh(p)
     return p
 
