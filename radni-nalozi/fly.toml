@@ -14,6 +14,9 @@ primary_region = "ams"
   RADIONA_LAT = "45.874889"
   RADIONA_LON = "16.414278"
   RADIONA_RADIUS_M = "2000"
+  # 3D prikaz radione (kamere) smije SAMO čitati GET /api/plan/radiona. Ovo je SHA-256 sažetak
+  # ključa, ne ključ – nije tajna. Ključ je lokalno u radiona-vizualizacija/kamere/rn.local.json.
+  RADIONA_VIZ_KLJUC_SHA256 = "f1b1c9a66c34f0bd3a6d6fbee65deab6257c7f11c377e12badf34916990eec3d"
   # Kraj smjene (pon–pet 15:00, sub 14:00): mehaničaru koji radi ide poruka s linkom na
   # zadatak → ✅ Gotovo / ⏸ Nije gotovo / Ostajem dulje (Toni 19.11.2026.).
   KRAJ_SMJENE_ON = "1"
