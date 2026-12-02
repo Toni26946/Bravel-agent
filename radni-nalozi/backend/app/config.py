@@ -106,6 +106,11 @@ class Settings(BaseSettings):
     # Tonijev „Moj mozak" smije SAMO čitati učinak AI Poslovođe (jutarnji pregled ponedjeljkom).
     # Zaglavlje X-Mozak-Kljuc; fly secret MOZAK_KLJUC. Prazno = mozak nema pristup.
     mozak_kljuc: str = ""
+    # 3D prikaz radione s kamerama (lokalni program na računalu u uredu, projekt radiona-vizualizacija)
+    # smije SAMO čitati sažetak plana: GET /plan/radiona, zaglavlje X-Radiona-Kljuc. Ovdje je samo
+    # SHA-256 sažetak ključa (nije tajna – iz njega se ključ ne može dobiti), sam ključ je lokalno
+    # na tom računalu. Prazno = pristup zatvoren. Toni 02.12.2026.
+    radiona_viz_kljuc_sha256: str = ""
 
     # Dispečer — slanje login-less poveznice zadatka mehaničaru preko bravel-agenta.
     # SIGURNOST: slanje je ugašeno dok se izričito ne upali, i to samo odabranim brojevima.

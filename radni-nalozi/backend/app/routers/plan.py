@@ -10,7 +10,7 @@ smije i dodijeljeni mehaničar.
 import re
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
@@ -406,6 +406,32 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
         "autoSlanje": _auto_slanje_stanje(db),
         "autoPopuni": _auto_popuni_ukljuceno(db),
     }
+
+
+def _radiona_kljuc_ok(kljuc: str | None) -> bool:
+    import hashlib, hmac
+    from ..config import settings
+    ocekivano = (settings.radiona_viz_kljuc_sha256 or "").strip().lower()
+    if not ocekivano or not kljuc:
+        return False
+    return hmac.compare_digest(hashlib.sha256(kljuc.strip().encode()).hexdigest(), ocekivano)
+
+
+@router.get("/radiona")
+def plan_radiona(x_radiona_kljuc: str | None = Header(default=None), db: Session = Depends(get_db)):
+    """SAMO ČITANJE — sažetak plana za 3D prikaz radione (kamere): redoslijed aktivnih naloga,
+    GB/vozilo, udaljenost od radione iz GPS-a i operacije sa statusom. Bez mehaničarskih
+    vremena, prijedloga i ičega što mijenja stanje. Zaglavlje X-Radiona-Kljuc (Toni 02.12.2026.)."""
+    if not _radiona_kljuc_ok(x_radiona_kljuc):
+        raise HTTPException(status_code=401, detail="Nevažeći ključ")
+    p = plan(None, db)
+    return {"nalozi": [{
+        "id": n["id"], "gb": n["gb"], "vozilo": n["vozNaziv"] or n["vozilo"], "reg": n["reg"],
+        "rang": n["rang"], "hitno": n["hitno"], "prioritet": n["prioritet"],
+        "cekaDijelove": n["cekaDijelove"], "udaljenostM": n["udaljenostM"], "mjesto": n["mjesto"],
+        "ops": [{"naziv": o["naziv"], "kat": o["kat"], "status": o["status"],
+                 "mehanicari": [m["ime"] for m in o["mehovi"]]} for o in n["ops"]],
+    } for n in p["nalozi"]]}
 
 
 def _auto_popuni_ukljuceno(db: Session) -> bool:
