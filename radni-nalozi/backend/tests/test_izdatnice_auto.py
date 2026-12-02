@@ -159,3 +159,29 @@ def test_sa_skladista_na_nalog():
     ia.ukloni_razduzenje(db, i)
     db.delete(i); db.commit()
     assert ia.skladisni_dijelovi(db)[0]["preostalo"] == 5
+
+
+def test_razduzi_s_pregleda_ide_na_nalog():
+    """„Razduži" na pregledu skladišta → izdatnica na nalogu tog GB-a (pa Apross)."""
+    from fastapi import HTTPException
+    from app.routers.primke import dodaj_razduzenje
+    from app.schemas import RazduzenjeIn
+    from app import izdatnice_auto as ia
+    db = _db()
+    k, n, p = _osnova(db)          # nalog RN-1 za GB 79
+    # Ulje je na skladištu → razduženo na GB 79 je „sa skladišta"
+    dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="079", kolicina=2), korisnik=k, db=db)
+    i = db.query(Izdatnica).one()
+    assert (i.nalog_id, i.artikl_sifra, i.kolicina) == (n.id, 9, 2)
+    db.refresh(p)
+    r = p.stavke[2]["razduzenja"][0]
+    assert r["sa_skladista"] is True and r["izdatnica_id"] == i.id
+    assert ia.skladisni_dijelovi(db)[0]["preostalo"] == 3
+    # Akumulator naručen za 79 → nije „sa skladišta", smanjuje naručeno
+    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="79", kolicina=1), korisnik=k, db=db)
+    db.refresh(p)
+    assert "sa_skladista" not in p.stavke[0]["razduzenja"][0]
+    assert ia.predvideni_dijelovi(db, n)[0]["preostalo"] == 1
+    # GB bez naloga → greška (dio mora ići u Apross)
+    with pytest.raises(HTTPException):
+        dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="555", kolicina=1), korisnik=k, db=db)

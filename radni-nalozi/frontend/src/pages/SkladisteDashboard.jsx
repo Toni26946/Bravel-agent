@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner } from '../ui'
@@ -276,7 +277,8 @@ export default function SkladisteDashboard() {
                       {z.fali > 0 ? '🎯' : '✓'} {t('SkladisteDashboard.zaGb', { gb: z.gb, r: broj(z.razduzeno), n: broj(z.kolicina) })}
                     </span>))}
                 {x.razd.map((r, ri) => (
-                  <span key={ri} className="sdr-chip">{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
+                  <span key={ri} className="sdr-chip">{r.sa_skladista ? '📦→' : ''}{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
+                    {r.nalog_id ? <Link to={`/nalozi/${r.nalog_id}`} title={t('SkladisteDashboard.naNalogu')} style={{ marginLeft: 4 }}>📋</Link> : null}
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
                   </span>
                 ))}
