@@ -53,3 +53,29 @@ def test_narudzba_stize_primkom_i_ide_na_nalog():
     obrisi(p.id, _=None, db=db)
     db.refresh(nar)
     assert nar.status == "naruceno" and nar.primka_id is None
+
+
+def test_faza_narudzbe_do_apross():
+    from app import izdatnice_auto as ia
+    from app.routers.narudzbe import _out
+    from app.routers.primke import kreiraj
+    db = _db()
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    v = Vozilo(gb="174")
+    db.add_all([k, v]); db.commit()
+    n = Nalog(broj="RN-1", vozilo_id=v.id, naslov="Kočnice", kreirao_id=k.id)
+    db.add(n); db.commit()
+    nar = NarudzbaDio(nalog_id=n.id, vozilo_gb="174", naziv="Pločice", kolicina=2, status="trazeno", trazio_id=k.id)
+    db.add(nar); db.commit()
+    assert _out(nar)["faza"] == "trazeno"
+    p = kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[{"artikl": "Pločice", "kolicina": 2, "sifra": 5,
+                                                         "za": [{"gb": "174", "kolicina": 2, "narudzba_id": nar.id}]}]), korisnik=k, db=db)
+    db.refresh(nar)
+    assert _out(nar)["faza"] == "stiglo"
+    i = ia.ugradi(db, n, p.id, 0, 2, k)
+    o = _out(nar)
+    assert o["faza"] == "ugradjeno" and o["ugradjeno"] == 2
+    i.apross_broj = 900
+    db.commit()
+    o = _out(nar)
+    assert o["faza"] == "apross" and o["apross_broj"] == 900

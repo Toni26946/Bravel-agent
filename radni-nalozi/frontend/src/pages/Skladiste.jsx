@@ -6,6 +6,7 @@ import { api, medijUrl } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
+import FazaDijela from '../FazaDijela'
 
 const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za: [] })
 
@@ -94,11 +95,6 @@ const NAR_ST = {
   trazeno: { t: 'Skladiste.stTrazeno', c: '#b45309', b: '#fff2db' },
   naruceno: { t: 'Skladiste.stNaruceno', c: '#1d4ed8', b: '#e5edff' },
   stiglo: { t: 'Skladiste.stStiglo', c: '#047857', b: '#dcfce7' },
-}
-function NarBadge({ s }) {
-  const { t } = useT()
-  const o = NAR_ST[s] || NAR_ST.trazeno
-  return <span style={{ fontSize: 11, fontWeight: 700, color: o.c, background: o.b, borderRadius: 999, padding: '2px 8px', whiteSpace: 'nowrap' }}>{t(o.t)}</span>
 }
 // Tekst s jednim podebljanim dijelom: u prijevodu je mjesto označeno varijablom
 // koja se zamjenjuje oznakom \u0001, a ovdje se na tom mjestu ubacuje <b>.
@@ -225,8 +221,8 @@ export function SkladisteNarudzbe() {
                   </div>
                 )}
               </div>
-              <NarBadge s={n.status} />
             </div>
+            <FazaDijela n={n} />
             <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
               {n.status === 'trazeno' && <button className="btn mali" onClick={() => postavi(n.id, 'naruceno')}>{t('Skladiste.btnNaruceno')}</button>}
               {n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
