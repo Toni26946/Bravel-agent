@@ -549,6 +549,9 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
         izmjena["za"] = [{"gb": gb, "skladiste": False, "kolicina": stavke[idx].get("kolicina") or 1}] if gb else []
     stavke[idx] = {**stavke[idx], **izmjena}
     p.stavke = stavke
+    if izmjena.get("sifra"):   # već razduženi dijelovi s ove stavke dobiju šifru
+        from ..izdatnice_auto import upisi_sifru_izdatnicama
+        upisi_sifru_izdatnicama(db, p.id, idx, izmjena["sifra"])
     db.commit()
     db.refresh(p)
     return p

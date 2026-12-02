@@ -81,9 +81,9 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
         raise LookupError("Stavka primke ne postoji.")
     stavke = copy.deepcopy(list(p.stavke or []))
     s = stavke[idx]
-    if not s.get("sifra"):
-        raise ValueError("Stavka nema Apross šifru artikla — upiši je na primki pa ponovi.")
-    pred = next((x for x in predvideni_dijelovi(db, nalog)
+    # Bez šifre smije: šifru stavka dobije kad se primka pošalje u Apross,
+    # tada se upiše i u ovu izdatnicu (upisi_sifru_izdatnicama).
+    pred =next((x for x in predvideni_dijelovi(db, nalog)
                  if x["primka_id"] == primka_id and x["idx"] == idx), None)
     if pred is None:
         raise ValueError("Ovaj dio nije naručen za ovo vozilo ili je već ugrađen.")
@@ -92,7 +92,8 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
         raise ValueError("Količina mora biti veća od 0.")
     if kol > pred["preostalo"] + 1e-9:
         raise ValueError(f"Za ovo vozilo je preostalo samo {pred['preostalo']:g}.")
-    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n, artikl_sifra=int(s["sifra"]),
+    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n,
+                  artikl_sifra=(int(s["sifra"]) if s.get("sifra") else None),
                   artikl_naziv=str(s.get("artikl") or "")[:200] or "dio",
                   jmj=(s.get("jedinica") or "kom")[:20], kolicina=kol, cijena=s.get("cijena"),
                   kreirao_id=korisnik.id, primka_id=p.id, primka_idx=idx)
@@ -105,6 +106,21 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
     db.commit()
     db.refresh(i)
     return i
+
+
+def upisi_sifru_izdatnicama(db, primka_id: int, idx: int, sifra) -> int:
+    """Stavka primke dobila Apross šifru → upiši je u njene još neposlane izdatnice."""
+    try:
+        sif = int(sifra)
+    except (TypeError, ValueError):
+        return 0
+    red = (db.query(Izdatnica)
+           .filter(Izdatnica.primka_id == primka_id, Izdatnica.primka_idx == idx,
+                   Izdatnica.apross_broj.is_(None)).all())
+    for i in red:
+        i.artikl_sifra = sif
+        i.apross_greska = None
+    return len(red)
 
 
 def ukloni_razduzenje(db, izd: Izdatnica) -> None:
@@ -154,8 +170,12 @@ def posalji_nalog(db, nalog: Nalog) -> int | None:
         return None
     bez = [i for i in red if not i.artikl_sifra]
     sa = [i for i in red if i.artikl_sifra]
-    if bez:
-        _zabiljezi_gresku(db, nalog, bez, "stavka nema Apross šifru artikla")
+    s_primke = [i for i in bez if i.primka_id]
+    rucne = [i for i in bez if not i.primka_id]
+    if s_primke:   # čeka da se primka pošalje u Apross (tad dobije šifru i ide sama)
+        _zabiljezi_gresku(db, nalog, s_primke, "čeka šifru — primka još nije poslana u Apross")
+    if rucne:
+        _zabiljezi_gresku(db, nalog, rucne, "stavka nema Apross šifru artikla")
     if not sa:
         db.commit()
         return None

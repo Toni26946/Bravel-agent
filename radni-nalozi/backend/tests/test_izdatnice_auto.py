@@ -50,8 +50,6 @@ def test_predvideni_ugradi_i_ponisti():
     with pytest.raises(ValueError):
         ia.ugradi(db, n, p.id, 0, 5, k)        # više nego preostalo
     with pytest.raises(ValueError):
-        ia.ugradi(db, n, p.id, 1, None, k)     # stavka bez šifre
-    with pytest.raises(ValueError):
         ia.ugradi(db, n, p.id, 2, None, k)     # skladište, nije za ovo vozilo
     # brisanje izdatnice vraća dio u „čeka ugradnju"
     ia.ukloni_razduzenje(db, i)
@@ -106,3 +104,34 @@ def test_greska_apross_ostaje_za_ponovni_pokusaj(monkeypatch):
     i = db.query(Izdatnica).one()
     assert i.apross_broj is None and "mjesto troška" in i.apross_greska
     assert len(javljeno) == 1   # ista greška se javlja samo jednom
+
+
+def test_bez_sifre_ceka_primku_pa_ide(monkeypatch):
+    """Dio s neposlane primke (bez šifre) smije se razdužiti; šifra stiže slanjem primke."""
+    from app import aross, izdatnice_auto as ia
+    from app.routers import integracije
+    db = _db()
+    k, n, p = _osnova(db)
+    i = ia.ugradi(db, n, p.id, 1, None, k)     # Filter — bez šifre
+    assert i.artikl_sifra is None
+    monkeypatch.setattr(integracije, "_nadji_mjesto_troska", lambda db, nalog: {"sifra": 79})
+    monkeypatch.setattr(ia, "_skladiste_roba", lambda db: 2)
+    monkeypatch.setattr(ia, "obavijesti_ulogu", lambda *a, **kw: None)
+    poslano = []
+    monkeypatch.setattr(aross, "kreiraj_izdatnicu", lambda *a, **kw: poslano.append(a[4]) or [{"erpBrojIzdatnice": 77}])
+    n.status = StatusNaloga.zatvoren
+    n.zatvoren = datetime.now(timezone.utc) - timedelta(hours=1)
+    db.commit()
+    assert ia.posalji_nalog(db, n) is None          # čeka šifru
+    db.refresh(i)
+    assert "primka" in i.apross_greska and poslano == []
+    # primka poslana u Apross → stavka dobije šifru → izdatnica ide
+    monkeypatch.setattr(aross, "konfigurirano", lambda db=None: True)
+    monkeypatch.setattr(aross, "kreiraj_primku", lambda *a, **kw: [{"erpBrojPrimke": 2700}])
+    integracije.aross_posalji_primku(integracije.PrimkaIn(
+        broj_primke="X1", sifra_dobavljaca=75, datum="2026-12-02", sifra_skladista=2, primka_id=p.id,
+        stavke=[{"sifraArtikla": 4444, "kolicina": 1, "cijena": 1, "idx": 1}]), db=db, _=None)
+    db.refresh(i)
+    assert i.artikl_sifra == 4444 and i.apross_greska is None
+    assert ia.posalji_nalog(db, n) == 77
+    assert poslano == [[{"sifraArtikla": 4444, "kolicina": 1.0}]]

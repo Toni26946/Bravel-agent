@@ -612,6 +612,12 @@ def aross_posalji_primku(p: PrimkaIn, db: Session = Depends(get_db), _: Korisnik
             if s.idx is not None and 0 <= s.idx < len(lst):
                 lst[s.idx]["sifra"] = s.sifraArtikla
         lokalna.stavke = lst
+        # Dijelovi s ove primke već razduženi na nalozima („✓ Ugrađeno") dobiju šifru —
+        # njihova izdatnica sad može u Apross.
+        from ..izdatnice_auto import upisi_sifru_izdatnicama
+        for s in p.stavke:
+            if s.idx is not None:
+                upisi_sifru_izdatnicama(db, lokalna.id, s.idx, s.sifraArtikla)
         db.commit()
     return {"ok": True, "erp_broj_primke": erp, "rezultat": rez}
 
