@@ -246,6 +246,37 @@ def _rasporedi_po_osovini(operacije) -> list[tuple[str, list[tuple[str, int | No
     return [(k, grupe[k]) for k in redoslijed]
 
 
+def _planirani_radnici(operacije) -> dict[str, int]:
+    """Kategorija (mala slova, nakon razdvajanja po osovini) → radnik odabran kod
+    kreiranja naloga (WhatsApp #513)."""
+    mapa: dict[str, int] = {}
+    for op in operacije:
+        rid = getattr(op, "radnik_id", None)
+        if not rid:
+            continue
+        for kat, _z in _rasporedi_po_osovini([op]):
+            mapa.setdefault(kat.lower(), rid)
+    return mapa
+
+
+def _dodijeli_planirane(db: Session, zadaci: list[Zadatak], mapa: dict[str, int]) -> None:
+    """Dodijeli radnike odabrane kod kreiranja naloga — isto kao dodjela u Planu:
+    radnik se samo upiše na operaciju, mjerač NE kreće i ne odjavljuje ga se s
+    drugih operacija (kreće tek kad mu se pošalje i on potvrdi)."""
+    if not mapa:
+        return
+    for z in zadaci:
+        rid = mapa.get((z.operacija.kategorija or "").lower()) if z.operacija else None
+        if not rid:
+            continue
+        r = db.get(Korisnik, rid)
+        if not je_serviser(r):
+            raise HTTPException(status_code=400, detail=f"Korisnik {rid} nije mehaničar")
+        if r not in z.radnici:
+            z.radnici.append(r)
+        z.prijedlog_radnik_id = None   # ručno dodijeljen → automatski prijedlog više ne vrijedi
+
+
 def _je_dodijeljen(db: Session, nalog_id: int, radnik_id: int) -> bool:
     return (
         db.query(Dodjela)
@@ -642,16 +673,20 @@ def kreiraj(podaci: NalogCreate, voditelj: Korisnik = Depends(voditelj_ili_poslo
     )
     if postojeci:
         stari_status = postojeci.status
+        # Tko je već bio na postojećim operacijama (npr. dodijeljen u Planu) — njima
+        # dopuna opisa NE smije pokrenuti mjerač (#513).
+        prije = {z.id: {r.id for r in z.radnici} for op in postojeci.operacije for z in op.zadaci}
         dirnuti = _spoji_operacije(db, postojeci, podaci.operacije)
         db.flush()
-        # Čim se spoji, radnicima dodijeljenim na (novu) operaciju kreni mjeriti
+        # Čim se spoji, radnicima NOVO dodijeljenim na (novu) operaciju kreni mjeriti
         # vrijeme — osim ako nalog čeka dijelove.
         if postojeci.status != StatusNaloga.ceka_dijelove:
             for z in dirnuti:
-                if z.radnici and not z.gotovo:
+                if z.radnici and not z.gotovo and {r.id for r in z.radnici} != prije.get(z.id, set()):
                     _pokreni_mjerac(db, z)
             if postojeci.status == StatusNaloga.otvoren and any(z.zapoceto for z in dirnuti):
                 postojeci.status = StatusNaloga.u_radu
+        _dodijeli_planirane(db, dirnuti, _planirani_radnici(podaci.operacije))
         if prijava:
             prijava.status = StatusPrijave.u_obradi
             prijava.nalog_id = postojeci.id
@@ -703,6 +738,7 @@ def kreiraj(podaci: NalogCreate, voditelj: Korisnik = Depends(voditelj_ili_poslo
             _pokreni_mjerac(db, z)
     if any(z.zapoceto for z in stvoreni):
         nalog.status = StatusNaloga.u_radu
+    _dodijeli_planirane(db, stvoreni, _planirani_radnici(podaci.operacije))
     db.add(PovijestStatusa(
         nalog_id=nalog.id, stari_status=None, novi_status=nalog.status.value,
         napomena="Nalog kreiran", promijenio_id=voditelj.id,

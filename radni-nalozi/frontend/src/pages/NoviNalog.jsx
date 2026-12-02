@@ -54,9 +54,9 @@ export default function NoviNalog() {
           if (i >= 0) {
             const postoj = (spojeno[i].opis || '').split(' • ').map((s) => s.trim()).filter(Boolean)
             for (const o of opisi) if (!postoj.includes(o)) postoj.push(o)
-            spojeno[i] = { ...spojeno[i], opis: postoj.join(' • '), zaduzeni_id: spojeno[i].zaduzeni_id || zid2 }
+            spojeno[i] = { ...spojeno[i], opis: postoj.join(' • '), zaduzeni_id: spojeno[i].zaduzeni_id || zid2, radnik_id: spojeno[i].radnik_id || (zid2 ? String(zid2) : '') }
           } else {
-            spojeno.push({ kategorija: op.kategorija, opis: opisi.join(' • '), zaduzeni_id: zid2 })
+            spojeno.push({ kategorija: op.kategorija, opis: opisi.join(' • '), zaduzeni_id: zid2, radnik_id: zid2 ? String(zid2) : '' })
           }
         }
         return spojeno
@@ -96,7 +96,7 @@ export default function NoviNalog() {
   const dodajOperaciju = (kategorija) => {
     const k = (kategorija || '').trim()
     if (!k) return
-    setOperacije((o) => [...o, { kategorija: k, opis: '', zaduzeni_id: null }])
+    setOperacije((o) => [...o, { kategorija: k, opis: '', zaduzeni_id: null, radnik_id: '' }])
   }
   const makniOperaciju = (i) => setOperacije((o) => o.filter((_, idx) => idx !== i))
   const azurirajOperaciju = (oi, izmjene) =>
@@ -109,12 +109,19 @@ export default function NoviNalog() {
     setRadi(true)
     try {
       const cisteOperacije = operacije
-        .map((op) => ({
-          kategorija: (op.kategorija || '').trim(),
-          zadaci: (op.opis || '').trim()
-            ? [{ opis: op.opis.trim(), zaduzeni_id: null }]   // dodjela radnika ide u Planu
-            : [],
-        }))
+        .map((op) => {
+          const kategorija = (op.kategorija || '').trim()
+          const radnikId = op.radnik_id && radnici.some((r) => String(r.id) === String(op.radnik_id)) ? Number(op.radnik_id) : null
+          // Radnik visi na zadatku operacije — bez opisa zadatak nosi naziv operacije.
+          const opis = (op.opis || '').trim() || (radnikId ? kategorija : '')
+          return {
+            kategorija,
+            // zaduzeni_id ostaje prazan (on bi odmah pokrenuo mjerač); radnik_id je
+            // dodjela kao u Planu — upiše se, a mjerač kreće tek kad radnik potvrdi (#513).
+            zadaci: opis ? [{ opis, zaduzeni_id: null }] : [],
+            radnik_id: radnikId,
+          }
+        })
         .filter((op) => op.kategorija)
       const r = await api.kreirajNalog({
         vozilo_id: vozilo.id,
@@ -222,7 +229,16 @@ export default function NoviNalog() {
                 />
                 <MikrofonGumb naslov={t('op.diktirajZadatak')} onTekst={(tekst) => azurirajOperaciju(oi, { opis: (op.opis ? op.opis + ' ' : '') + tekst })} />
               </div>
-              {/* Dodjela radnika se radi isključivo u Planu — ne kod kreiranja naloga. */}
+              {/* Radnik za operaciju (WhatsApp #513, Veljko) — opcionalno. Dodjela je ista kao
+                  u Planu: radnik se upiše, mjerač kreće tek kad mu se pošalje i potvrdi. */}
+              <label>{t('noviNalog.radnikOpc')}</label>
+              <select
+                value={op.radnik_id || ''}
+                onChange={(e) => azurirajOperaciju(oi, { radnik_id: e.target.value })}
+              >
+                <option value="">{t('noviNalog.bezRadnika')}</option>
+                {radnici.map((r) => <option key={r.id} value={r.id}>{r.ime}</option>)}
+              </select>
             </div>
           ))}
 

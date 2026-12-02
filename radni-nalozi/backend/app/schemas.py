@@ -447,6 +447,9 @@ class OperacijaCreate(BaseModel):
     kategorija: str
     # može biti popis opisa (string) ili objekata {opis, zaduzeni_id}
     zadaci: list[ZadatakUnos | str] = []
+    # Radnik odabran kod kreiranja naloga (WhatsApp #513) — dodjela kao u Planu:
+    # BEZ pokretanja mjerača i bez odjave s drugih operacija.
+    radnik_id: int | None = None
 
 
 class ZadatakDodaj(BaseModel):
