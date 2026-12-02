@@ -655,6 +655,7 @@ class ZaVozilo(BaseModel):
     gb: str | None = None
     skladiste: bool = False
     kolicina: float = 1
+    narudzba_id: int | None = None   # dio stigao po narudžbi (kartica Naručeni dijelovi) — 02.12.2026.
 
     @field_validator("gb", mode="before")
     @classmethod
@@ -669,7 +670,10 @@ def ocisti_za(lista) -> list[dict]:
     for x in (lista or []):
         z = ZaVozilo.model_validate(x)
         if (z.gb or z.skladiste) and z.kolicina and z.kolicina > 0:
-            out.append({"gb": None if z.skladiste else z.gb, "skladiste": z.skladiste, "kolicina": z.kolicina})
+            red = {"gb": None if z.skladiste else z.gb, "skladiste": z.skladiste, "kolicina": z.kolicina}
+            if z.narudzba_id:
+                red["narudzba_id"] = z.narudzba_id
+            out.append(red)
     return out
 
 

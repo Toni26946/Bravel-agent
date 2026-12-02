@@ -536,6 +536,9 @@ class NarudzbaDio(Base):
     naruceno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     stiglo: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     obradio_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)  # skladištar
+    # Primka (i stavka) po kojoj je dio stigao — veza narudžba → primka → ugrađeno → izdatnica.
+    primka_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    primka_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     nalog: Mapped["Nalog"] = relationship()
     trazio: Mapped["Korisnik"] = relationship(foreign_keys=[trazio_id])

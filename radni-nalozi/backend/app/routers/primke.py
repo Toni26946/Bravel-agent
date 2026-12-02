@@ -478,6 +478,9 @@ def kreiraj(podaci: PrimkaCreate, korisnik: Korisnik = Depends(skladiste), db: S
         kreirao_id=korisnik.id,
     )
     db.add(p)
+    db.flush()
+    from .narudzbe import uskladi_s_primkom
+    uskladi_s_primkom(db, p)   # dijelovi s narudžbi → „stiglo" + GB iz narudžbe
     db.commit()
     db.refresh(p)
     return p
@@ -493,6 +496,9 @@ def azuriraj(primka_id: int, podaci: PrimkaUpdate, _: Korisnik = Depends(skladis
         izmjene["stavke"] = [s for s in izmjene["stavke"] if (s.get("artikl") or "").strip()]
     for polje, vrijednost in izmjene.items():
         setattr(p, polje, vrijednost)
+    if "stavke" in izmjene:
+        from .narudzbe import uskladi_s_primkom
+        uskladi_s_primkom(db, p)
     db.commit()
     db.refresh(p)
     return p
@@ -503,6 +509,9 @@ def obrisi(primka_id: int, _: Korisnik = Depends(skladiste), db: Session = Depen
     p = db.get(Primka, primka_id)
     if not p:
         raise HTTPException(status_code=404, detail="Primka ne postoji")
+    p.stavke = []
+    from .narudzbe import uskladi_s_primkom
+    uskladi_s_primkom(db, p)   # narudžbe s ove primke vraćaju se na „naručeno"
     db.delete(p)
     db.commit()
 
@@ -549,6 +558,9 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
         izmjena["za"] = [{"gb": gb, "skladiste": False, "kolicina": stavke[idx].get("kolicina") or 1}] if gb else []
     stavke[idx] = {**stavke[idx], **izmjena}
     p.stavke = stavke
+    if "za" in izmjena:
+        from .narudzbe import uskladi_s_primkom
+        uskladi_s_primkom(db, p)
     if izmjena.get("sifra"):   # već razduženi dijelovi s ove stavke dobiju šifru
         from ..izdatnice_auto import upisi_sifru_izdatnicama
         upisi_sifru_izdatnicama(db, p.id, idx, izmjena["sifra"])

@@ -12,17 +12,36 @@ const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: 
 // Raspored stavke: za koje vozilo (GB) / skladište i koliko — npr. 4 akumulatora: 2 za 174, 1 za P12, 1 skladište.
 const brojKol = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n }
 export const zaCisto = (za) => (za || [])
-  .map((z) => ({ gb: z.skladiste ? null : ((z.gb || '').trim().toUpperCase() || null), skladiste: !!z.skladiste, kolicina: brojKol(z.kolicina) }))
+  .map((z) => ({ gb: z.skladiste ? null : ((z.gb || '').trim().toUpperCase() || null), skladiste: !!z.skladiste, kolicina: brojKol(z.kolicina),
+    ...(z.narudzba_id ? { narudzba_id: z.narudzba_id } : {}) }))
   .filter((z) => (z.gb || z.skladiste) && z.kolicina > 0)
-export const zaOpis = (za) => (za || []).map((z) => `${z.skladiste ? '📦' : z.gb} ×${String(z.kolicina).replace('.', ',')}`).join(' · ')
+export const zaOpis = (za) => (za || []).map((z) => `${z.narudzba_id ? '🛒' : ''}${z.skladiste ? '📦' : z.gb} ×${String(z.kolicina).replace('.', ',')}`).join(' · ')
 
-export function RasporedVozila({ za, kolicina, onChange }) {
+// Narudžbe najsličnije nazivu artikla prve (riječi od 3+ slova u nazivu / kataloškom / napomeni).
+const _rijeci = (s) => norm(s || '').split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
+const slicnost = (artikl, n) => {
+  const tekst = norm(`${n.naziv || ''} ${n.kataloski || ''} ${n.napomena || ''}`)
+  return _rijeci(artikl).filter((w) => tekst.includes(w)).length
+}
+
+export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl = '' }) {
   const { t } = useT()
+  const [biram, setBiram] = useState(false)
   const ukupno = brojKol(kolicina)
   const rasporedjeno = (za || []).reduce((a, z) => a + brojKol(z.kolicina), 0)
   const ostatak = Math.max(0, Math.round((ukupno - rasporedjeno) * 1000) / 1000)
   const postavi = (i, polje, v) => onChange((za || []).map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
   const dodaj = (skladiste) => onChange([...(za || []), { gb: '', skladiste, kolicina: ostatak || 1 }])
+  // Dio stigao po narudžbi s kartice „Naručeni dijelovi" → GB i količina iz narudžbe.
+  const nar = (id) => narudzbe.find((n) => n.id === id)
+  const koristene = new Set((za || []).map((z) => z.narudzba_id).filter(Boolean))
+  const slobodne = narudzbe.filter((n) => n.status !== 'stiglo' && !koristene.has(n.id))
+    .map((n) => ({ n, s: slicnost(artikl, n) }))
+    .sort((a, b) => b.s - a.s || (a.n.trazeno || '').localeCompare(b.n.trazeno || ''))
+  const izNarudzbe = (n) => {
+    onChange([...(za || []), { gb: n.vozilo_gb || '', skladiste: false, kolicina: Math.min(n.kolicina || 1, ostatak || n.kolicina || 1), narudzba_id: n.id }])
+    setBiram(false)
+  }
   return (
     <div className="raspored-vozila" title={t('Skladiste.zaGbTitle')}>
       <div className="rv-naslov">
@@ -35,7 +54,9 @@ export function RasporedVozila({ za, kolicina, onChange }) {
       </div>
       {(za || []).map((z, i) => (
         <div key={i} className="rv-red">
-          {z.skladiste
+          {z.narudzba_id
+            ? <span className="rv-skl rv-nar" title={t('Skladiste.izNarudzbeTitle')}>🛒 GB {z.gb}{nar(z.narudzba_id) ? ` · ${nar(z.narudzba_id).naziv || nar(z.narudzba_id).kataloski || ''}` : ''}</span>
+            : z.skladiste
             ? <span className="rv-skl">📦 {t('Skladiste.skladiste')}</span>
             : <input value={z.gb || ''} placeholder="GB" maxLength={20} className="rv-gb"
                 onChange={(e) => postavi(i, 'gb', e.target.value.toUpperCase())} />}
@@ -47,7 +68,23 @@ export function RasporedVozila({ za, kolicina, onChange }) {
       <div className="rv-gumbi">
         <button type="button" className="btn sekund mali" onClick={() => dodaj(false)}>{t('Skladiste.dodajVozilo')}</button>
         <button type="button" className="btn sekund mali" onClick={() => dodaj(true)}>{t('Skladiste.dodajSkladiste')}</button>
+        {slobodne.length > 0 && (
+          <button type="button" className={'btn mali' + (biram ? '' : ' sekund')} onClick={() => setBiram(!biram)}>
+            {t('Skladiste.izNarudzbe', { n: slobodne.length })}
+          </button>
+        )}
       </div>
+      {biram && (
+        <div className="rv-narudzbe">
+          {slobodne.map(({ n, s }) => (
+            <button key={n.id} type="button" className={'rv-nar-opcija' + (s > 0 ? ' rv-nar-slicna' : '')} onClick={() => izNarudzbe(n)}>
+              <b>GB {n.vozilo_gb || '—'}</b> · {n.naziv || n.kataloski || t('Skladiste.bezNaziva')}
+              {n.kataloski && n.naziv ? <span className="meta"> · {n.kataloski}</span> : null}
+              <span className="meta"> · {String(n.kolicina).replace('.', ',')} {n.jmj}{n.broj_naloga ? ` · ${n.broj_naloga}` : ''} · {t('Skladiste.st' + (n.status === 'naruceno' ? 'Naruceno' : 'Trazeno'))}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
@@ -174,6 +211,7 @@ export function SkladisteNarudzbe() {
                   {t('Skladiste.trazenoDatum', { datum: dHR(n.trazeno) })}{n.trazio ? ` (${n.trazio})` : ''}
                   {n.naruceno ? t('Skladiste.narucenoStrelica', { datum: dHR(n.naruceno) }) : ''}
                   {n.stiglo ? t('Skladiste.stiglo', { datum: dHR(n.stiglo) }) : ''}
+                  {n.primka_id ? <Link to="/skladiste/primke" className="meta"> · 📥 {t('Skladiste.poPrimki')}</Link> : ''}
                   {n.obradio ? ` · ${n.obradio}` : ''}
                 </div>
                 {dana != null && (
@@ -698,7 +736,10 @@ export function SkladistePrimke() {
   const fileRef = useRef(null)
   const galRef = useRef(null)   // „Iz galerije" (pune rezolucije, više stranica odjednom)
 
-  const ucitaj = () => api.primke().then(setLista).catch((e) => setGreska(e.message))
+  // Narudžbe dijelova (kartica „Naručeni dijelovi") — stavka primke se veže na narudžbu.
+  const [narudzbe, setNarudzbe] = useState([])
+  const ucitajNarudzbe = () => api.narudzbe().then((d) => setNarudzbe(Array.isArray(d) ? d : [])).catch(() => {})
+  const ucitaj = () => { ucitajNarudzbe(); return api.primke().then(setLista).catch((e) => setGreska(e.message)) }
   useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
 
   const zapocni = () => { setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()) }
@@ -844,6 +885,7 @@ export function SkladistePrimke() {
       setDetalj(p)
       setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
       setUredjujeZa(null)
+      ucitajNarudzbe()
     } catch (err) { setGreska(err.message) }
   }
 
@@ -887,7 +929,7 @@ export function SkladistePrimke() {
                     style={{ margin: 0, flex: '0 1 120px', minWidth: 0 }}
                     onChange={(e) => setUredjujeZa({ ...uredjujeZa, sifra: e.target.value.replace(/[^0-9]/g, '') })} />
                 </div>
-                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} onChange={(za) => setUredjujeZa({ ...uredjujeZa, za })} />
+                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => setUredjujeZa({ ...uredjujeZa, za })} />
                 <div className="btn-red" style={{ marginTop: 6 }}>
                   <button type="button" className="btn mali" onClick={() => spremiZa(pid)}>{t('common.spremi')}</button>
                   <button type="button" className="btn sekund mali" onClick={() => setUredjujeZa(null)}>{t('common.odustani')}</button>
@@ -1052,7 +1094,7 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
-              <RasporedVozila za={s.za || []} kolicina={s.kolicina} onChange={(za) => postaviStavku(i, 'za', za)} />
+              <RasporedVozila za={s.za || []} kolicina={s.kolicina} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
               )}

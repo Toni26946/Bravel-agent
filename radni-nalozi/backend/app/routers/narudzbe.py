@@ -35,7 +35,53 @@ def _out(n: NarudzbaDio) -> dict:
         "stiglo": n.stiglo.isoformat() if n.stiglo else None,
         "obradio": (n.obradio.ime if n.obradio else None),
         "broj_naloga": (n.nalog.broj if n.nalog else None),
+        "primka_id": n.primka_id,
     }
+
+
+def uskladi_s_primkom(db: Session, p) -> None:
+    """Primka spremljena/izmijenjena → narudžbe navedene u rasporedu stavki („za" s
+    `narudzba_id`) postaju „stiglo" i vežu se na primku; GB retka = GB narudžbe.
+    Narudžba koja je maknuta s primke vraća se na „naručeno". (Toni 02.12.2026.)"""
+    sad = datetime.now(timezone.utc)
+    vezane: dict[int, int] = {}
+    stavke = [dict(s) if isinstance(s, dict) else s for s in (p.stavke or [])]
+    mijenjano = False
+    for idx, s in enumerate(stavke):
+        if not isinstance(s, dict):
+            continue
+        nova, promjena = [], False
+        for z in (s.get("za") or []):
+            nid = z.get("narudzba_id") if isinstance(z, dict) else None
+            if nid:
+                n = db.get(NarudzbaDio, int(nid))
+                if n is None:
+                    z = {k: v for k, v in z.items() if k != "narudzba_id"}
+                    promjena = True
+                else:
+                    vezane[n.id] = idx
+                    gb = n.vozilo_gb or None
+                    if z.get("gb") != gb or z.get("skladiste"):
+                        z = {**z, "gb": gb, "skladiste": False}
+                        promjena = True
+            nova.append(z)
+        if promjena:
+            stavke[idx] = {**s, "za": nova}
+            mijenjano = True
+    if mijenjano:
+        p.stavke = stavke
+    for nid, idx in vezane.items():
+        n = db.get(NarudzbaDio, nid)
+        n.status = "stiglo"
+        n.naruceno = n.naruceno or sad
+        n.stiglo = n.stiglo or sad
+        n.primka_id, n.primka_idx = p.id, idx
+    if p.id is not None:
+        for n in db.query(NarudzbaDio).filter(NarudzbaDio.primka_id == p.id).all():
+            if n.id not in vezane:
+                n.primka_id = n.primka_idx = None
+                n.stiglo = None
+                n.status = "naruceno" if n.naruceno else "trazeno"
 
 
 class NarudzbaIn(BaseModel):
