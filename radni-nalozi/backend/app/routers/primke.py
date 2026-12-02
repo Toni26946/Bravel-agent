@@ -545,6 +545,11 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
         if v and not v.isdigit():
             raise HTTPException(status_code=400, detail="Šifra artikla mora biti broj.")
         izmjena["sifra"] = int(v) if v else None
+    if "artikl" in podaci:   # ispravak naziva (npr. AI je u naziv upisao brojeve drugih dokumenata)
+        naziv = " ".join(str(podaci.get("artikl") or "").split())[:300]
+        if not naziv:
+            raise HTTPException(status_code=400, detail="Naziv artikla ne smije biti prazan.")
+        izmjena["artikl"] = naziv
     if "za" in podaci:
         from ..schemas import ocisti_za
         try:
