@@ -192,38 +192,32 @@ export function SkladisteNarudzbe() {
   }
   const prazno = <p className="meta" style={{ margin: '6px 2px' }}>{t('Skladiste.kolPrazno')}</p>
 
+  // Operacije na nalozima koje stoje jer fali dio — kartice u stupcu „Za naručiti"
+  // (Toni 03.12.2026.: bez zasebnog bloka). „Dio stigao" vraća operaciju u rad.
+  const cekaju = dijelovi
+    .map((o) => ({ ...o, opisCist: (o.opis || '').replace(/\s*\[naručen dio:[^\]]*\]\s*/gi, ' ').trim(),
+      dioCist: o.dio && !/^nemam dijelova$/i.test(o.dio.trim()) ? o.dio.trim() : '' }))
+    .filter((o) => !qn || norm([o.gb, o.vozilo, o.kategorija, o.opisCist, o.dioCist].join(' ')).includes(qn))
+  const karticaCeka = (o) => (
+    <div key={'z' + o.zadatak_id} className="karta" style={{ borderLeft: `4px dashed ${NAR_ST.trazeno.c}` }}>
+      <div className="meta" style={{ fontWeight: 700, color: NAR_ST.trazeno.c }}>{t('Skladiste.cekaOperacija')}</div>
+      <div><strong>🚚 GB {o.gb || '—'}</strong><ZadnjiVozac gb={o.gb} />{o.vozilo ? <span className="meta"> · {o.vozilo}</span> : ''}</div>
+      <div style={{ marginTop: 2 }}>{o.kategorija ? <strong>{o.kategorija} — </strong> : ''}{o.opisCist}</div>
+      {o.dioCist && <div style={{ marginTop: 2 }}>{t('Skladiste.trebaDio', { dio: o.dioCist })}</div>}
+      {Array.isArray(o.fotografije) && o.fotografije.length > 0 && (
+        <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+          {o.fotografije.map((f, j) => (<a key={j} href={medijUrl(f)} target="_blank" rel="noreferrer"><img src={medijUrl(f)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--line,#ddd)' }} /></a>))}
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+        <button className="btn mali" title={t('Skladiste.dioStigaoTitle')} onClick={() => dioStigao(o.zadatak_id)}>{t('Skladiste.btnDioStigao')}</button>
+      </div>
+    </div>
+  )
+
   return (
     <Layout naslov={t('skl.narudzbeTab')} siroko>
       {greska && <div className="greska">{greska}</div>}
-
-      {dijelovi.length > 0 && (
-        <div className="karta" style={{ marginBottom: 14, borderLeft: '4px solid var(--narancasta, #b26a00)' }}>
-          <h3 style={{ margin: 0 }}>{t('Skladiste.mehanicarCeka', { n: dijelovi.length })}</h3>
-          <p className="meta" style={{ marginTop: 2 }}>{t('Skladiste.mehanicarPrijavio')}</p>
-          {dijelovi.map((o) => (
-            <div key={o.zadatak_id} className="karta" style={{ padding: 10, marginTop: 8 }}>
-              <div><strong>🚚 GB {o.gb || '—'}</strong>{o.vozilo ? ` · ${o.vozilo}` : ''}<ZadnjiVozac gb={o.gb} /></div>
-              <div style={{ marginTop: 2 }}>{o.kategorija ? <strong>{o.kategorija} — </strong> : ''}{o.opis}</div>
-              <div className="meta" style={{ marginTop: 2 }}>
-                {o.mehanicar ? `🧑‍🔧 ${o.mehanicar}` : t('Skladiste.bezMehanicara')}
-                {o.dio ? t('Skladiste.narucenoDio', { dio: o.dio }) : ''}
-              </div>
-              {Array.isArray(o.fotografije) && o.fotografije.length > 0 && (
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                  {o.fotografije.map((f, j) => (
-                    <a key={j} href={medijUrl(f)} target="_blank" rel="noreferrer">
-                      <img src={medijUrl(f)} alt="" style={{ width: 64, height: 64, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line,#ddd)' }} />
-                    </a>
-                  ))}
-                </div>
-              )}
-              <div className="btn-red" style={{ marginTop: 8 }}>
-                <button className="btn mali" onClick={() => dioStigao(o.zadatak_id)}>{t('Skladiste.dioStigaoVrati')}</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
 
       <p className="meta" style={{ marginTop: 0 }}>{t('Skladiste.narudzbeOpis')}</p>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} style={{ marginBottom: 6 }} />
@@ -231,8 +225,10 @@ export function SkladisteNarudzbe() {
       {data === null ? <Spinner /> : (
         <div className="nabava-stupci">
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.trazeno.c}` }}>
-            <h3>{t('Skladiste.fZaNaruciti', { n: zaNaruciti.length })}</h3>
-            {zaNaruciti.length ? zaNaruciti.map(kartica) : prazno}
+            <h3>{t('Skladiste.fZaNaruciti', { n: zaNaruciti.length + cekaju.length })}</h3>
+            {cekaju.map(karticaCeka)}
+            {zaNaruciti.map(kartica)}
+            {!zaNaruciti.length && !cekaju.length && prazno}
           </section>
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.naruceno.c}` }}>
             <h3>{t('Skladiste.fNaruceno', { n: naruceno.length })}</h3>
