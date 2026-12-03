@@ -40,16 +40,19 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
   const ukupno = brojKol(kolicina)
   const rasporedjeno = (za || []).reduce((a, z) => a + brojKol(z.kolicina), 0)
   const ostatak = Math.max(0, Math.round((ukupno - rasporedjeno) * 1000) / 1000)
+  // Red za vozilo je zadano 1 kom, ne sva količina (Toni 03.12.2026.).
+  const prvi = Math.min(1, ukupno) || 1
   const postavi = (i, polje, v) => ((za || []).length
     ? onChange(za.map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
-    : onChange([{ gb: '', skladiste: false, kolicina: ukupno || 1, [polje]: v }]))
+    : onChange([{ gb: '', skladiste: false, kolicina: prvi, [polje]: v }]))
   // Novi red (Toni 03.12.2026. „mogu odabrati samo jedno vozilo"): prazan raspored ima
-  // prikazni red 0 — on postaje pravi + doda se novi. Kad nema ostatka, novi red uzme 1
-  // od reda s najviše komada, da zbroj ostane jednak količini primke.
+  // prikazni red 0 — on postaje pravi + doda se novi. Vozilo dobije 1 kom, skladište sav
+  // ostatak; kad ostatka nema, novi red uzme 1 od reda s najviše komada.
   const dodaj = (skladiste) => {
-    const redovi = (za || []).length ? za.map((z) => ({ ...z })) : [{ gb: '', skladiste: false, kolicina: ukupno || 1 }]
+    const redovi = (za || []).length ? za.map((z) => ({ ...z })) : [{ gb: '', skladiste: false, kolicina: prvi }]
     const zbroj = redovi.reduce((a, z) => a + brojKol(z.kolicina), 0)
-    let nova = Math.max(0, Math.round((ukupno - zbroj) * 1000) / 1000)
+    const ost = Math.max(0, Math.round((ukupno - zbroj) * 1000) / 1000)
+    let nova = skladiste ? ost : Math.min(1, ost)
     if (nova <= 0) {
       let k = -1
       redovi.forEach((z, j) => {
@@ -90,7 +93,7 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
       </div>
       {/* Prazan raspored: polje za GB odmah spremno (Toni 02.12.2026. „ne možemo upisati GB") —
           prikazuje se kao red 0, pa upisivanje ne gubi fokus kad red postane pravi. */}
-      {((za || []).length ? za : [{ gb: '', skladiste: false, kolicina: ukupno || 1, _prazan: true }]).map((z, i) => (
+      {((za || []).length ? za : [{ gb: '', skladiste: false, kolicina: prvi, _prazan: true }]).map((z, i) => (
         <Fragment key={i}>
         <div className="rv-red">
           {z.narudzba_id
