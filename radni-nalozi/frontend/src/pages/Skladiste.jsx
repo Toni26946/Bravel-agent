@@ -119,6 +119,69 @@ function Cip({ akt, onClick, children }) {
   return <button className={'btn mali' + (akt ? '' : ' sekund')} onClick={onClick} style={{ whiteSpace: 'nowrap' }}>{children}</button>
 }
 
+// „+ Dio za naručiti" bez otvaranja naloga (Toni 03.12.2026.): GB → otvoreni nalog tog
+// vozila; ili s kartice posla koji čeka dio (zadatak) → dio se veže na taj posao.
+function NoviDioForma({ pocetno, onSpremljeno, onOdustani }) {
+  const { t } = useT()
+  const [f, setF] = useState({ gb: '', naziv: '', kataloski: '', kolicina: '1', jmj: 'kom', napomena: '', ...pocetno })
+  const [greska, setGreska] = useState('')
+  const [radi, setRadi] = useState(false)
+  const ref = useRef(null)
+  // Otvoreno s kartice niže na stranici → pomakni ekran na formu.
+  useEffect(() => { if (ref.current) ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
+  const post = (k, v) => setF((x) => ({ ...x, [k]: v }))
+  const spremi = async () => {
+    setGreska('')
+    const kol = parseFloat(String(f.kolicina).replace(',', '.'))
+    if (!f.zadatak_id && !f.gb.trim()) return setGreska(t('Skladiste.ndUpisiGb'))
+    if (!(f.naziv.trim() || f.kataloski.trim() || f.napomena.trim())) return setGreska(t('Skladiste.ndUpisiDio'))
+    if (!(kol > 0)) return setGreska(t('Skladiste.ndKolicina'))
+    setRadi(true)
+    try {
+      await api.novaNarudzba({ gb: f.zadatak_id ? null : f.gb.trim(), zadatak_id: f.zadatak_id || null, naziv: f.naziv.trim() || null,
+        kataloski: f.kataloski.trim() || null, kolicina: kol, jmj: f.jmj.trim() || 'kom', napomena: f.napomena.trim() || null })
+      onSpremljeno()
+    } catch (e) { setGreska(e.message) } finally { setRadi(false) }
+  }
+  return (
+    <div ref={ref} className="karta" style={{ marginBottom: 10, borderLeft: `4px solid ${NAR_ST.trazeno.c}` }}>
+      <h3 style={{ margin: '0 0 6px' }}>{f.zadatak_id ? t('Skladiste.ndNaslovPosao', { gb: f.gb }) : t('Skladiste.ndNaslov')}</h3>
+      {f.zadatak_opis && <p className="meta" style={{ marginTop: 0 }}>⏸ {f.zadatak_opis}</p>}
+      {greska && <div className="greska">{greska}</div>}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {!f.zadatak_id && (
+          <div style={{ flex: '0 1 110px' }}>
+            <label style={{ marginTop: 0 }}>GB</label>
+            <input value={f.gb} onChange={(e) => post('gb', e.target.value)} placeholder="npr. 438" />
+          </div>
+        )}
+        <div style={{ flex: '2 1 220px' }}>
+          <label style={{ marginTop: 0 }}>{t('Skladiste.ndNaziv')}</label>
+          <input value={f.naziv} onChange={(e) => post('naziv', e.target.value)} />
+        </div>
+        <div style={{ flex: '1 1 140px' }}>
+          <label style={{ marginTop: 0 }}>{t('Skladiste.ndKataloski')}</label>
+          <input value={f.kataloski} onChange={(e) => post('kataloski', e.target.value)} />
+        </div>
+        <div style={{ flex: '0 1 80px' }}>
+          <label style={{ marginTop: 0 }}>{t('skl.kolicina')}</label>
+          <input value={f.kolicina} inputMode="decimal" onChange={(e) => post('kolicina', e.target.value)} />
+        </div>
+        <div style={{ flex: '0 1 80px' }}>
+          <label style={{ marginTop: 0 }}>{t('skl.jedinica')}</label>
+          <input value={f.jmj} onChange={(e) => post('jmj', e.target.value)} />
+        </div>
+      </div>
+      <label>{t('Skladiste.ndNapomena')}</label>
+      <input value={f.napomena} onChange={(e) => post('napomena', e.target.value)} />
+      <div className="btn-red" style={{ marginTop: 8 }}>
+        <button className="btn" onClick={spremi} disabled={radi}>{radi ? '…' : t('Skladiste.ndSpremi')}</button>
+        <button className="btn sekund" onClick={onOdustani} disabled={radi}>{t('common.odustani')}</button>
+      </div>
+    </div>
+  )
+}
+
 // === Skladište → Nabava dijelova: praćenje statusa svakog dijela ===
 // Dio upisan u nalogu (mehaničar/voditelj) → skladištar „Naručeno" → „Stiglo".
 // Gore i dijelovi zbog kojih mehaničar čeka (stisnuo „Nemam dijelova").
@@ -129,6 +192,7 @@ export function SkladisteNarudzbe() {
   const [q, setQ] = useState('')
   const [greska, setGreska] = useState('')
   const [dijelovi, setDijelovi] = useState([])       // zadaci koji čekaju dio (mehaničar)
+  const [noviDio, setNoviDio] = useState(null)       // null | {} (po GB) | {zadatak_id, gb, …} (s posla)
   const ucitaj = () => api.narudzbe().then(setData).catch((e) => setGreska(e.message))
   const ucitajDijelove = () => api.cekaDijelove().then((d) => setDijelovi(Array.isArray(d) ? d : [])).catch(() => {})
   useEffect(() => { ucitaj(); ucitajDijelove() }, [])
@@ -138,7 +202,7 @@ export function SkladisteNarudzbe() {
   }
   const dioStigao = async (zid) => {
     setGreska('')
-    try { await api.dioStigao(zid); setDijelovi((p) => p.filter((o) => o.zadatak_id !== zid)) } catch (e) { setGreska(e.message) }
+    try { await api.dioStigao(zid); setDijelovi((p) => p.filter((o) => o.zadatak_id !== zid)); ucitaj() } catch (e) { setGreska(e.message) }
   }
 
   // Tri stupca (Toni 03.12.2026.): za naručiti · naručeno · stiglo. Najstariji traženi gore;
@@ -165,6 +229,9 @@ export function SkladisteNarudzbe() {
           {n.kataloski ? <span className="meta"> · {n.kataloski}</span> : ''}
         </div>
         {n.napomena ? <div className="meta">{n.napomena}</div> : null}
+        {n.zadatak_ceka && n.zadatak_opis && (
+          <div className="meta" style={{ marginTop: 2, fontWeight: 700, color: NAR_ST.trazeno.c }}>{t('Skladiste.posaoCekaOvaj', { opis: n.zadatak_opis })}</div>
+        )}
         <div className="meta" style={{ marginTop: 4 }}>
           {t('Skladiste.trazenoDatum', { datum: dHR(n.trazeno) })}{n.trazio ? ` (${n.trazio})` : ''}
           {n.naruceno ? t('Skladiste.narucenoStrelica', { datum: dHR(n.naruceno) }) : ''}
@@ -185,6 +252,7 @@ export function SkladisteNarudzbe() {
         <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
           {n.status === 'trazeno' && <button className="btn mali" onClick={() => postavi(n.id, 'naruceno')}>{t('Skladiste.btnNaruceno')}</button>}
           {n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
+          {n.status === 'stiglo' && n.zadatak_ceka && <button className="btn mali" title={t('Skladiste.dioStigaoTitle')} onClick={() => dioStigao(n.zadatak_id)}>{t('Skladiste.btnVratiPosao')}</button>}
           {n.status !== 'trazeno' && !gotovo(n) && <button className="btn sekund mali" onClick={() => postavi(n.id, 'trazeno')}>{t('Skladiste.btnVrati')}</button>}
         </div>
       </div>
@@ -194,7 +262,10 @@ export function SkladisteNarudzbe() {
 
   // Operacije na nalozima koje stoje jer fali dio — kartice u stupcu „Za naručiti"
   // (Toni 03.12.2026.: bez zasebnog bloka). „Dio stigao" vraća operaciju u rad.
+  // Posao za koji je dio već upisan ne prikazuje se zasebno — prati ga kartica tog dijela.
+  const vezaniPoslovi = new Set((data || []).filter((n) => n.zadatak_id).map((n) => n.zadatak_id))
   const cekaju = dijelovi
+    .filter((o) => !vezaniPoslovi.has(o.zadatak_id))
     .map((o) => ({ ...o, opisCist: (o.opis || '').replace(/\s*\[naručen dio:[^\]]*\]\s*/gi, ' ').trim(),
       dioCist: o.dio && !/^nemam dijelova$/i.test(o.dio.trim()) ? o.dio.trim() : '' }))
     .filter((o) => !qn || norm([o.gb, o.vozilo, o.kategorija, o.opisCist, o.dioCist].join(' ')).includes(qn))
@@ -210,7 +281,9 @@ export function SkladisteNarudzbe() {
         </div>
       )}
       <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-        <button className="btn mali" title={t('Skladiste.dioStigaoTitle')} onClick={() => dioStigao(o.zadatak_id)}>{t('Skladiste.btnDioStigao')}</button>
+        <button className="btn mali" onClick={() => setNoviDio({ zadatak_id: o.zadatak_id, gb: o.gb || '', naziv: o.dioCist,
+          zadatak_opis: (o.kategorija ? o.kategorija + ' — ' : '') + o.opisCist })}>{t('Skladiste.btnUpisiDio')}</button>
+        <button className="btn sekund mali" title={t('Skladiste.dioStigaoTitle')} onClick={() => dioStigao(o.zadatak_id)}>{t('Skladiste.btnDioStigao')}</button>
       </div>
     </div>
   )
@@ -220,7 +293,14 @@ export function SkladisteNarudzbe() {
       {greska && <div className="greska">{greska}</div>}
 
       <p className="meta" style={{ marginTop: 0 }}>{t('Skladiste.narudzbeOpis')}</p>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} style={{ marginBottom: 6 }} />
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} style={{ margin: 0, flex: 1, minWidth: 0 }} />
+        {!noviDio && <button className="btn" style={{ whiteSpace: 'nowrap', flex: '0 0 auto', width: 'auto' }} onClick={() => setNoviDio({})}>{t('Skladiste.btnNoviDio')}</button>}
+      </div>
+      {noviDio && (
+        <NoviDioForma key={noviDio.zadatak_id || 'gb'} pocetno={noviDio} onOdustani={() => setNoviDio(null)}
+          onSpremljeno={() => { setNoviDio(null); ucitaj(); ucitajDijelove() }} />
+      )}
 
       {data === null ? <Spinner /> : (
         <div className="nabava-stupci">
