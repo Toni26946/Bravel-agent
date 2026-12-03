@@ -815,25 +815,31 @@ def aross_posalji_izdatnicu(p: IzdatnicaSlanjeIn, db: Session = Depends(get_db),
            .order_by(Izdatnica.id).all())
     if not red:
         raise HTTPException(status_code=400, detail="Nema neposlanih dijelova s Apross šifrom.")
+    from ..izdatnice_auto import napomena_izdatnice, po_tipu
     gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
-    broj = f"N{nalog.id}-{red[0].id}"   # jedinstven web broj (nalog + prva stavka)
-    napomena = p.napomena or (f"Radni nalog #{nalog.id}" + (f", GB {gb}" if gb else ""))
-    try:
-        rez = aross.kreiraj_izdatnicu(broj, p.datum, p.sifra_skladista, p.sifra_mjesta_troska,
-                                      [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in red],
-                                      napomena, db=db)
-    except aross.ArossGreska as e:
-        raise HTTPException(status_code=502, detail=str(e))
-    erp = mt = None
-    if isinstance(rez, list) and rez and isinstance(rez[0], dict):
-        erp = rez[0].get("erpBrojIzdatnice")
-        mt = rez[0].get("erpMjestoTroska")
-    if erp is None:
-        raise HTTPException(status_code=502, detail=f"APROSS nije vratio broj izdatnice: {str(rez)[:200]}")
-    for i in red:
-        i.apross_broj = int(erp)
-    db.commit()
-    return {"ok": True, "erp_broj_izdatnice": erp, "erp_mjesto_troska": mt, "stavki": len(red)}
+    osnova = p.napomena or (f"Radni nalog #{nalog.id}" + (f", GB {gb}" if gb else ""))
+    erpovi, mt = [], None
+    # Jedna izdatnica po tipu (utrošeni rezervni dijelovi / osnovno sredstvo).
+    for tip, grupa in po_tipu(red):
+        broj = f"N{nalog.id}-{grupa[0].id}"   # jedinstven web broj (nalog + prva stavka)
+        try:
+            rez = aross.kreiraj_izdatnicu(broj, p.datum, p.sifra_skladista, p.sifra_mjesta_troska,
+                                          [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in grupa],
+                                          napomena_izdatnice(tip, osnova), db=db)
+        except aross.ArossGreska as e:
+            raise HTTPException(status_code=502, detail=str(e))
+        erp = None
+        if isinstance(rez, list) and rez and isinstance(rez[0], dict):
+            erp = rez[0].get("erpBrojIzdatnice")
+            mt = rez[0].get("erpMjestoTroska")
+        if erp is None:
+            raise HTTPException(status_code=502, detail=f"APROSS nije vratio broj izdatnice: {str(rez)[:200]}")
+        for i in grupa:
+            i.apross_broj = int(erp)
+        db.commit()
+        erpovi.append(int(erp))
+    return {"ok": True, "erp_broj_izdatnice": ", ".join(str(e) for e in erpovi),
+            "erp_mjesto_troska": mt, "stavki": len(red)}
 
 
 # ================= GPS uređaji → GB (bravel-agent) =================
