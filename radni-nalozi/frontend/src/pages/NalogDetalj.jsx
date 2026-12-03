@@ -1019,6 +1019,10 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
       izvrsi: () => api.obrisiIzdatnicu(nalogId, id), nakon: ucitaj, naGresku,
     })
   }
+  // Tip izdatnice za Apross (Toni 03.12.2026.): utrošeni rezervni dijelovi / osnovno sredstvo.
+  const promijeniTip = async (id, tip) => {
+    try { await api.tipIzdatnice(nalogId, id, tip); ucitaj() } catch (e) { naGresku(e.message) }
+  }
   const eur = (n) => (n == null ? '—' : Number(n).toLocaleString('hr-HR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €')
   const ukupno = (vidljivo || []).reduce((a, i) => a + (i.iznos || 0), 0)
 
@@ -1119,6 +1123,16 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                 <tr key={i.id} style={{ borderTop: '1px solid var(--line, #eee)' }}>
                   <td style={{ padding: '4px 6px' }}>{i.artikl_naziv}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
                     {i.apross_greska && !i.apross_broj && <div className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.greskaApross', { g: i.apross_greska })}</div>}
+                    <div>
+                      {i.apross_broj
+                        ? <span className="meta">{t('NalogDetalj.tip_' + (i.tip === 'osnovno' ? 'osnovno' : 'dijelovi'))}</span>
+                        : <select value={i.tip === 'osnovno' ? 'osnovno' : 'dijelovi'} aria-label={t('NalogDetalj.tipIzdatnice')} title={t('NalogDetalj.tipIzdatnice')}
+                            onChange={(e) => promijeniTip(i.id, e.target.value)}
+                            style={{ margin: '3px 0 0', padding: '2px 6px', fontSize: 12, width: 'auto', minHeight: 0 }}>
+                            <option value="dijelovi">{t('NalogDetalj.tip_dijelovi')}</option>
+                            <option value="osnovno">{t('NalogDetalj.tip_osnovno')}</option>
+                          </select>}
+                    </div>
                   </td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>

@@ -149,6 +149,7 @@ export const api = {
   izdatnice: (nalogId) => zahtjev(`/nalozi/${nalogId}/izdatnice`),
   dodajIzdatnicu: (nalogId, b) => zahtjev(`/nalozi/${nalogId}/izdatnice`, { method: 'POST', body: b }),
   obrisiIzdatnicu: (nalogId, id) => zahtjev(`/nalozi/${nalogId}/izdatnice/${id}`, { method: 'DELETE' }),
+  tipIzdatnice: (nalogId, id, tip) => zahtjev(`/nalozi/${nalogId}/izdatnice/${id}`, { method: 'PATCH', body: { tip } }),
   predvideniDijelovi: (nalogId) => zahtjev(`/nalozi/${nalogId}/predvideni-dijelovi`),
   ugradiDio: (nalogId, b) => zahtjev(`/nalozi/${nalogId}/ugradi`, { method: 'POST', body: b }),
   skladisniDijelovi: (nalogId) => zahtjev(`/nalozi/${nalogId}/skladisni-dijelovi`),

@@ -26,6 +26,24 @@ _ZAVRSENI = (StatusNaloga.gotov, StatusNaloga.zatvoren)
 _ZAGREB = ZoneInfo("Europe/Zagreb")
 
 
+# Tip izdatnice → naziv koji ide u Apross (Toni 03.12.2026.)
+TIPOVI = {"dijelovi": "Utrošeni rezervni dijelovi", "osnovno": "Osnovno sredstvo"}
+
+
+def tip_izd(i) -> str:
+    return i.tip if getattr(i, "tip", None) in TIPOVI else "dijelovi"
+
+
+def po_tipu(stavke: list) -> list[tuple[str, list]]:
+    """Stavke razvrstane po tipu izdatnice (redoslijed: dijelovi, pa osnovno sredstvo)."""
+    out = []
+    for tip in TIPOVI:
+        grupa = [i for i in stavke if tip_izd(i) == tip]
+        if grupa:
+            out.append((tip, grupa))
+    return out
+
+
 def gb_kljuc(gb) -> str:
     """GB za usporedbu: bez razmaka, velika slova, bez vodećih nula („079" = „79")."""
     s = str(gb or "").strip().upper()
@@ -236,7 +254,8 @@ def _zabiljezi_gresku(db, nalog: Nalog, stavke: list[Izdatnica], greska: str) ->
 
 
 def posalji_nalog(db, nalog: Nalog) -> int | None:
-    """Pošalji sve neposlane stavke naloga kao jednu izdatnicu. Vraća ERP broj ili None."""
+    """Pošalji sve neposlane stavke naloga — jedna izdatnica po tipu (dijelovi / osnovno
+    sredstvo). Vraća ERP broj zadnje poslane ili None."""
     from .routers.integracije import _nadji_mjesto_troska
     red = (db.query(Izdatnica)
            .filter(Izdatnica.nalog_id == nalog.id, Izdatnica.apross_broj.is_(None))
@@ -254,32 +273,45 @@ def posalji_nalog(db, nalog: Nalog) -> int | None:
     if not sa:
         db.commit()
         return None
+    gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
+    zatv = nalog.zatvoren or datetime.now(timezone.utc)
+    if zatv.tzinfo is None:          # SQLite vraća bez zone — u bazi je UTC
+        zatv = zatv.replace(tzinfo=timezone.utc)
+    kad = zatv.astimezone(_ZAGREB).date().isoformat()
     try:
         mt = _nadji_mjesto_troska(db, nalog)
         if not mt:
             raise aross.ArossGreska("mjesto troška (GB) nije pronađeno u Aprossu")
-        gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
-        zatv = nalog.zatvoren or datetime.now(timezone.utc)
-        if zatv.tzinfo is None:          # SQLite vraća bez zone — u bazi je UTC
-            zatv = zatv.replace(tzinfo=timezone.utc)
-        kad = zatv.astimezone(_ZAGREB).date().isoformat()
-        rez = aross.kreiraj_izdatnicu(
-            f"N{nalog.id}-{sa[0].id}", kad, _skladiste_roba(db), int(mt.get("sifra")),
-            [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in sa],
-            f"Radni nalog {nalog.broj}" + (f", GB {gb}" if gb else ""), db=db)
-        erp = rez[0].get("erpBrojIzdatnice") if isinstance(rez, list) and rez and isinstance(rez[0], dict) else None
-        if erp is None:
-            raise aross.ArossGreska(f"Apross nije vratio broj izdatnice: {str(rez)[:150]}")
     except Exception as e:  # noqa: BLE001
         _zabiljezi_gresku(db, nalog, sa, str(e)[:250])
         db.commit()
         return None
-    for i in sa:
-        i.apross_broj = int(erp)
-        i.apross_greska = None
-    db.commit()
-    log.info("Izdatnica naloga %s poslana u Apross: #%s (%d stavki)", nalog.id, erp, len(sa))
-    return int(erp)
+    zadnji = None
+    for tip, grupa in po_tipu(sa):
+        try:
+            rez = aross.kreiraj_izdatnicu(
+                f"N{nalog.id}-{grupa[0].id}", kad, _skladiste_roba(db), int(mt.get("sifra")),
+                [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in grupa],
+                napomena_izdatnice(tip, f"Radni nalog {nalog.broj}" + (f", GB {gb}" if gb else "")), db=db)
+            erp = rez[0].get("erpBrojIzdatnice") if isinstance(rez, list) and rez and isinstance(rez[0], dict) else None
+            if erp is None:
+                raise aross.ArossGreska(f"Apross nije vratio broj izdatnice: {str(rez)[:150]}")
+        except Exception as e:  # noqa: BLE001
+            _zabiljezi_gresku(db, nalog, grupa, str(e)[:250])
+            db.commit()
+            continue
+        for i in grupa:
+            i.apross_broj = int(erp)
+            i.apross_greska = None
+        db.commit()
+        zadnji = int(erp)
+        log.info("Izdatnica naloga %s (%s) poslana u Apross: #%s (%d stavki)", nalog.id, tip, erp, len(grupa))
+    return zadnji
+
+
+def napomena_izdatnice(tip: str, tekst: str) -> str:
+    """Tip izdatnice ide na početak napomene u Aprossu („Osnovno sredstvo · Radni nalog …")."""
+    return f"{TIPOVI.get(tip, TIPOVI['dijelovi'])} · {tekst}"
 
 
 def obradi() -> int:

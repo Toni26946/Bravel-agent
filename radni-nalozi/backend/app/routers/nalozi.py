@@ -1385,6 +1385,11 @@ class IzdatnicaIn(BaseModel):
     jmj: str = "kom"
     kolicina: float = 1
     cijena: float | None = None
+    tip: str = "dijelovi"          # dijelovi | osnovno (osnovno sredstvo)
+
+
+class IzdatnicaTipIn(BaseModel):
+    tip: str
 
 
 def _izd_out(i: Izdatnica) -> dict:
@@ -1394,7 +1399,7 @@ def _izd_out(i: Izdatnica) -> dict:
         "kataloski": i.kataloski, "jmj": i.jmj, "kolicina": i.kolicina,
         "cijena": i.cijena, "iznos": iznos, "vozilo_gb": i.vozilo_gb,
         "apross_broj": i.apross_broj, "apross_greska": i.apross_greska,
-        "s_primke": bool(i.primka_id),
+        "s_primke": bool(i.primka_id), "tip": i.tip or "dijelovi",
         "kreiran": i.kreiran.isoformat() if i.kreiran else None,
         "kreirao": (i.kreirao.ime if i.kreirao else None),
     }
@@ -1418,11 +1423,33 @@ def izdatnica_dodaj(nalog_id: int, p: IzdatnicaIn, korisnik: Korisnik = Depends(
         raise HTTPException(status_code=400, detail="Naziv artikla je obavezan.")
     if (p.kolicina or 0) <= 0:
         raise HTTPException(status_code=400, detail="Količina mora biti veća od 0.")
+    from ..izdatnice_auto import TIPOVI
+    if p.tip not in TIPOVI:
+        raise HTTPException(status_code=400, detail="Nepoznat tip izdatnice.")
     gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
     i = Izdatnica(nalog_id=nalog_id, vozilo_gb=gb, artikl_sifra=p.artikl_sifra,
                   artikl_naziv=naziv, kataloski=p.kataloski, jmj=(p.jmj or "kom"),
-                  kolicina=float(p.kolicina), cijena=p.cijena, kreirao_id=korisnik.id)
+                  kolicina=float(p.kolicina), cijena=p.cijena, kreirao_id=korisnik.id, tip=p.tip)
     db.add(i)
+    db.commit()
+    db.refresh(i)
+    return _izd_out(i)
+
+
+@router.patch("/{nalog_id}/izdatnice/{izd_id}")
+def izdatnica_tip(nalog_id: int, izd_id: int, p: IzdatnicaTipIn,
+                  korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
+    """Promjena tipa izdatnice (utrošeni rezervni dijelovi / osnovno sredstvo) dok nije u Aprossu."""
+    from ..izdatnice_auto import TIPOVI
+    _dohvati_ovlasten(db, nalog_id, korisnik)
+    i = db.get(Izdatnica, izd_id)
+    if not i or i.nalog_id != nalog_id:
+        raise HTTPException(status_code=404, detail="Izdatnica ne postoji")
+    if p.tip not in TIPOVI:
+        raise HTTPException(status_code=400, detail="Nepoznat tip izdatnice.")
+    if i.apross_broj:
+        raise HTTPException(status_code=409, detail=f"Već poslano u Apross (izdatnica #{i.apross_broj}) — tip se ne može mijenjati.")
+    i.tip = p.tip
     db.commit()
     db.refresh(i)
     return _izd_out(i)

@@ -509,6 +509,9 @@ class Izdatnica(Base):
     # Ako je dio „ugrađen" s primke (naručen za ovaj GB): koja primka i stavka.
     primka_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     primka_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Tip izdatnice (Toni 03.12.2026.): „dijelovi" = utrošeni rezervni dijelovi,
+    # „osnovno" = osnovno sredstvo. Različiti tipovi idu u Apross kao zasebne izdatnice.
+    tip: Mapped[str] = mapped_column(String(20), default="dijelovi")
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 

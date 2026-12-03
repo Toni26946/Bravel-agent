@@ -28,6 +28,7 @@ _STUPCI = [
     ("izdatnice", "primka_id", "INTEGER"),
     ("izdatnice", "primka_idx", "INTEGER"),
     ("izdatnice", "apross_greska", "TEXT"),
+    ("izdatnice", "tip", "VARCHAR(20) DEFAULT 'dijelovi'"),
     ("narudzbe_dijelovi", "primka_id", "INTEGER"),
     ("narudzbe_dijelovi", "primka_idx", "INTEGER"),
     ("korisnici", "odsutnost_vrsta", "VARCHAR(20)"),
