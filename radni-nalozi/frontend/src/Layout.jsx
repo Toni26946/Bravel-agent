@@ -141,7 +141,7 @@ export default function Layout({ naslov, nazad, children, akcija }) {
       { do: '/testovi-kocnica', ikona: '🛞', txt: t('tab.testoviKocnica') },
     ],
   })
-  // Skladište (grupa): Stanje · Primke · Izdatnice · Naručeni dijelovi · Evidencija dijelova.
+  // Skladište (grupa): Stanje · Primke · Izdatnice · Nabava dijelova · Evidencija dijelova.
   const grupaSkladiste = () => ({
     grupa: 'skladiste', ikona: '📦', txt: t('tab.skladiste'),
     djeca: [
