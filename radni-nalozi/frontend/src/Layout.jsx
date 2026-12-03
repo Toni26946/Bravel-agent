@@ -15,7 +15,7 @@ const NAV_RED = [
   '/imenik', '/profil',
 ]
 
-export default function Layout({ naslov, nazad, children, akcija }) {
+export default function Layout({ naslov, nazad, children, akcija, siroko = false }) {
   const { korisnik } = useAuth()
   const { t } = useT()
   const nav = useNavigate()
@@ -311,7 +311,7 @@ export default function Layout({ naslov, nazad, children, akcija }) {
         })}
       </nav>
       {navOtvoren && <div className="nav-backdrop" onClick={toggleNav} />}
-      <main className="sadrzaj">{children}</main>
+      <main className={'sadrzaj' + (siroko ? ' siroko' : '')}>{children}</main>
       {prikaziPlus && (
         <button className="fab-novi" onClick={() => nav('/nalozi/novi')} title={t('noviNalog.title')} aria-label={t('noviNalog.title')}>
           +

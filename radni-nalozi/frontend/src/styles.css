@@ -676,6 +676,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
     padding: 28px 28px 40px;
     max-width: 940px; width: 100%; margin: 0 auto;
   }
+  /* Stranice sa stupcima (npr. Nabava dijelova) smiju šire */
+  .sadrzaj.siroko { max-width: 1440px; }
 
   .fab { bottom: 28px; right: 28px; }
 
@@ -1056,3 +1058,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .pvz-glavno { font-weight: 600; }
 .vz-vozac-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .vz-vozac-btn:hover { text-decoration: underline; }
+
+/* --- Nabava dijelova: tri stupca (za naručiti · naručeno · stiglo) ---------- */
+.nabava-stupci { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; margin-top: 8px; }
+@media (min-width: 1000px) { .nabava-stupci { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.nabava-stupac { background: var(--kartica-pozadina, #f8fafc); border: 1px solid var(--rub, #e5e7eb); border-radius: 12px; padding: 10px; min-width: 0; }
+.nabava-stupac > h3 { margin: 0 0 4px; font-size: 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.nabava-stupac .karta { margin-top: 8px; padding: 10px; }

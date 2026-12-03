@@ -119,13 +119,13 @@ function Cip({ akt, onClick, children }) {
   return <button className={'btn mali' + (akt ? '' : ' sekund')} onClick={onClick} style={{ whiteSpace: 'nowrap' }}>{children}</button>
 }
 
-// === Skladište → Naručeni dijelovi: praćenje statusa svakog dijela ===
+// === Skladište → Nabava dijelova: praćenje statusa svakog dijela ===
 // Dio upisan u nalogu (mehaničar/voditelj) → skladištar „Naručeno" → „Stiglo".
 // Gore i dijelovi zbog kojih mehaničar čeka (stisnuo „Nemam dijelova").
 export function SkladisteNarudzbe() {
   const { t } = useT()
   const [data, setData] = useState(null)
-  const [filter, setFilter] = useState('otvoreno')   // otvoreno | trazeno | naruceno | stiglo | sve
+  const [vidiGotovo, setVidiGotovo] = useState(false)   // ugrađeni / u Aprossu (stupac Stiglo)
   const [q, setQ] = useState('')
   const [greska, setGreska] = useState('')
   const [dijelovi, setDijelovi] = useState([])       // zadaci koji čekaju dio (mehaničar)
@@ -141,18 +141,59 @@ export function SkladisteNarudzbe() {
     try { await api.dioStigao(zid); setDijelovi((p) => p.filter((o) => o.zadatak_id !== zid)) } catch (e) { setGreska(e.message) }
   }
 
-  const svi = data || []
-  const brojSt = (s) => svi.filter((n) => n.status === s).length
+  // Tri stupca (Toni 03.12.2026.): za naručiti · naručeno · stiglo. Najstariji traženi gore;
+  // u „Stiglo" gore dijelovi koji još nisu ugrađeni, ugrađeni/u Aprossu skupljeni dolje.
   const qn = norm(q.trim())
-  const RED = { trazeno: 0, naruceno: 1, stiglo: 2 }
-  const vidljive = svi
-    .filter((n) => filter === 'sve' || (filter === 'otvoreno' ? n.status !== 'stiglo' : n.status === filter))
+  const svi = (data || [])
     .filter((n) => !qn || norm([n.vozilo_gb, n.naziv, n.kataloski, n.broj_naloga, n.napomena, n.trazio].join(' ')).includes(qn))
-    .sort((a, b) => (RED[a.status] - RED[b.status])
-      || (a.status === 'stiglo' ? (b.stiglo || '').localeCompare(a.stiglo || '') : (a.trazeno || '').localeCompare(b.trazeno || '')))
+  const poTrazenju = (a, b) => (a.trazeno || '').localeCompare(b.trazeno || '')
+  const zaNaruciti = svi.filter((n) => n.status === 'trazeno').sort(poTrazenju)
+  const naruceno = svi.filter((n) => n.status === 'naruceno').sort((a, b) => (a.naruceno || a.trazeno || '').localeCompare(b.naruceno || b.trazeno || ''))
+  const stiglo = svi.filter((n) => n.status === 'stiglo').sort((a, b) => (b.stiglo || '').localeCompare(a.stiglo || ''))
+  const gotovo = (n) => n.faza === 'ugradjeno' || n.faza === 'apross'
+  const stigloCeka = stiglo.filter((n) => !gotovo(n))
+  const stigloGotovo = stiglo.filter(gotovo)
+
+  const kartica = (n) => {
+    const st = NAR_ST[n.status] || NAR_ST.trazeno
+    const dana = n.status === 'trazeno' ? danaOd(n.trazeno) : n.status === 'naruceno' ? danaOd(n.naruceno || n.trazeno) : null
+    return (
+      <div key={n.id} className="karta" style={{ borderLeft: `4px solid ${st.c}` }}>
+        <div><strong>🚚 GB {n.vozilo_gb || '—'}</strong><ZadnjiVozac gb={n.vozilo_gb} />{n.broj_naloga ? <span className="meta"> · {n.broj_naloga}</span> : ''}</div>
+        <div style={{ marginTop: 2 }}>
+          <strong>{broj(n.kolicina)} {n.jmj}</strong> · {n.naziv || t('Skladiste.bezNaziva')}
+          {n.kataloski ? <span className="meta"> · {n.kataloski}</span> : ''}
+        </div>
+        {n.napomena ? <div className="meta">{n.napomena}</div> : null}
+        <div className="meta" style={{ marginTop: 4 }}>
+          {t('Skladiste.trazenoDatum', { datum: dHR(n.trazeno) })}{n.trazio ? ` (${n.trazio})` : ''}
+          {n.naruceno ? t('Skladiste.narucenoStrelica', { datum: dHR(n.naruceno) }) : ''}
+          {n.stiglo ? t('Skladiste.stiglo', { datum: dHR(n.stiglo) }) : ''}
+          {n.primka_id ? <Link to="/skladiste/primke" className="meta"> · 📥 {t('Skladiste.poPrimki')}</Link> : ''}
+        </div>
+        {dana != null && (
+          <div className="meta" style={{ fontWeight: 700, color: dana >= 5 ? 'var(--crveno, #c00)' : undefined }}>
+            {dana === 1 ? t('Skladiste.cekaDan', { n: dana }) : t('Skladiste.cekaDana', { n: dana })}
+          </div>
+        )}
+        {(n.fotografije || []).length > 0 && (
+          <div style={{ display: 'flex', gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+            {n.fotografije.map((f, j) => (<a key={j} href={medijUrl(f)} target="_blank" rel="noreferrer"><img src={medijUrl(f)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--line,#ddd)' }} /></a>))}
+          </div>
+        )}
+        {n.status === 'stiglo' && <FazaDijela n={n} />}
+        <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          {n.status === 'trazeno' && <button className="btn mali" onClick={() => postavi(n.id, 'naruceno')}>{t('Skladiste.btnNaruceno')}</button>}
+          {n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
+          {n.status !== 'trazeno' && !gotovo(n) && <button className="btn sekund mali" onClick={() => postavi(n.id, 'trazeno')}>{t('Skladiste.btnVrati')}</button>}
+        </div>
+      </div>
+    )
+  }
+  const prazno = <p className="meta" style={{ margin: '6px 2px' }}>{t('Skladiste.kolPrazno')}</p>
 
   return (
-    <Layout naslov={t('skl.narudzbeTab')}>
+    <Layout naslov={t('skl.narudzbeTab')} siroko>
       {greska && <div className="greska">{greska}</div>}
 
       {dijelovi.length > 0 && (
@@ -185,56 +226,32 @@ export function SkladisteNarudzbe() {
       )}
 
       <p className="meta" style={{ marginTop: 0 }}>{t('Skladiste.narudzbeOpis')}</p>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
-        <Cip akt={filter === 'otvoreno'} onClick={() => setFilter('otvoreno')}>{t('Skladiste.fOtvoreno', { n: brojSt('trazeno') + brojSt('naruceno') })}</Cip>
-        <Cip akt={filter === 'trazeno'} onClick={() => setFilter('trazeno')}>{t('Skladiste.fZaNaruciti', { n: brojSt('trazeno') })}</Cip>
-        <Cip akt={filter === 'naruceno'} onClick={() => setFilter('naruceno')}>{t('Skladiste.fNaruceno', { n: brojSt('naruceno') })}</Cip>
-        <Cip akt={filter === 'stiglo'} onClick={() => setFilter('stiglo')}>{t('Skladiste.fStiglo', { n: brojSt('stiglo') })}</Cip>
-        <Cip akt={filter === 'sve'} onClick={() => setFilter('sve')}>{t('Skladiste.fSve', { n: svi.length })}</Cip>
-      </div>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} style={{ marginBottom: 6 }} />
 
-      {data === null ? <Spinner /> : vidljive.length === 0 ? <p className="meta">{t('Skladiste.nemaDijelovaPrikaz')}</p> : vidljive.map((n) => {
-        const st = NAR_ST[n.status] || NAR_ST.trazeno
-        const dana = n.status !== 'stiglo' ? danaOd(n.trazeno) : null
-        return (
-          <div key={n.id} className="karta" style={{ padding: 10, marginTop: 8, borderLeft: `4px solid ${st.c}` }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-              <div style={{ minWidth: 0 }}>
-                <div><strong>🚚 GB {n.vozilo_gb || '—'}</strong><ZadnjiVozac gb={n.vozilo_gb} />{n.broj_naloga ? <span className="meta"> · {n.broj_naloga}</span> : ''}</div>
-                <div style={{ marginTop: 2 }}>
-                  <strong>{broj(n.kolicina)} {n.jmj}</strong> · {n.naziv || t('Skladiste.bezNaziva')}
-                  {n.kataloski ? <span className="meta"> · {n.kataloski}</span> : ''}
-                </div>
-                {n.napomena ? <div className="meta">{n.napomena}</div> : null}
-                <div className="meta" style={{ marginTop: 4 }}>
-                  {t('Skladiste.trazenoDatum', { datum: dHR(n.trazeno) })}{n.trazio ? ` (${n.trazio})` : ''}
-                  {n.naruceno ? t('Skladiste.narucenoStrelica', { datum: dHR(n.naruceno) }) : ''}
-                  {n.stiglo ? t('Skladiste.stiglo', { datum: dHR(n.stiglo) }) : ''}
-                  {n.primka_id ? <Link to="/skladiste/primke" className="meta"> · 📥 {t('Skladiste.poPrimki')}</Link> : ''}
-                  {n.obradio ? ` · ${n.obradio}` : ''}
-                </div>
-                {dana != null && (
-                  <div className="meta" style={{ fontWeight: 700, color: dana >= 5 ? 'var(--crveno, #c00)' : undefined }}>
-                    {dana === 1 ? t('Skladiste.cekaDan', { n: dana }) : t('Skladiste.cekaDana', { n: dana })}
-                  </div>
-                )}
-                {(n.fotografije || []).length > 0 && (
-                  <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
-                    {n.fotografije.map((f, j) => (<a key={j} href={medijUrl(f)} target="_blank" rel="noreferrer"><img src={medijUrl(f)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--line,#ddd)' }} /></a>))}
-                  </div>
-                )}
+      {data === null ? <Spinner /> : (
+        <div className="nabava-stupci">
+          <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.trazeno.c}` }}>
+            <h3>{t('Skladiste.fZaNaruciti', { n: zaNaruciti.length })}</h3>
+            {zaNaruciti.length ? zaNaruciti.map(kartica) : prazno}
+          </section>
+          <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.naruceno.c}` }}>
+            <h3>{t('Skladiste.fNaruceno', { n: naruceno.length })}</h3>
+            {naruceno.length ? naruceno.map(kartica) : prazno}
+          </section>
+          <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.stiglo.c}` }}>
+            <h3>{t('Skladiste.fStiglo', { n: stiglo.length })}</h3>
+            {stigloCeka.length ? stigloCeka.map(kartica) : (stigloGotovo.length ? null : prazno)}
+            {stigloGotovo.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <button type="button" className="btn sekund mali" onClick={() => setVidiGotovo(!vidiGotovo)}>
+                  {vidiGotovo ? '▾' : '▸'} {t('Skladiste.kolUgradjeno', { n: stigloGotovo.length })}
+                </button>
+                {vidiGotovo && stigloGotovo.map(kartica)}
               </div>
-            </div>
-            <FazaDijela n={n} />
-            <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-              {n.status === 'trazeno' && <button className="btn mali" onClick={() => postavi(n.id, 'naruceno')}>{t('Skladiste.btnNaruceno')}</button>}
-              {n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
-              {n.status !== 'trazeno' && <button className="btn sekund mali" onClick={() => postavi(n.id, 'trazeno')}>{t('Skladiste.btnVrati')}</button>}
-            </div>
-          </div>
-        )
-      })}
+            )}
+          </section>
+        </div>
+      )}
     </Layout>
   )
 }
