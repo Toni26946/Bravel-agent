@@ -43,7 +43,25 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
   const postavi = (i, polje, v) => ((za || []).length
     ? onChange(za.map((z, j) => (j === i ? { ...z, [polje]: v } : z)))
     : onChange([{ gb: '', skladiste: false, kolicina: ukupno || 1, [polje]: v }]))
-  const dodaj = (skladiste) => onChange([...(za || []), { gb: '', skladiste, kolicina: ostatak || 1 }])
+  // Novi red (Toni 03.12.2026. „mogu odabrati samo jedno vozilo"): prazan raspored ima
+  // prikazni red 0 — on postaje pravi + doda se novi. Kad nema ostatka, novi red uzme 1
+  // od reda s najviše komada, da zbroj ostane jednak količini primke.
+  const dodaj = (skladiste) => {
+    const redovi = (za || []).length ? za.map((z) => ({ ...z })) : [{ gb: '', skladiste: false, kolicina: ukupno || 1 }]
+    const zbroj = redovi.reduce((a, z) => a + brojKol(z.kolicina), 0)
+    let nova = Math.max(0, Math.round((ukupno - zbroj) * 1000) / 1000)
+    if (nova <= 0) {
+      let k = -1
+      redovi.forEach((z, j) => {
+        if (!z.narudzba_id && brojKol(z.kolicina) > 1 && (k < 0 || brojKol(z.kolicina) > brojKol(redovi[k].kolicina))) k = j
+      })
+      if (k >= 0) {
+        redovi[k] = { ...redovi[k], kolicina: Math.round((brojKol(redovi[k].kolicina) - 1) * 1000) / 1000 }
+        nova = 1
+      }
+    }
+    onChange([...redovi, { gb: '', skladiste, kolicina: nova }])
+  }
   // Dio stigao po narudžbi s kartice „Naručeni dijelovi" → GB i količina iz narudžbe.
   const nar = (id) => narudzbe.find((n) => n.id === id)
   const koristene = new Set((za || []).map((z) => z.narudzba_id).filter(Boolean))
