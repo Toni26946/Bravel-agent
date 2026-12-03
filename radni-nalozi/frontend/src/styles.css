@@ -1071,3 +1071,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; font-size: 13px; }
 .rv-predlog > span { color: #b45309; font-weight: 700; }
 .rv-predlog .btn { white-space: normal; text-align: left; }
+.rv-jed { align-self: center; white-space: nowrap; }

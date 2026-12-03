@@ -34,7 +34,7 @@ const slicnost = (artikl, n) => {
   return _rijeci(artikl).filter((w) => tekst.includes(w)).length
 }
 
-export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl = '' }) {
+export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl = '', jedinica = 'kom' }) {
   const { t } = useT()
   const [biram, setBiram] = useState(false)
   const ukupno = brojKol(kolicina)
@@ -83,6 +83,8 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
                 onChange={(e) => postavi(i, 'gb', e.target.value.toUpperCase())} />}
           <input type="text" inputMode="decimal" value={z.kolicina} className="rv-kol" aria-label={t('skl.kolicina')}
             onChange={(e) => postavi(i, 'kolicina', e.target.value.replace(/[^0-9.,]/g, ''))} />
+          {/* Jedinica uz količinu — da se vidi da je to broj komada (Toni 03.12.2026. „kaj znači 500?") */}
+          <span className="meta rv-jed">{String(jedinica || 'kom').toLowerCase()}</span>
           {!z._prazan && <button type="button" className="btn sekund mali" onClick={() => onChange((za || []).filter((_, j) => j !== i))} title={t('skl.makni')}>✕</button>}
         </div>
         {!z.narudzba_id && !z.skladiste && zaGb(z.gb).length > 0 && (
@@ -1077,7 +1079,7 @@ export function SkladistePrimke() {
                     style={{ margin: 0, flex: '0 1 120px', minWidth: 0 }}
                     onChange={(e) => setUredjujeZa({ ...uredjujeZa, sifra: e.target.value.replace(/[^0-9]/g, '') })} />
                 </div>
-                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => setUredjujeZa({ ...uredjujeZa, za })} />
+                <RasporedVozila za={uredjujeZa.za} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => setUredjujeZa({ ...uredjujeZa, za })} />
                 <div className="btn-red" style={{ marginTop: 6 }}>
                   <button type="button" className="btn mali" onClick={() => spremiZa(pid)}>{t('common.spremi')}</button>
                   <button type="button" className="btn sekund mali" onClick={() => setUredjujeZa(null)}>{t('common.odustani')}</button>
@@ -1270,7 +1272,7 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
-              <RasporedVozila za={s.za || []} kolicina={s.kolicina} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
+              <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
               )}
