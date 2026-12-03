@@ -1065,3 +1065,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .nabava-stupac { background: var(--kartica-pozadina, #f8fafc); border: 1px solid var(--rub, #e5e7eb); border-radius: 12px; padding: 10px; min-width: 0; }
 .nabava-stupac > h3 { margin: 0 0 4px; font-size: 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
 .nabava-stupac .karta { margin-top: 8px; padding: 10px; }
+
+/* Primka: prijedlog narudžbe po GB-u ispod reda rasporeda */
+.rv-predlog { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 6px; padding: 6px 8px;
+  background: #fff7ed; border: 1px solid #fdba74; border-radius: 8px; font-size: 13px; }
+.rv-predlog > span { color: #b45309; font-weight: 700; }
+.rv-predlog .btn { white-space: normal; text-align: left; }

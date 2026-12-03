@@ -18,6 +18,15 @@ export const zaCisto = (za) => (za || [])
   .filter((z) => (z.gb || z.skladiste) && z.kolicina > 0)
 export const zaOpis = (za) => (za || []).map((z) => `${z.narudzba_id ? '🛒' : ''}${z.skladiste ? '📦' : z.gb} ×${String(z.kolicina).replace('.', ',')}`).join(' · ')
 
+// GB za usporedbu: velika slova, bez razmaka i vodećih nula („0243" = „243").
+const gbKljuc = (gb) => String(gb || '').toUpperCase().replace(/\s+/g, '').replace(/^0+(?=\d)/, '')
+// Ima li stavka primke GB za koji postoji naručeni dio, a nije povezan (podsjetnik u tablici).
+export const nepovezanaNarudzba = (s, narudzbe) => {
+  const vezane = new Set((s.za || []).map((z) => z.narudzba_id).filter(Boolean))
+  return (s.za || []).some((z) => !z.narudzba_id && !z.skladiste && z.gb
+    && (narudzbe || []).some((n) => n.status !== 'stiglo' && !vezane.has(n.id) && gbKljuc(n.vozilo_gb) === gbKljuc(z.gb)))
+}
+
 // Narudžbe najsličnije nazivu artikla prve (riječi od 3+ slova u nazivu / kataloškom / napomeni).
 const _rijeci = (s) => norm(s || '').split(/[^a-z0-9]+/).filter((w) => w.length >= 3)
 const slicnost = (artikl, n) => {
@@ -45,6 +54,12 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
     onChange([...(za || []), { gb: n.vozilo_gb || '', skladiste: false, kolicina: Math.min(n.kolicina || 1, ostatak || n.kolicina || 1), narudzba_id: n.id }])
     setBiram(false)
   }
+  // Prijedlog PO GB-u (Toni 03.12.2026.): upisan GB, a za to vozilo postoji naručeni dio →
+  // „Poveži" (naziv s primke i s narudžbe ne moraju biti isti).
+  const zaGb = (gb) => (gb ? slobodne.filter(({ n }) => gbKljuc(n.vozilo_gb) === gbKljuc(gb)) : [])
+  const povezi = (i, n, prazan) => (prazan
+    ? onChange([{ gb: n.vozilo_gb || '', skladiste: false, kolicina: ukupno || 1, narudzba_id: n.id }])
+    : onChange(za.map((z, j) => (j === i ? { ...z, gb: n.vozilo_gb || z.gb, narudzba_id: n.id } : z))))
   return (
     <div className="raspored-vozila" title={t('Skladiste.zaGbTitle')}>
       <div className="rv-naslov">
@@ -58,7 +73,8 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
       {/* Prazan raspored: polje za GB odmah spremno (Toni 02.12.2026. „ne možemo upisati GB") —
           prikazuje se kao red 0, pa upisivanje ne gubi fokus kad red postane pravi. */}
       {((za || []).length ? za : [{ gb: '', skladiste: false, kolicina: ukupno || 1, _prazan: true }]).map((z, i) => (
-        <div key={i} className="rv-red">
+        <Fragment key={i}>
+        <div className="rv-red">
           {z.narudzba_id
             ? <span className="rv-skl rv-nar" title={t('Skladiste.izNarudzbeTitle')}>🛒 GB {z.gb}{nar(z.narudzba_id) ? ` · ${nar(z.narudzba_id).naziv || nar(z.narudzba_id).kataloski || ''}` : ''}</span>
             : z.skladiste
@@ -69,6 +85,17 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
             onChange={(e) => postavi(i, 'kolicina', e.target.value.replace(/[^0-9.,]/g, ''))} />
           {!z._prazan && <button type="button" className="btn sekund mali" onClick={() => onChange((za || []).filter((_, j) => j !== i))} title={t('skl.makni')}>✕</button>}
         </div>
+        {!z.narudzba_id && !z.skladiste && zaGb(z.gb).length > 0 && (
+          <div className="rv-predlog">
+            <span>{t('Skladiste.zaGbNaruceno', { gb: z.gb })}</span>
+            {zaGb(z.gb).map(({ n }) => (
+              <button key={n.id} type="button" className="btn mali" onClick={() => povezi(i, n, z._prazan)}>
+                🛒 {n.naziv || n.kataloski || t('Skladiste.bezNaziva')} ×{String(n.kolicina).replace('.', ',')} · {t('Skladiste.povezi')}
+              </button>
+            ))}
+          </div>
+        )}
+        </Fragment>
       ))}
       <div className="rv-gumbi">
         <button type="button" className="btn sekund mali" onClick={() => dodaj(false)}>{t('Skladiste.dodajVozilo')}</button>
@@ -1030,6 +1057,9 @@ export function SkladistePrimke() {
             <td className="num">{redIznos(s) != null ? eur(redIznos(s)) : ''}</td>
             <td style={{ whiteSpace: 'nowrap' }}>
               {zaOpis(s.za) || <span className="meta">—</span>}{' '}
+              {nepovezanaNarudzba(s, narudzbe) && (
+                <span title={t('Skladiste.imaNarudzbuTitle')} style={{ color: '#b45309', fontWeight: 700 }}>{t('Skladiste.imaNarudzbu')} </span>
+              )}
               <button type="button" className="btn sekund mali" style={{ padding: '2px 8px', minHeight: 0 }}
                 title={t('Skladiste.urediRaspored')}
                 onClick={() => setUredjujeZa(uredjujeZa?.idx === i ? null : { idx: i, sifra: s.sifra ?? '', artikl: s.artikl || '', za: (s.za || []).map((z) => ({ ...z })) })}>✏️</button>
