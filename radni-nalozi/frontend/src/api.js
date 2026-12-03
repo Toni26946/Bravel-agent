@@ -279,6 +279,8 @@ export const api = {
   arossZalihe: ({ nule = 0, osvjezi = 0 } = {}) => zahtjev(`/integracije/aross/zalihe?nule=${nule}&osvjezi=${osvjezi}`),
   arossSkladistaPopis: () => zahtjev('/integracije/aross/skladista'),
   arossPartneri: (q = '') => zahtjev(`/integracije/aross/partneri?q=${encodeURIComponent(q)}`),
+  arossPartnerUskladi: (naziv = '') => zahtjev(`/integracije/aross/partneri/uskladi?naziv=${encodeURIComponent(naziv)}`),
+  uskladiDobavljace: () => zahtjev('/primke/uskladi-dobavljace', { method: 'POST' }),
   arossArtikliTrazi: (q = '') => zahtjev(`/integracije/aross/artikli?q=${encodeURIComponent(q)}`),
   arossPosaljiPrimku: (b) => zahtjev('/integracije/aross/primka', { method: 'POST', body: b }),
   arossPonistiPrimku: (id) => zahtjev(`/integracije/aross/primka/${id}/ponisti`, { method: 'POST' }),

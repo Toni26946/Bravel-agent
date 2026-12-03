@@ -189,10 +189,11 @@ SUSTAV_OTPREMNICA = (
     "otpremnica / dostavnica / račun dobavljača (hrvatski ili strani jezik). Ako je više slika, "
     "to su UZASTOPNE STRANICE ISTOG dokumenta (npr. 'Stranica 1/4') — obradi ih kao cjelinu. "
     "Vrati ISKLJUČIVO valjani JSON, bez teksta okolo, točno ovog oblika:\n"
-    '{"dobavljac": string|null, "broj_otpremnice": string|null, "datum": string|null, '
+    '{"dobavljac": string|null, "dobavljac_oib": string|null, "broj_otpremnice": string|null, "datum": string|null, '
     '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null}]}\n'
     "Pravila:\n"
     "- dobavljac: tvrtka koja ISPORUČUJE robu (pošiljatelj/dobavljač, obično uz logo na vrhu), NE primatelj/kupac. Ako ne piše → null.\n"
+    "- dobavljac_oib: OIB (11 znamenki) ili PDV/VAT broj DOBAVLJAČA, NE kupca (Bravel d.o.o., OIB 22560308450 je kupac). Ako ga nema → null.\n"
     "- broj_otpremnice: broj dokumenta (otpremnice/dostavnice/računa). Ako ga nema → null.\n"
     "- datum: datum dokumenta (datum izdavanja/otpreme) u formatu DD.MM.GGGG. Ako ga nema → null.\n"
     "- stavke: stavke robe iz tablice, SVE sa SVIH stranica, istim redoslijedom.\n"

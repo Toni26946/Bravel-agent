@@ -470,6 +470,9 @@ class Primka(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     dobavljac: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Šifra poslovnog partnera u Aprossu — dobavljač mora biti POSTOJEĆI partner (Toni 03.12.2026.),
+    # a ne naziv kako ga je AI pročitao. `dobavljac` je tada točan Apross naziv.
+    dobavljac_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)
     broj_otpremnice: Mapped[str | None] = mapped_column(String(100), nullable=True)
     datum: Mapped[date | None] = mapped_column(Date, nullable=True)   # datum otpremnice
     napomena: Mapped[str | None] = mapped_column(Text, nullable=True)

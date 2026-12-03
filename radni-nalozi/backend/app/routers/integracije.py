@@ -351,12 +351,28 @@ def aross_partneri(q: str = Query(default="", max_length=100),
         svi = _partneri(db)
     except aross.ArossGreska as e:
         raise HTTPException(status_code=502, detail=str(e))
-    s = q.strip().lower()
-    if s:
-        svi = [p for p in svi if s in (p.get("naziv") or "").lower()
-               or s in str(p.get("oib") or "").lower() or s in (p.get("mjesto") or "").lower()]
-    svi = sorted(svi, key=lambda p: (p.get("naziv") or "").lower())[:limit]
+    # Bez kvačica, interpunkcije i razmaka: „jeklotehna-ting" nađe „JEKLOTEHNA TING d.o.o.",
+    # „foerch" nađe „FORCH d.o.o.", „keller & kalmbach" nađe „Keller&Kalmbach".
+    from ..dobavljaci import odgovara_pretrazi, trazi_kljuc
+    if q.strip():
+        svi = [p for p in svi if odgovara_pretrazi(p, q)]
+        k = trazi_kljuc(q)
+        # Naziv koji POČINJE upitom ide prvi (npr. „ciak truck" ispred „…ciak…").
+        svi = sorted(svi, key=lambda p: (not trazi_kljuc(p.get("naziv") or "").startswith(k),
+                                         (p.get("naziv") or "").strip().lower()))[:limit]
+    else:
+        svi = sorted(svi, key=lambda p: (p.get("naziv") or "").strip().lower())[:limit]
     return svi
+
+
+@router.get("/aross/partneri/uskladi")
+def aross_partner_uskladi(naziv: str = Query(default="", max_length=200),
+                          oib: str = Query(default="", max_length=30),
+                          db: Session = Depends(get_db), _: Korisnik = Depends(skladiste)):
+    """Pravi Apross partner za naziv dobavljača kako je pročitan s otpremnice
+    (jednoznačan pogodak) ili null — tada korisnik bira tražilicom."""
+    from ..dobavljaci import partner_za
+    return partner_za(db, naziv, oib)
 
 
 @router.get("/aross/artikli")
@@ -606,6 +622,14 @@ def aross_posalji_primku(p: PrimkaIn, db: Session = Depends(get_db), _: Korisnik
         raise HTTPException(status_code=502, detail=f"APROSS nije vratio broj primke: {str(rez)[:200]}")
     if lokalna is not None:
         lokalna.apross_broj = int(erp)
+        # Dobavljač na primci = partner kojem je primka stvarno poslana (točan Apross naziv).
+        lokalna.dobavljac_sifra = p.sifra_dobavljaca
+        try:
+            par = next((x for x in _partneri(db) if x.get("sifra") == p.sifra_dobavljaca), None)
+        except Exception:  # noqa: BLE001
+            par = None
+        if par and (par.get("naziv") or "").strip():
+            lokalna.dobavljac = par["naziv"].strip()
         # Apross šifra artikla na svaku poslanu stavku (da se vidi u primci i evidenciji dijelova)
         lst = [dict(s) for s in (lokalna.stavke or [])]
         for s in p.stavke:

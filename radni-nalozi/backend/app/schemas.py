@@ -734,7 +734,9 @@ class OtpremnicaZahtjev(BaseModel):
 
 class OtpremnicaProcitana(BaseModel):
     """Rezultat AI čitanja otpremnice (prijedlog za uređivanje)."""
-    dobavljac: str | None = None
+    dobavljac: str | None = None          # točan Apross naziv kad je partner pronađen
+    dobavljac_sifra: int | None = None    # Apross šifra partnera (None = nije pronađen)
+    dobavljac_procitano: str | None = None   # kako je AI pročitao (za podsjetnik pri odabiru)
     broj_otpremnice: str | None = None
     datum: date | None = None
     stavke: list[PrimkaStavka] = []
@@ -743,6 +745,7 @@ class OtpremnicaProcitana(BaseModel):
 
 class PrimkaCreate(BaseModel):
     dobavljac: str | None = None
+    dobavljac_sifra: int | None = None
     broj_otpremnice: str | None = None
     datum: date | None = None
     napomena: str | None = None
@@ -754,6 +757,7 @@ class PrimkaCreate(BaseModel):
 
 class PrimkaUpdate(BaseModel):
     dobavljac: str | None = None
+    dobavljac_sifra: int | None = None
     broj_otpremnice: str | None = None
     datum: date | None = None
     napomena: str | None = None
@@ -763,6 +767,7 @@ class PrimkaUpdate(BaseModel):
 class PrimkaOut(ORM):
     id: int
     dobavljac: str | None = None
+    dobavljac_sifra: int | None = None
     broj_otpremnice: str | None = None
     datum: date | None = None
     napomena: str | None = None

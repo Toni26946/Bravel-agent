@@ -65,6 +65,7 @@ _STUPCI = [
     ("registar_vozila", "vozac", "VARCHAR(120)"),
     ("primke", "fotografije", "JSON"),
     ("primke", "apross_broj", "INTEGER"),
+    ("primke", "dobavljac_sifra", "INTEGER"),
     ("klik_rucno", "voditelj_id", "INTEGER"),
     ("klik_rucno", "opravdano", "BOOLEAN DEFAULT FALSE"),
     ("zadatak_radnik_vrijeme", "gotovo", "BOOLEAN DEFAULT FALSE"),
