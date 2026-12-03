@@ -155,6 +155,7 @@ export const api = {
   // Narudžbe (dijelovi za naručiti) — unos iz naloga + skupni popis za skladištara
   narudzbeNaloga: (nalogId) => zahtjev(`/narudzbe/nalog/${nalogId}`),
   dodajNarudzbu: (nalogId, b) => zahtjev(`/narudzbe/nalog/${nalogId}`, { method: 'POST', body: b }),
+  novaNarudzba: (b) => zahtjev('/narudzbe', { method: 'POST', body: b }),   // s Nabave: { gb | zadatak_id, naziv, … }
   obrisiNarudzbu: (id) => zahtjev(`/narudzbe/${id}`, { method: 'DELETE' }),
   narudzbaFoto: (fd) => zahtjev('/narudzbe/foto', { method: 'POST', form: fd }),
   narudzbe: (status) => zahtjev(`/narudzbe${status ? `?status=${status}` : ''}`),

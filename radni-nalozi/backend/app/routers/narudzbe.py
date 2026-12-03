@@ -3,6 +3,7 @@ dijela). Skladištar ih vidi skupno u kartici „Narudžbe" i označava naručen
 
 status: trazeno → naruceno → stiglo
 """
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -50,9 +51,28 @@ def _faza(n: NarudzbaDio) -> dict:
     return out
 
 
+def _posao(n: NarudzbaDio) -> dict:
+    """Posao na nalogu koji čeka ovaj dio (ako je dio upisan s kartice „⏸ Posao čeka dio")."""
+    out = {"zadatak_id": n.zadatak_id, "zadatak_ceka": False, "zadatak_opis": None}
+    if not n.zadatak_id:
+        return out
+    from sqlalchemy.orm import object_session
+    from ..models import Zadatak
+    db = object_session(n)
+    z = db.get(Zadatak, n.zadatak_id) if db is not None else None
+    if z is None:
+        return out
+    opis = re.sub(r"\s*\[naručen dio:[^\]]*\]\s*", " ", z.opis or "", flags=re.I).strip()
+    kat = z.operacija.kategorija if z.operacija else None
+    out["zadatak_ceka"] = z.razlog_prekida == "dijelovi"
+    out["zadatak_opis"] = f"{kat} — {opis}" if kat else opis
+    return out
+
+
 def _out(n: NarudzbaDio) -> dict:
     return {
         **_faza(n),
+        **_posao(n),
         "id": n.id, "nalog_id": n.nalog_id, "vozilo_gb": n.vozilo_gb,
         "naziv": n.naziv, "kataloski": n.kataloski, "kolicina": n.kolicina,
         "jmj": n.jmj, "napomena": n.napomena, "fotografije": n.fotografije or [],
@@ -146,6 +166,43 @@ def popis_naloga(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
 def dodaj(nalog_id: int, p: NarudzbaIn, korisnik: Korisnik = Depends(trenutni_korisnik),
           db: Session = Depends(get_db)):
     nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
+    return _kreiraj(db, nalog, p, korisnik)
+
+
+class NovaNarudzbaIn(NarudzbaIn):
+    gb: str | None = None          # vozilo → dio ide na otvoreni nalog tog GB-a
+    zadatak_id: int | None = None  # ili: posao koji čeka dio → njegov nalog
+
+
+@router.post("", status_code=201)
+def dodaj_s_nabave(p: NovaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
+                   db: Session = Depends(get_db)):
+    """„+ Dio za naručiti" na kartici Nabava dijelova (Toni 03.12.2026.): bez otvaranja
+    naloga — upiše se GB (dio ide na otvoreni nalog tog vozila) ili se dio upiše s
+    kartice posla koji čeka dio (veže se na taj posao)."""
+    from ..models import Nalog, StatusNaloga, Zadatak
+    zadatak_id = None
+    if p.zadatak_id:
+        z = db.get(Zadatak, p.zadatak_id)
+        if z is None or z.operacija is None:
+            raise HTTPException(status_code=404, detail="Posao ne postoji.")
+        nalog = z.operacija.nalog
+        zadatak_id = z.id
+    else:
+        gb = (p.gb or "").strip()
+        if not gb:
+            raise HTTPException(status_code=400, detail="Upiši GB vozila.")
+        from ..izdatnice_auto import nalog_za_gb
+        nalog = nalog_za_gb(db, gb)
+        if nalog is None or nalog.status == StatusNaloga.zatvoren:
+            raise HTTPException(status_code=400, detail=f"GB {gb} nema otvoren radni nalog — otvori nalog pa upiši dio.")
+    if not isinstance(nalog, Nalog):
+        raise HTTPException(status_code=404, detail="Nalog ne postoji.")
+    return _kreiraj(db, nalog, p, korisnik, zadatak_id)
+
+
+def _kreiraj(db: Session, nalog, p: NarudzbaIn, korisnik: Korisnik, zadatak_id: int | None = None) -> dict:
+    nalog_id = nalog.id
     naziv = (p.naziv or "").strip()
     kataloski = (p.kataloski or "").strip() or None
     napomena = (p.napomena or "").strip() or None
@@ -160,7 +217,7 @@ def dodaj(nalog_id: int, p: NarudzbaIn, korisnik: Korisnik = Depends(trenutni_ko
         nalog_id=nalog_id, vozilo_gb=gb, naziv=naziv, kataloski=kataloski,
         kolicina=float(p.kolicina), jmj=(p.jmj or "kom"), napomena=napomena,
         fotografije=(foto or None),
-        status="trazeno", trazio_id=korisnik.id,
+        status="trazeno", trazio_id=korisnik.id, zadatak_id=zadatak_id,
     )
     db.add(n)
     db.commit()

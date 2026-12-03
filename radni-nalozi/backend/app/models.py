@@ -542,6 +542,8 @@ class NarudzbaDio(Base):
     # Primka (i stavka) po kojoj je dio stigao — veza narudžba → primka → ugrađeno → izdatnica.
     primka_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     primka_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Posao na nalogu koji stoji zbog ovog dijela (upisan s kartice „⏸ Posao čeka dio").
+    zadatak_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     nalog: Mapped["Nalog"] = relationship()
     trazio: Mapped["Korisnik"] = relationship(foreign_keys=[trazio_id])
