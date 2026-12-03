@@ -472,7 +472,7 @@ function TrosakPoVozilu() {
 
 // Generička tražilica s padajućim rezultatima (artikl / dobavljač iz Aprossa).
 // onKreiraj(q) — opcionalno: ponudi kreiranje novog zapisa (vrati kreirani objekt).
-function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj }) {
+function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka }) {
   const { t } = useT()
   const [q, setQ] = useState(pocetni)
   const [rez, setRez] = useState([])
@@ -496,7 +496,8 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj }
   return (
     <div style={{ position: 'relative' }}>
       <input value={q} placeholder={placeholder}
-        onChange={(e) => run(e.target.value)} onFocus={() => { setOpen(true); if (!rez.length) run(q) }}
+        onChange={(e) => { run(e.target.value); onTipka && onTipka(e.target.value) }}
+        onFocus={() => { setOpen(true); if (!rez.length) run(q) }}
         style={{ width: '100%', boxSizing: 'border-box' }} />
       {open && (
         <div style={{ position: 'absolute', zIndex: 20, background: 'var(--karta, #fff)', border: '1px solid var(--line, #ccc)', borderRadius: 8, width: '100%', maxHeight: 220, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.12)' }}>
@@ -526,7 +527,8 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
   const danas = new Date().toISOString().slice(0, 10)
   const [skl, setSkl] = useState([])
   const [sklId, setSklId] = useState('2')   // sve ide preko skladišta 2 „Roba" (Toni 17.11.2026.)
-  const [dob, setDob] = useState(null)
+  // Primka već ima Apross partnera (odabran pri unosu) → odmah je to dobavljač.
+  const [dob, setDob] = useState(() => (primka.dobavljac_sifra ? { sifra: primka.dobavljac_sifra, naziv: primka.dobavljac } : null))
   const [broj, setBroj] = useState(primka.broj_otpremnice || ('w' + primka.id))
   const [datum, setDatum] = useState(primka.datum || danas)
   // Stavka s već upisanom šifrom artikla odmah je povezana s tim Apross artiklom.
@@ -541,12 +543,11 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
 
   useEffect(() => { if (otv && skl.length === 0) api.arossSkladistaPopis().then((d) => setSkl(d || [])).catch(() => {}) }, [otv])
 
-  // Dobavljač: sam ga potraži u Aprossu po nazivu s otpremnice (npr. „FRENUM d.o.o.")
-  // i odaberi prvi pogodak — korisnik ga može promijeniti tražilicom.
+  // Stara primka bez Apross partnera: server ga spoji po nazivu s otpremnice (samo
+  // jednoznačan pogodak, „JEKLOTEHNA-TING" → „JEKLOTEHNA TING d.o.o."); inače bira korisnik.
   useEffect(() => {
     if (!otv || dob || !primka.dobavljac) return
-    const q = primka.dobavljac.replace(/\b(d\.?\s?o\.?\s?o\.?|j\.?d\.?o\.?o\.?|gmbh|s\.?r\.?o\.?)\b/gi, '').replace(/[.,]/g, ' ').trim()
-    api.arossPartneri(q || primka.dobavljac).then((l) => { if (Array.isArray(l) && l.length) setDob(l[0]) }).catch(() => {})
+    api.arossPartnerUskladi(primka.dobavljac).then((p) => { if (p && p.sifra) setDob(p) }).catch(() => {})
   }, [otv])
 
   // Kad se otvori: predloži Apross artikl po KATALOŠKOM BROJU za svaku stavku (samo
@@ -624,7 +625,7 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
           <div style={{ marginBottom: 8 }}>
             <Trazilica placeholder={t('Skladiste.phTraziDobavljaca')} pocetni={primka.dobavljac || ''}
               trazi={(q) => api.arossPartneri(q)} opis={(p) => `${p.naziv}${p.mjesto ? ' · ' + p.mjesto : ''}`}
-              onPick={setDob} />
+              onPick={setDob} onTipka={() => setDob(null)} />
             {dob && <div className="meta" style={{ marginTop: 4, color: 'var(--zelena, green)' }}>{t('Skladiste.dobavljacOdabran', { naziv: dob.naziv, sifra: dob.sifra })}</div>}
           </div>
 
@@ -715,7 +716,7 @@ const datumHR = (d) => (d ? d.split('-').reverse().join('.') + '.' : '')
 const norm = (s) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 function praznaPrimka() {
-  return { dobavljac: '', broj_otpremnice: '', datum: '', napomena: '', narucio_id: '', fotografije: [], stavke: [] }
+  return { dobavljac: '', dobavljac_sifra: null, dobavljac_procitano: '', dobKljuc: 0, broj_otpremnice: '', datum: '', napomena: '', narucio_id: '', fotografije: [], stavke: [] }
 }
 
 // === Skladište → Primke (otpremnice dobavljača) ===
@@ -741,6 +742,17 @@ export function SkladistePrimke() {
   const ucitajNarudzbe = () => api.narudzbe().then((d) => setNarudzbe(Array.isArray(d) ? d : [])).catch(() => {})
   const ucitaj = () => { ucitajNarudzbe(); return api.primke().then(setLista).catch((e) => setGreska(e.message)) }
   useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
+  // Ima li popisa Apross partnera? Ako ima, dobavljač se SAMO bira s njega (Toni 03.12.2026.).
+  const [aprossDobavljaci, setAprossDobavljaci] = useState(false)
+  useEffect(() => { api.arossPartneri('').then((l) => setAprossDobavljaci(Array.isArray(l) && l.length > 0)).catch(() => {}) }, [])
+  const [mijenjaDob, setMijenjaDob] = useState(false)
+  const spremiDobavljaca = async (par) => {
+    setGreska('')
+    try {
+      const p = await api.azurirajPrimku(detalj.id, { dobavljac: par.naziv, dobavljac_sifra: par.sifra })
+      setDetalj(p); setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x))); setMijenjaDob(false)
+    } catch (err) { setGreska(err.message) }
+  }
 
   const zapocni = () => { setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()) }
   const odustani = () => { setNova(null); setCitam(false); setDodajem(false) }
@@ -780,7 +792,12 @@ export function SkladistePrimke() {
       if (!r.ai) { setPoruka(t('skl.aiNedostupan')); return }
       setNova((p) => ({
         ...p,
-        dobavljac: r.dobavljac || p.dobavljac || '',
+        // Dobavljač = Apross partner koji je server pronašao za pročitani naziv; ako nije
+        // pronađen, ostaje prethodno odabrani (ili prazno pa korisnik bira s popisa).
+        dobavljac: r.dobavljac || (p.dobavljac_sifra ? p.dobavljac : ''),
+        dobavljac_sifra: r.dobavljac_sifra || (r.dobavljac ? null : p.dobavljac_sifra),
+        dobavljac_procitano: r.dobavljac_procitano || '',
+        dobKljuc: (p.dobKljuc || 0) + 1,
         broj_otpremnice: r.broj_otpremnice || p.broj_otpremnice || '',
         datum: r.datum || p.datum || '',
         stavke: (r.stavke && r.stavke.length ? r.stavke : p.stavke).map((s, i) => ({
@@ -821,8 +838,13 @@ export function SkladistePrimke() {
         za: zaCisto(s.za),
         sifra: s.sifra ? parseInt(s.sifra, 10) : null,
       }))
+    // Dobavljač mora biti postojeći Apross partner (Toni 03.12.2026.), ne slobodan tekst.
+    if (nova.dobavljac.trim() && !nova.dobavljac_sifra && aprossDobavljaci) {
+      setGreska(t('Skladiste.dobOdaberiSPopisa')); return
+    }
     const telo = {
       dobavljac: nova.dobavljac.trim() || null,
+      dobavljac_sifra: nova.dobavljac_sifra || null,
       broj_otpremnice: nova.broj_otpremnice.trim() || null,
       datum: nova.datum || null,
       napomena: nova.napomena.trim() || null,
@@ -970,9 +992,25 @@ export function SkladistePrimke() {
         </div>
         <div className="karta" style={{ marginTop: 10 }}>
           <div className="naslov-red">
-            <h3>{detalj.dobavljac || t('skl.bezDobavljaca')}</h3>
+            <h3>
+              {detalj.dobavljac || t('skl.bezDobavljaca')}
+              {!detalj.apross_broj && aprossDobavljaci && (
+                <button type="button" className="btn sekund mali" style={{ marginLeft: 8, padding: '2px 8px', minHeight: 0 }}
+                  title={t('Skladiste.promijeniDobavljaca')} onClick={() => setMijenjaDob(!mijenjaDob)}>✏️</button>
+              )}
+            </h3>
             {detalj.datum && <span className="meta">{datumHR(detalj.datum)}</span>}
           </div>
+          {detalj.dobavljac && !detalj.dobavljac_sifra && aprossDobavljaci && !detalj.apross_broj && (
+            <p className="meta" style={{ margin: '0 0 6px', color: 'var(--narancasta, #b45309)' }}>{t('Skladiste.dobNijePovezan')}</p>
+          )}
+          {mijenjaDob && (
+            <div style={{ marginBottom: 8 }}>
+              <Trazilica placeholder={t('Skladiste.phTraziDobavljaca')} pocetni={detalj.dobavljac || ''}
+                trazi={(q) => api.arossPartneri(q)} opis={(p) => `${p.naziv}${p.mjesto ? ' · ' + p.mjesto : ''}`}
+                onPick={spremiDobavljaca} />
+            </div>
+          )}
           <p className="meta">
             {detalj.broj_otpremnice ? `${t('skl.broj')}: ${detalj.broj_otpremnice}` : ''}
             {detalj.kreirao ? `${detalj.broj_otpremnice ? ' · ' : ''}${detalj.kreirao.ime}` : ''}
@@ -992,7 +1030,7 @@ export function SkladistePrimke() {
             <button className="btn sekund mali" onClick={() => obrisi(detalj)}>{t('skl.obrisi')}</button>
           </div>
         </div>
-        <PosaljiUApross key={detalj.id} primka={detalj} otvoreno={otvoriApross}
+        <PosaljiUApross key={detalj.id + '-' + (detalj.dobavljac_sifra || '')} primka={detalj} otvoreno={otvoriApross}
           vecPoslana={detalj.broj_otpremnice ? (lista || []).find((p) => p.id !== detalj.id && p.apross_broj
             && (p.broj_otpremnice || '').toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '') === detalj.broj_otpremnice.toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '')) : null}
           vlasnik={!!korisnik?.ai_poslovodja}
@@ -1051,7 +1089,19 @@ export function SkladistePrimke() {
           </div>
 
           <label>{t('skl.dobavljac')}</label>
-          <input value={nova.dobavljac} onChange={(e) => postaviPolje('dobavljac', e.target.value)} />
+          {/* Samo postojeći Apross partner; tipkanjem se traži, odabirom se veže šifra. */}
+          <Trazilica key={'dob' + (nova.dobKljuc || 0)} placeholder={t('Skladiste.phTraziDobavljaca')}
+            pocetni={nova.dobavljac || nova.dobavljac_procitano || ''}
+            trazi={(q) => api.arossPartneri(q)} opis={(p) => `${p.naziv}${p.mjesto ? ' · ' + p.mjesto : ''}`}
+            onPick={(p) => setNova((x) => ({ ...x, dobavljac: (p.naziv || '').trim(), dobavljac_sifra: p.sifra }))}
+            onTipka={(v) => setNova((x) => ({ ...x, dobavljac: v, dobavljac_sifra: null }))} />
+          {nova.dobavljac_sifra
+            ? <div className="meta" style={{ marginTop: 4, color: 'var(--zelena, green)' }}>{t('Skladiste.dobavljacOdabran', { naziv: nova.dobavljac, sifra: nova.dobavljac_sifra })}</div>
+            : (aprossDobavljaci && (nova.dobavljac_procitano || nova.dobavljac)) && (
+              <div className="meta" style={{ marginTop: 4, color: 'var(--narancasta, #b45309)' }}>
+                {nova.dobavljac_procitano ? t('Skladiste.dobNijePronadjen', { p: nova.dobavljac_procitano }) : t('Skladiste.dobOdaberiSPopisa')}
+              </div>
+            )}
 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <div style={{ flex: '1 1 140px' }}>

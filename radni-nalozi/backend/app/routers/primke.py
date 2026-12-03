@@ -95,9 +95,44 @@ def stranica(slika: UploadFile = File(...), _: Korisnik = Depends(skladiste)):
     return StranicaOtpremnice(foto=foto, sirina=sirina, visina=visina)
 
 
+def _apross_povezan() -> bool:
+    from .. import aross
+    from ..database import SessionLocal
+    db = SessionLocal()
+    try:
+        return bool(aross.konfigurirano(db))
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        db.close()
+
+
+def _uskladi_dobavljaca(procitano: str | None, oib: str | None = None) -> tuple[str | None, int | None]:
+    """Pročitani dobavljač → (točan Apross naziv, šifra) ili (None, None) ako nije
+    jednoznačno pronađen — dobavljač mora biti POSTOJEĆI partner (Toni 03.12.2026.)."""
+    if not (procitano or oib):
+        return None, None
+    from ..database import SessionLocal
+    from ..dobavljaci import partner_za
+    db = SessionLocal()
+    try:
+        p = partner_za(db, procitano, oib)
+    finally:
+        db.close()
+    if not p:
+        return None, None
+    return (p.get("naziv") or "").strip() or None, p.get("sifra")
+
+
 def _procitano(podaci: dict) -> OtpremnicaProcitana:
+    procitano = (podaci.get("dobavljac") or None)
+    naziv, sifra = _uskladi_dobavljaca(procitano, podaci.get("dobavljac_oib"))
+    if sifra is None and not _apross_povezan():
+        naziv = procitano   # bez Aprossa nema popisa partnera — ostaje pročitani naziv
     return OtpremnicaProcitana(
-        dobavljac=(podaci.get("dobavljac") or None),
+        dobavljac=naziv,
+        dobavljac_sifra=sifra,
+        dobavljac_procitano=procitano,
         broj_otpremnice=(podaci.get("broj_otpremnice") or None),
         datum=_parse_datum(podaci.get("datum")),
         stavke=_stavke(podaci.get("stavke")),
@@ -174,13 +209,7 @@ def procitaj(zahtjev: OtpremnicaZahtjev, _: Korisnik = Depends(skladiste)):
         podaci = parsiraj_otpremnicu(slike)
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"AI nije uspio pročitati otpremnicu: {e}")
-    return OtpremnicaProcitana(
-        dobavljac=(podaci.get("dobavljac") or None),
-        broj_otpremnice=(podaci.get("broj_otpremnice") or None),
-        datum=_parse_datum(podaci.get("datum")),
-        stavke=_stavke(podaci.get("stavke")),
-        ai=True,
-    )
+    return _procitano(podaci)
 
 
 @router.get("", response_model=list[PrimkaOut])
@@ -467,8 +496,15 @@ def kreiraj(podaci: PrimkaCreate, korisnik: Korisnik = Depends(skladiste), db: S
             raise HTTPException(status_code=409, detail=(
                 f"Otpremnica {podaci.broj_otpremnice} je već upisana ({isti.dobavljac or 'primka'}, {kad}"
                 + (f", u Aprossu #{isti.apross_broj}" if isti.apross_broj else "") + ")."))
+    dob, dob_sifra = (podaci.dobavljac or None), podaci.dobavljac_sifra
+    if dob and dob_sifra is None:
+        # Stari klijent / ručno upisan naziv → ipak pokušaj spojiti s Apross partnerom.
+        n, s = _uskladi_dobavljaca(dob)
+        if s is not None:
+            dob, dob_sifra = n, s
     p = Primka(
-        dobavljac=(podaci.dobavljac or None),
+        dobavljac=dob,
+        dobavljac_sifra=dob_sifra,
         broj_otpremnice=(podaci.broj_otpremnice or None),
         datum=podaci.datum,
         napomena=(podaci.napomena or None),
@@ -502,6 +538,22 @@ def azuriraj(primka_id: int, podaci: PrimkaUpdate, _: Korisnik = Depends(skladis
     db.commit()
     db.refresh(p)
     return p
+
+
+@router.post("/uskladi-dobavljace")
+def uskladi_dobavljace(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Postojeće primke bez Apross šifre dobavljača: naziv kako ga je AI pročitao
+    zamijeni pravim Apross partnerom (kad je pogodak jednoznačan)."""
+    promijenjeno, nije = [], []
+    for p in db.query(Primka).filter(Primka.dobavljac_sifra.is_(None), Primka.dobavljac.isnot(None)).all():
+        naziv, sifra = _uskladi_dobavljaca(p.dobavljac)
+        if sifra is None:
+            nije.append({"id": p.id, "dobavljac": p.dobavljac})
+            continue
+        promijenjeno.append({"id": p.id, "bilo": p.dobavljac, "sad": naziv, "sifra": sifra})
+        p.dobavljac, p.dobavljac_sifra = naziv, sifra
+    db.commit()
+    return {"promijenjeno": promijenjeno, "nije_pronadjeno": nije}
 
 
 @router.delete("/{primka_id}", status_code=204)
