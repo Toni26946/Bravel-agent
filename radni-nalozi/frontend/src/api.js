@@ -272,6 +272,8 @@ export const api = {
   cartecNaloziZaGb: (gb) => zahtjev(`/cartec/otvoreni-nalozi?gb=${encodeURIComponent(gb)}`),
   testKocnicaVezi:(id, nalogId) => zahtjev(`/cartec/testovi/${id}/vezi`, { method: 'POST', body: { nalog_id: nalogId } }),
   testKocnicaPoveznica: (id) => zahtjev(`/cartec/testovi/${id}/poveznica`),
+  lozinkaPoveznica: (oznaka) => zahtjev(`/auth/lozinka/${encodeURIComponent(oznaka)}`),
+  lozinkaPostavi: (oznaka, lozinka) => zahtjev(`/auth/lozinka/${encodeURIComponent(oznaka)}`, { method: 'POST', body: { lozinka } }),
   kocniceJavno: (oznaka) => zahtjev(`/cartec/javno/${encodeURIComponent(oznaka)}`),
   kocniceJavnoGb: (oznaka, gb, nalogId) => zahtjev(`/cartec/javno/${encodeURIComponent(oznaka)}/gb`, { method: 'POST', body: { gb, nalog_id: nalogId || null } }),
   testKocnicaNaWhatsapp: (id) => zahtjev(`/cartec/testovi/${id}/posalji-wa`, { method: 'POST' }),
