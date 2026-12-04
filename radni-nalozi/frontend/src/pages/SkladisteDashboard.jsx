@@ -85,6 +85,7 @@ export default function SkladisteDashboard() {
       dijelovi.push({ pid: p.id, idx, artikl: s.artikl, sifra: s.sifra ?? null, jedinica: s.jedinica || t('SkladisteDashboard.kom'), cijena: cij,
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
+        kreirao: p.kreirao?.ime || null,   // tko je napravio primku (Toni 04.12.2026.)
         ...rasporedStanje(s.za, razd, gotov, dana) })
     })
   }
@@ -248,6 +249,7 @@ export default function SkladisteDashboard() {
                 {x.iznos != null ? ` · ${t('skl.iznos')} ${eur(x.iznos)}` : ''}
                 {x.datum ? ` · ${t('skl.prijeDana', { n: x.dana })}` : ''}
                 {x.brojOtp ? ` · ${x.brojOtp}` : ''}
+                {x.kreirao ? ` · 👤 ${x.kreirao}` : ''}
               </span>
             </div>
             {!x.gotov && (
