@@ -1183,3 +1183,22 @@ class SpecijalniAlatPosudba(Base):
     vraceno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     upisao_uzeto: Mapped[str | None] = mapped_column(String(120), nullable=True)
     upisao_vraceno: Mapped[str | None] = mapped_column(String(120), nullable=True)
+
+
+# ---------------------------------------------------------------------------
+# Poveznica za postavljanje lozinke (Toni 04.12.2026., pristup za Darka Jendriša)
+# ---------------------------------------------------------------------------
+class PoveznicaLozinke(Base):
+    """Jednokratna poveznica na kojoj novi korisnik sam postavi lozinku — lozinka se
+    nikad ne šalje porukom. U bazi je samo SHA-256 oznake; vrijedi 48 h."""
+    __tablename__ = "poveznice_lozinke"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    korisnik_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id", ondelete="CASCADE"), index=True)
+    oznaka_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    vrijedi_do: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    iskoristena: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    kreirao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    kreirano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    korisnik: Mapped["Korisnik"] = relationship()

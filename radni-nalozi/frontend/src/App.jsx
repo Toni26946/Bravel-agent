@@ -16,6 +16,7 @@ import EvidencijaPrikapcanja from './pages/EvidencijaPrikapcanja'
 import Servisi from './pages/Servisi'
 import TestoviKocnica from './pages/TestoviKocnica'
 import KocniceJavno from './pages/KocniceJavno'
+import PostaviLozinku from './pages/PostaviLozinku'
 import Valjci from './pages/Valjci'
 import Parkiranje from './pages/Parkiranje'
 import NoviNalog from './pages/NoviNalog'
@@ -67,6 +68,10 @@ export default function App() {
   // Poveznica na test kočnica radi BEZ prijave (otvara se iz obavijesti) — ne čeka ni provjeru prijave.
   if (window.location.pathname.startsWith('/kocnice/')) {
     return <Routes><Route path="/kocnice/:oznaka" element={<KocniceJavno />} /></Routes>
+  }
+  // Postavljanje lozinke s poveznice (novi korisnik) — bez prijave.
+  if (window.location.pathname.startsWith('/lozinka/')) {
+    return <Routes><Route path="/lozinka/:oznaka" element={<PostaviLozinku />} /></Routes>
   }
   // Valjci su zasebna aplikacija — vlastita prijava, bez izbornika portala.
   if (window.location.pathname.startsWith('/valjci')) return <Valjci />
