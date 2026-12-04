@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
 // 3D prikaz skladišta (prostorija „ured + spremište" 4,60 × 12,34 m).
-// x = od zapadnog zida (hodnik), z = od sjevernog zida (ured). Polica P1 = najniža.
+// x = od zapadnog zida (hodnik), z = od sjevernog zida (ured). Polica P1 = najviša (broji se odozgo).
 // Regale i police upisuje skladištar (Skladište → Inventura); ovdje se samo crtaju.
 const ROT = { E: -Math.PI / 2, W: Math.PI / 2, N: Math.PI, S: 0 }   // prednja strana = lokalno -z
 
@@ -146,8 +146,10 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
       for (let i = 0; i <= n; i++) { const p = kutija(r.sirina - 2 * deb, deb, r.dubina, drvo); p.position.set(0, i === 0 ? 0.04 : i * korak, 0); g.add(p) }
       for (let j = 1; j <= n; j++) {
         const y0 = (j - 1) * korak + (j === 1 ? 0.05 : deb), vis = korak - deb - 0.02
+        // Police se broje ODOZGO (Toni 04.12.2026.): P1 = najviša, Pn = najniža.
+        const pol = n - j + 1
         // prebrojani artikli na polici: narančaste kutije (koliko artikala, max 6)
-        const broj = brojPoMjestu[`${r.id}:${j}`] || 0
+        const broj = brojPoMjestu[`${r.id}:${pol}`] || 0
         const nk = Math.min(6, broj)
         for (let k = 0; k < nk; k++) {
           const bw = (r.sirina - 0.1) / 6 * 0.85
@@ -156,8 +158,8 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
         }
         const meta = kutija(r.sirina - 0.06, vis, r.dubina + 0.04, 0xffffff, 0)
         meta.position.set(0, y0 + vis / 2, 0); meta.material.depthWrite = false
-        meta.userData = { regal_id: r.id, polica: j }
-        g.add(meta); mete.push(meta); mjesta[`${r.id}:${j}`] = meta
+        meta.userData = { regal_id: r.id, polica: pol }
+        g.add(meta); mete.push(meta); mjesta[`${r.id}:${pol}`] = meta
       }
       // cijeli regal kao meta (za način „Regali")
       const cijeli = kutija(r.sirina, r.visina, r.dubina + 0.04, 0xffffff, 0)

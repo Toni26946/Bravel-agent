@@ -63,6 +63,8 @@ def test_regali_uredi_i_zastita(apross):
     out = inv.uredi_regal(r1["id"], inv.RegalIn(**p), db=db, korisnik=k)
     assert out["oznaka"] == "A1" and out["izmijenio"] == "Akshay"
     assert inv.popis(db=db, _=k)["stavke"][0]["lokacija"] == "A1-P5"   # preimenovanje prati stavke
+    oznake = [r["oznaka"] for r in inv.popis(db=db, _=k)["regali"]]
+    assert oznake[:3] == ["A1", "R2", "R3"] and oznake.index("R10") == oznake.index("R9") + 1   # abecedno, brojevi kao brojevi
     with pytest.raises(HTTPException) as e:   # manje polica nego što ima robe
         inv.uredi_regal(r1["id"], inv.RegalIn(**{**p, "police": 4}), db=db, korisnik=k)
     assert e.value.status_code == 409
