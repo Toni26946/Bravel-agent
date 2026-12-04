@@ -1104,3 +1104,46 @@ class AlatRadnika(Base):
     zaduzio: Mapped[str | None] = mapped_column(String(120), nullable=True)   # tko je upisao zaduženje
     razduzio: Mapped[str | None] = mapped_column(String(120), nullable=True)  # tko je upisao vraćanje
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# ---------------------------------------------------------------------------
+# Skladište u 3D + inventura (Toni 04.12.2026.): skladištar sam upisuje regale
+# (oznaka, položaj u prostoriji, broj polica) i broji artikle po polici.
+# Prostorija „ured + spremište" 4,60 × 12,34 m; x = od zapadnog zida (hodnik),
+# z = od sjevernog zida (ured). Polica P1 = najniža.
+# ---------------------------------------------------------------------------
+class SkladisteRegal(Base):
+    __tablename__ = "skladiste_regali"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    oznaka: Mapped[str] = mapped_column(String(20), unique=True)    # kako piše na regalu, npr. „R3"
+    opis: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    x: Mapped[float] = mapped_column(Float, default=1.0)            # središte (m)
+    z: Mapped[float] = mapped_column(Float, default=8.0)
+    sirina: Mapped[float] = mapped_column(Float, default=1.0)       # dužina regala uz zid (m)
+    dubina: Mapped[float] = mapped_column(Float, default=0.5)
+    visina: Mapped[float] = mapped_column(Float, default=2.4)
+    police: Mapped[int] = mapped_column(Integer, default=5)
+    okrenut: Mapped[str] = mapped_column(String(1), default="E")    # prednja strana: E/W/N/S
+    vrsta: Mapped[str] = mapped_column(String(10), default="drvo")  # drvo / metal
+    izmijenio: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    izmijenjeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class InventuraStavka(Base):
+    """Prebrojeno stanje jednog artikla na jednoj polici (zadnje brojanje vrijedi)."""
+    __tablename__ = "inventura"
+    __table_args__ = (UniqueConstraint("sifra", "regal_id", "polica", name="uq_inventura_mjesto"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sifra: Mapped[int] = mapped_column(Integer, index=True)          # Apross šifra artikla
+    naziv: Mapped[str] = mapped_column(String(300))
+    kataloski: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    jmj: Mapped[str] = mapped_column(String(20), default="kom")
+    regal_id: Mapped[int] = mapped_column(ForeignKey("skladiste_regali.id", ondelete="CASCADE"), index=True)
+    polica: Mapped[int] = mapped_column(Integer)
+    kolicina: Mapped[float] = mapped_column(Float, default=0)
+    upisao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    upisano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+    regal: Mapped["SkladisteRegal"] = relationship()

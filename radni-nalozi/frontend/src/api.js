@@ -308,6 +308,14 @@ export const api = {
   dodajStetaFoto: (id, fd) => zahtjev(`/stete/${id}/fotografije`, { method: 'POST', form: fd }),
   obrisiStetaFoto: (id, fid) => zahtjev(`/stete/${id}/fotografije/${fid}`, { method: 'DELETE' }),
 
+  // Inventura + 3D skladište (Toni 04.12.2026.)
+  inventura: () => zahtjev('/inventura'),
+  inventuraUpisi: (b) => zahtjev('/inventura/stavke', { method: 'POST', body: b }),
+  inventuraObrisi: (id) => zahtjev(`/inventura/stavke/${id}`, { method: 'DELETE' }),
+  regalNovi: (b) => zahtjev('/inventura/regali', { method: 'POST', body: b }),
+  regalUredi: (id, b) => zahtjev(`/inventura/regali/${id}`, { method: 'PUT', body: b }),
+  regalObrisi: (id) => zahtjev(`/inventura/regali/${id}`, { method: 'DELETE' }),
+
   // Primke robe (otpremnice dobavljača — skladište)
   primke: () => zahtjev('/primke'),
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
