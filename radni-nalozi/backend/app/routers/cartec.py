@@ -816,6 +816,35 @@ def blokira_zatvaranje(db: Session, nalog_id: int) -> TestKocnica | None:
     return None
 
 
+# --- jednokratni ispravak starih testova (Toni 04.12.2026. „da") -------------
+@router.post("/zaleti")
+def ispravi_zalete(primijeni: bool = False, db: Session = Depends(get_db), _: Korisnik = Depends(samo_vlasnik)):
+    """Stari testovi u kojima je kratki zalet pregazio pravo mjerenje: ponovo odredi koje
+    mjerenje vrijedi (zadnje koje nije zalet). Bez `primijeni` samo pokaže što bi se promijenilo."""
+    promjene = []
+    for t in db.query(TestKocnica).order_by(TestKocnica.id).all():
+        skupine: dict[tuple, list] = {}
+        for m in t.mjerenja:
+            skupine.setdefault((m.osovina, m.vrsta), []).append(m)
+        for (osovina, vrsta), ms in skupine.items():
+            ms.sort(key=lambda m: _utc(m.vrijeme))
+            prava = [m for m in ms if not _je_zalet(t, osovina, vrsta, _utc(m.vrijeme), m.sila_lijevo, m.sila_desno)]
+            nova = prava[-1] if prava else ms[-1]
+            stara = next((m for m in ms if m.vazece), None)
+            if stara is nova:
+                continue
+            promjene.append({"test_id": t.id, "gb": t.gb, "datum": _utc(t.pocetak).isoformat(),
+                             "osovina": osovina, "vrsta": vrsta,
+                             "bilo": [stara.sila_lijevo, stara.sila_desno, stara.razlika_pct] if stara else None,
+                             "sad": [nova.sila_lijevo, nova.sila_desno, nova.razlika_pct]})
+            if primijeni:
+                for m in ms:
+                    m.vazece = m is nova
+    if primijeni:
+        db.commit()
+    return {"primijenjeno": primijeni, "broj": len(promjene), "promjene": promjene}
+
+
 # --- uređaji (vlasnik, Šifrarnik → Integracije) -----------------------------
 @router.get("/uredjaji")
 def uredjaji(db: Session = Depends(get_db), _: Korisnik = Depends(samo_vlasnik)):
