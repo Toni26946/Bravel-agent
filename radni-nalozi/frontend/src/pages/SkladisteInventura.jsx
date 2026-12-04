@@ -34,7 +34,9 @@ export default function SkladisteInventura() {
   const ucitaj = () => api.inventura().then(setPodaci).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [])
 
-  const regali = podaci?.regali || []
+  // Regali abecednim redom, s brojevima kao brojevima: R1, R2 … R10 (Toni 04.12.2026.).
+  const regali = useMemo(() => [...(podaci?.regali || [])].sort((a, b) =>
+    String(a.oznaka).localeCompare(String(b.oznaka), 'hr', { numeric: true, sensitivity: 'base' })), [podaci])
   const stavke = podaci?.stavke || []
   const regal = (id) => regali.find((r) => r.id === id)
   const lok = (rid, p) => (regal(rid) ? `${regal(rid).oznaka}-P${p}` : '')

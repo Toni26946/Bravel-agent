@@ -7,6 +7,8 @@ prikazu skladišta u kartici Skladište → Inventura.
 """
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -65,7 +67,9 @@ def _stavka_out(s: InventuraStavka) -> dict:
 
 def _sve(db: Session) -> dict:
     _osiguraj_regale(db)
-    regali = db.query(SkladisteRegal).order_by(SkladisteRegal.id).all()
+    # abecedno, brojevi kao brojevi: R1, R2 … R10 (Toni 04.12.2026.)
+    regali = sorted(db.query(SkladisteRegal).all(),
+                    key=lambda r: [int(d) if d.isdigit() else d.lower() for d in re.split(r"(\d+)", r.oznaka or "")])
     stavke = db.query(InventuraStavka).order_by(InventuraStavka.upisano.desc()).all()
     return {"soba": SOBA, "regali": [_regal_out(r) for r in regali], "stavke": [_stavka_out(s) for s in stavke]}
 

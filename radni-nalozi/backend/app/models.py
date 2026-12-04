@@ -1110,7 +1110,7 @@ class AlatRadnika(Base):
 # Skladište u 3D + inventura (Toni 04.12.2026.): skladištar sam upisuje regale
 # (oznaka, položaj u prostoriji, broj polica) i broji artikle po polici.
 # Prostorija „ured + spremište" 4,60 × 12,34 m; x = od zapadnog zida (hodnik),
-# z = od sjevernog zida (ured). Polica P1 = najniža.
+# z = od sjevernog zida (ured). Polica P1 = najviša (broji se odozgo, Toni 04.12.2026.).
 # ---------------------------------------------------------------------------
 class SkladisteRegal(Base):
     __tablename__ = "skladiste_regali"
