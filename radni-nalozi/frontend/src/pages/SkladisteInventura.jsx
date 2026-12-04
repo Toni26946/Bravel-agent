@@ -1,0 +1,322 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import Layout from '../Layout'
+import { api } from '../api'
+import { Spinner } from '../ui'
+import { useT } from '../i18n'
+
+// Skladište → Inventura (Toni 04.12.2026.): skladištar ide po policama i broji.
+// Upiše šifru, policu i količinu → vidi se u 3D prikazu skladišta. Regale (oznaka,
+// broj polica, položaj) upisuje sam u načinu „Regali i police".
+const SkladisteGL = lazy(() => import('../skladiste/SkladisteGL'))
+
+const broj = (n) => (n == null || isNaN(Number(n)) ? '' : Number(n).toLocaleString('hr-HR'))
+const zaokr = (v) => Math.round(v * 100) / 100
+const STRANE = ['E', 'S', 'W', 'N']   // redoslijed za „↻ okreni"
+
+export default function SkladisteInventura() {
+  const { t } = useT()
+  const [podaci, setPodaci] = useState(null)
+  const [greska, setGreska] = useState('')
+  const [poruka, setPoruka] = useState('')
+  const [nacin, setNacin] = useState('brojanje')   // brojanje | regali
+  const [odabrano, setOdabrano] = useState(null)   // {regal_id, polica, leti}
+  const [pogled, setPogled] = useState(null)
+  // brojanje
+  const [sifra, setSifra] = useState('')
+  const [artikl, setArtikl] = useState(null)       // {naziv,…} | 'trazim' | 'nema' | null
+  const [kol, setKol] = useState('')
+  const [trazi, setTrazi] = useState('')
+  const [sprema, setSprema] = useState(false)
+  const sifraRef = useRef(null)
+  // regali
+  const [nacrt, setNacrt] = useState(null)         // regal koji se uređuje (lokalno, prije spremanja)
+
+  const ucitaj = () => api.inventura().then(setPodaci).catch((e) => setGreska(e.message))
+  useEffect(() => { ucitaj() }, [])
+
+  const regali = podaci?.regali || []
+  const stavke = podaci?.stavke || []
+  const regal = (id) => regali.find((r) => r.id === id)
+  const lok = (rid, p) => (regal(rid) ? `${regal(rid).oznaka}-P${p}` : '')
+
+  // Regali za 3D: nacrt (nespremljene izmjene) odmah se vidi u prikazu.
+  const regali3d = useMemo(() => {
+    if (!nacrt) return regali
+    const ostali = regali.filter((r) => r.id !== nacrt.id)
+    const st = regal(nacrt.id) || {}
+    const br = (k, def) => { const v = parseFloat(nacrt[k]); return v > 0 ? v : (st[k] ?? def) }
+    return [...ostali, {
+      ...nacrt, id: nacrt.id ?? -1, oznaka: nacrt.oznaka || '?',
+      sirina: br('sirina', 1), dubina: br('dubina', 0.5), visina: br('visina', 2.4),
+      police: Math.min(20, Math.max(1, parseInt(nacrt.police, 10) || st.police || 1)),
+    }]
+  }, [regali, nacrt])
+  const brojPoMjestu = useMemo(() => {
+    const m = {}
+    for (const s of stavke) m[`${s.regal_id}:${s.polica}`] = (m[`${s.regal_id}:${s.polica}`] || 0) + 1
+    return m
+  }, [stavke])
+
+  // Naziv artikla dok se upisuje šifra (Apross šifrarnik).
+  useEffect(() => {
+    const s = sifra.trim()
+    if (!/^\d+$/.test(s)) { setArtikl(null); return }
+    setArtikl('trazim')
+    const tmr = setTimeout(() => {
+      api.arossArtikliTrazi(s)
+        .then((l) => setArtikl((l || []).find((a) => String(a.sifra) === s) || 'nema'))
+        .catch(() => setArtikl(null))
+    }, 300)
+    return () => clearTimeout(tmr)
+  }, [sifra])
+
+  const odaberi = (o, leti = false) => {
+    setPoruka('')
+    if (nacin === 'regali') {
+      const r = regal(o.regal_id)
+      if (r) { setNacrt({ ...r }); setOdabrano({ regal_id: r.id, polica: null, leti }) }
+      return
+    }
+    setOdabrano({ regal_id: o.regal_id, polica: o.polica || 1, leti })
+    setTimeout(() => sifraRef.current?.focus(), 50)
+  }
+
+  const spremi = async (e) => {
+    e?.preventDefault()
+    if (!odabrano?.polica) { setGreska(t('Inventura.odaberiPolicu')); return }
+    const k = parseFloat(String(kol).replace(',', '.'))
+    if (!sifra.trim() || isNaN(k)) return
+    setGreska(''); setSprema(true)
+    try {
+      const o = await api.inventuraUpisi({ sifra: parseInt(sifra, 10), regal_id: odabrano.regal_id, polica: odabrano.polica, kolicina: k })
+      const s = o.stavka
+      setPoruka(t('Inventura.spremljeno', { naziv: s.naziv, kol: broj(s.kolicina), jmj: s.jmj, lok: s.lokacija })
+        + (o.bilo != null && o.bilo !== s.kolicina ? t('Inventura.bilo', { n: broj(o.bilo) }) : ''))
+      setSifra(''); setKol(''); setArtikl(null)
+      await ucitaj()
+      sifraRef.current?.focus()
+    } catch (er) { setGreska(er.message) } finally { setSprema(false) }
+  }
+
+  const obrisiStavku = async (s) => {
+    if (!window.confirm(t('Inventura.obrisiPitanje', { naziv: s.naziv, lok: s.lokacija }))) return
+    try { await api.inventuraObrisi(s.id); ucitaj() } catch (er) { setGreska(er.message) }
+  }
+
+  // --- regali ---
+  const pomakni = (dx, dz) => setNacrt((n) => n && ({
+    ...n,
+    x: zaokr(Math.min(podaci.soba.w, Math.max(0, n.x + dx))),
+    z: zaokr(Math.min(podaci.soba.d, Math.max(0, n.z + dz))),
+  }))
+  const okreni = () => setNacrt((n) => n && ({ ...n, okrenut: STRANE[(STRANE.indexOf(n.okrenut) + 1) % 4] }))
+  const polje = (k, v) => setNacrt((n) => ({ ...n, [k]: v }))
+  const brojPolje = (k) => (e) => polje(k, e.target.value)
+  const noviRegal = () => {
+    const zadnji = regali.reduce((a, r) => Math.max(a, parseInt(String(r.oznaka).replace(/\D/g, ''), 10) || 0), 0)
+    setNacrt({ id: null, oznaka: `R${zadnji + 1}`, opis: '', x: podaci.soba.w / 2, z: 9, sirina: 1, dubina: 0.5, visina: 2.4, police: 5, okrenut: 'E', vrsta: 'drvo' })
+    setOdabrano({ regal_id: -1, polica: null, leti: true })
+  }
+  const spremiRegal = async () => {
+    setGreska('')
+    const b = {
+      oznaka: nacrt.oznaka, opis: nacrt.opis || null, okrenut: nacrt.okrenut, vrsta: nacrt.vrsta,
+      x: parseFloat(nacrt.x), z: parseFloat(nacrt.z), sirina: parseFloat(nacrt.sirina), dubina: parseFloat(nacrt.dubina),
+      visina: parseFloat(nacrt.visina), police: parseInt(nacrt.police, 10),
+    }
+    try {
+      const r = nacrt.id ? await api.regalUredi(nacrt.id, b) : await api.regalNovi(b)
+      setPoruka(t('Inventura.regalSpremljen', { oz: r.oznaka }))
+      setNacrt(null); setOdabrano({ regal_id: r.id, polica: null })
+      ucitaj()
+    } catch (er) { setGreska(er.message) }
+  }
+  const obrisiRegal = async () => {
+    if (!nacrt?.id || !window.confirm(t('Inventura.obrisiRegalPitanje', { oz: nacrt.oznaka }))) return
+    try { await api.regalObrisi(nacrt.id); setNacrt(null); setOdabrano(null); ucitaj() } catch (er) { setGreska(er.message) }
+  }
+  const promijeniNacin = (n) => { setNacin(n); setNacrt(null); setOdabrano(null); setPoruka(''); setGreska('') }
+
+  if (!podaci) return <Layout naslov={t('Inventura.naslov')}>{greska ? <div className="greska">{greska}</div> : <Spinner />}</Layout>
+
+  const odabraniRegal = odabrano ? regal(odabrano.regal_id) : null
+  const naPolici = odabrano?.polica ? stavke.filter((s) => s.regal_id === odabrano.regal_id && s.polica === odabrano.polica) : []
+  const q = trazi.trim().toLowerCase()
+  const filtrirane = q ? stavke.filter((s) => `${s.naziv} ${s.sifra} ${s.lokacija} ${s.kataloski || ''}`.toLowerCase().includes(q)) : stavke
+
+  return (
+    <Layout naslov={t('Inventura.naslov')} siroko>
+      <div className="btn-red" style={{ marginBottom: 8 }}>
+        <button className={'btn mali' + (nacin === 'brojanje' ? '' : ' sekund')} onClick={() => promijeniNacin('brojanje')}>{t('Inventura.brojanje')}</button>
+        <button className={'btn mali' + (nacin === 'regali' ? '' : ' sekund')} onClick={() => promijeniNacin('regali')}>{t('Inventura.regali')}</button>
+      </div>
+      <p className="meta" style={{ marginTop: 0 }}>{nacin === 'brojanje' ? t('Inventura.uputaBrojanje') : t('Inventura.uputaRegali')}</p>
+
+      <div className="skl3d">
+        <Suspense fallback={<Spinner />}>
+          <SkladisteGL soba={podaci.soba} regali={regali3d} brojPoMjestu={brojPoMjestu} odabrano={odabrano}
+            nacin={nacin} onOdaberi={(o) => odaberi(o, false)} pogled={pogled} />
+        </Suspense>
+        <div className="skl3d-gumbi">
+          <button className="btn sekund mali" onClick={() => setPogled({ vrsta: 'odozgo', t: Date.now() })}>{t('Inventura.odozgo')}</button>
+          <button className="btn sekund mali" onClick={() => setPogled({ vrsta: 'pocetno', t: Date.now() })}>{t('Inventura.pocetno')}</button>
+        </div>
+      </div>
+
+      {greska && <div className="greska">{greska}</div>}
+      {poruka && <div className="uspjeh" style={{ margin: '8px 0' }}>{poruka}</div>}
+
+      {nacin === 'brojanje' ? (
+        <>
+          <div className="karta" style={{ marginTop: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <div style={{ flex: '1 1 140px' }}>
+                <label style={{ marginTop: 0 }}>{t('Inventura.regal')}</label>
+                <select style={{ width: '100%' }} value={odabrano?.regal_id || ''}
+                  onChange={(e) => e.target.value && odaberi({ regal_id: parseInt(e.target.value, 10), polica: 1 }, true)}>
+                  <option value="">—</option>
+                  {regali.map((r) => <option key={r.id} value={r.id}>{r.oznaka}{r.opis ? ` · ${r.opis}` : ''}</option>)}
+                </select>
+              </div>
+              {odabraniRegal && (
+                <div style={{ flex: '2 1 220px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.polica')} <span className="meta">({t('Inventura.najniza')})</span></label>
+                  <div className="inv-police">
+                    {Array.from({ length: odabraniRegal.police }, (_, i) => i + 1).map((p) => (
+                      <button key={p} type="button" className={'btn mali' + (odabrano.polica === p ? '' : ' sekund')}
+                        onClick={() => odaberi({ regal_id: odabraniRegal.id, polica: p }, true)}>
+                        P{p}{brojPoMjestu[`${odabraniRegal.id}:${p}`] ? ` · ${brojPoMjestu[`${odabraniRegal.id}:${p}`]}` : ''}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={spremi} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
+              <div style={{ flex: '1 1 140px' }}>
+                <label style={{ marginTop: 0 }}>{t('Inventura.sifra')}</label>
+                <input ref={sifraRef} style={{ width: '100%' }} inputMode="numeric" value={sifra}
+                  onChange={(e) => setSifra(e.target.value.replace(/\D/g, ''))} placeholder="27611" />
+              </div>
+              <div style={{ flex: '1 1 110px' }}>
+                <label style={{ marginTop: 0 }}>{t('Inventura.kolicina')}</label>
+                <input style={{ width: '100%' }} inputMode="decimal" value={kol}
+                  onChange={(e) => setKol(e.target.value.replace(/[^0-9.,]/g, ''))} placeholder="0" />
+              </div>
+              <button className="btn" type="submit" disabled={sprema || !odabrano?.polica || !sifra || kol === '' || artikl === 'nema'}
+                style={{ flex: '0 0 auto' }}>
+                {t('Inventura.spremi')}{odabrano?.polica ? ` → ${lok(odabrano.regal_id, odabrano.polica)}` : ''}
+              </button>
+            </form>
+            <div className="meta" style={{ minHeight: 20, marginTop: 4 }}>
+              {artikl === 'trazim' ? t('Inventura.trazim')
+                : artikl === 'nema' ? <span style={{ color: 'var(--crvena, #c0392b)' }}>{t('Inventura.nemaSifre')}</span>
+                : artikl ? <strong>{artikl.naziv}{artikl.kataloskiBroj ? ` (${artikl.kataloskiBroj})` : ''}</strong> : ''}
+            </div>
+          </div>
+
+          {odabrano?.polica && (
+            <div className="karta" style={{ marginTop: 8 }}>
+              <h3 style={{ marginTop: 0 }}>{t('Inventura.naPolici', { lok: lok(odabrano.regal_id, odabrano.polica) })}</h3>
+              {naPolici.length === 0 ? <p className="meta">{t('Inventura.praznaPolica')}</p> : naPolici.map((s) => (
+                <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku} />
+              ))}
+            </div>
+          )}
+
+          <div className="karta" style={{ marginTop: 8 }}>
+            <h3 style={{ marginTop: 0 }}>{t('Inventura.svePrebrojano', { n: stavke.length })}</h3>
+            <input style={{ width: '100%', marginBottom: 6 }} value={trazi} onChange={(e) => setTrazi(e.target.value)} placeholder={t('Inventura.trazi')} />
+            {filtrirane.slice(0, 300).map((s) => (
+              <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku}
+                onKlik={() => odaberi({ regal_id: s.regal_id, polica: s.polica }, true)} />
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="karta" style={{ marginTop: 8 }}>
+          {!nacrt ? (
+            <>
+              <p className="meta" style={{ marginTop: 0 }}>{t('Inventura.odaberiRegal')}</p>
+              <div className="inv-police">
+                {regali.map((r) => (
+                  <button key={r.id} className="btn sekund mali" onClick={() => odaberi({ regal_id: r.id }, true)}>{r.oznaka}</button>
+                ))}
+              </div>
+              <button className="btn mali" style={{ marginTop: 10 }} onClick={noviRegal}>{t('Inventura.noviRegal')}</button>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ flex: '1 1 140px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.oznaka')}</label>
+                  <input style={{ width: '100%' }} value={nacrt.oznaka} maxLength={20} onChange={(e) => polje('oznaka', e.target.value.toUpperCase())} />
+                </div>
+                <div style={{ flex: '2 1 200px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.opis')}</label>
+                  <input style={{ width: '100%' }} value={nacrt.opis || ''} maxLength={200} onChange={(e) => polje('opis', e.target.value)} />
+                </div>
+                <div style={{ flex: '1 1 100px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.brojPolica')}</label>
+                  <input style={{ width: '100%' }} type="number" min="1" max="20" value={nacrt.police} onChange={brojPolje('police')} />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                <div style={{ flex: '2 1 200px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.strana')}</label>
+                  <select style={{ width: '100%' }} value={nacrt.okrenut} onChange={(e) => polje('okrenut', e.target.value)}>
+                    {['E', 'W', 'N', 'S'].map((s) => <option key={s} value={s}>{t('Inventura.strana' + s)}</option>)}
+                  </select>
+                </div>
+                <div style={{ flex: '1 1 120px' }}>
+                  <label style={{ marginTop: 0 }}>{t('Inventura.vrsta')}</label>
+                  <select style={{ width: '100%' }} value={nacrt.vrsta} onChange={(e) => polje('vrsta', e.target.value)}>
+                    <option value="drvo">{t('Inventura.drvo')}</option>
+                    <option value="metal">{t('Inventura.metal')}</option>
+                  </select>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                {[['sirina', 'Inventura.sirina'], ['dubina', 'Inventura.dubina'], ['visina', 'Inventura.visina']].map(([k, l]) => (
+                  <div key={k} style={{ flex: '1 1 90px' }}>
+                    <label style={{ marginTop: 0 }}>{t(l)}</label>
+                    <input style={{ width: '100%' }} type="number" step="0.05" min="0.1" value={nacrt[k]} onChange={brojPolje(k)} />
+                  </div>
+                ))}
+              </div>
+              <label>{t('Inventura.polozaj')} <span className="meta">(x {broj(nacrt.x)} m · z {broj(nacrt.z)} m)</span></label>
+              <div className="inv-strelice">
+                <button className="btn sekund mali" onClick={() => pomakni(0, -0.1)}>{t('Inventura.sjever')}</button>
+                <button className="btn sekund mali" onClick={() => pomakni(-0.1, 0)}>{t('Inventura.zapad')}</button>
+                <button className="btn sekund mali" onClick={okreni}>{t('Inventura.okreni')}</button>
+                <button className="btn sekund mali" onClick={() => pomakni(0.1, 0)}>{t('Inventura.istok')}</button>
+                <button className="btn sekund mali" onClick={() => pomakni(0, 0.1)}>{t('Inventura.jug')}</button>
+              </div>
+              {nacrt.izmijenio && <p className="meta">{t('Inventura.izmijenio', { ime: nacrt.izmijenio })}</p>}
+              <div className="btn-red" style={{ marginTop: 10 }}>
+                <button className="btn" onClick={spremiRegal}>{t('Inventura.spremiRegal')}</button>
+                <button className="btn sekund" onClick={() => { setNacrt(null); setOdabrano(null) }}>{t('Inventura.odustani')}</button>
+                {nacrt.id && <button className="btn sekund" style={{ marginLeft: 'auto' }} onClick={obrisiRegal}>🗑 {t('Inventura.obrisiRegal')}</button>}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </Layout>
+  )
+}
+
+function RedStavke({ s, t, onObrisi, onKlik }) {
+  return (
+    <div className="inv-red" onClick={onKlik} style={onKlik ? { cursor: 'pointer' } : undefined}>
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div><span className="sdr-sifra">{s.sifra}</span> {s.naziv}</div>
+        <div className="meta">{s.kataloski ? `${s.kataloski} · ` : ''}{s.upisao || ''}</div>
+      </div>
+      <span className="inv-lok">{s.lokacija}</span>
+      <strong style={{ whiteSpace: 'nowrap' }}>{broj(s.kolicina)} {s.jmj}</strong>
+      <button className="btn sekund mali" title={t('Inventura.obrisi')} onClick={(e) => { e.stopPropagation(); onObrisi(s) }}>✕</button>
+    </div>
+  )
+}
