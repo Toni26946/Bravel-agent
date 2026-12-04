@@ -1147,3 +1147,39 @@ class InventuraStavka(Base):
     upisano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
     regal: Mapped["SkladisteRegal"] = relationship()
+
+
+# ---------------------------------------------------------------------------
+# Specijalni alat — privremeno zaduživanje (WhatsApp prijava Veljka #539, 04.12.2026.)
+# ---------------------------------------------------------------------------
+class SpecijalniAlat(Base):
+    """Stavka popisa specijalnog alata radione (naziv + slika).
+
+    Alat se NE briše nego se makne s popisa (`aktivan=False`), da povijest zaduženja
+    ostane čitljiva."""
+    __tablename__ = "specijalni_alat"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    naziv: Mapped[str] = mapped_column(String(200))                      # npr. „Izvlakač glavčine"
+    napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
+    slika: Mapped[str | None] = mapped_column(String(300), nullable=True)  # /uploads/…
+    aktivan: Mapped[bool] = mapped_column(Boolean, default=True)
+    kreirao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SpecijalniAlatPosudba(Base):
+    """Jedno privremeno zaduženje specijalnog alata: tko ga je uzeo i kada, kada je vraćen.
+
+    Vrijeme uzimanja i vraćanja upisuje se SAMO (trenutak klika) — ne unosi se ručno.
+    `vraceno` None = alat je još kod radnika."""
+    __tablename__ = "specijalni_alat_posudbe"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alat_id: Mapped[int] = mapped_column(ForeignKey("specijalni_alat.id"), index=True)
+    radnik_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True, index=True)
+    radnik_ime: Mapped[str] = mapped_column(String(120))
+    uzeto: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+    vraceno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    upisao_uzeto: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    upisao_vraceno: Mapped[str | None] = mapped_column(String(120), nullable=True)

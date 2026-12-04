@@ -3,6 +3,7 @@ import Layout from '../Layout'
 import { api, medijUrl } from '../api'
 import { Spinner, Prazno } from '../ui'
 import { useT } from '../i18n'
+import SpecijalniAlat from '../SpecijalniAlat'
 
 // ALAT RADNIKA — kod svakog radnika se vidi koji je alat zadužio i kada, sa slikom
 // svakog alata (WhatsApp prijava Veljka #490, 30.11.2026.). Kad radnik vrati alat,
@@ -18,6 +19,9 @@ const hrDatum = (s) => {
   return m ? `${m[3]}.${m[2]}.${m[1]}.` : '—'
 }
 const bezKvacica = (s) => String(s || '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '')
+// Zadnja odabrana kartica (po radniku / specijalni alat) — samo udobnost, pamti se lokalno.
+const KARTICA_KLJUC = 'alatRadnika.kartica'
+const procitajKarticu = () => { try { return localStorage.getItem(KARTICA_KLJUC) === 'specijalni' ? 'specijalni' : 'radnici' } catch { return 'radnici' } }
 const PRAZNO = () => ({ naziv: '', kolicina: 1, datum: danas(), napomena: '', slika: null })
 
 export default function AlatRadnika() {
@@ -32,6 +36,7 @@ export default function AlatRadnika() {
   const [poruka, setPoruka] = useState('')
   const [greska, setGreska] = useState('')
   const [povecana, setPovecana] = useState(null) // slika preko cijelog ekrana
+  const [kartica, setKartica] = useState(procitajKarticu) // 'radnici' | 'specijalni' (#539)
   const kameraRef = useRef(null)
   const zamjenaRef = useRef(null)
   const zamjenaId = useRef(null)
@@ -104,10 +109,33 @@ export default function AlatRadnika() {
 
   const aktivnih = (stavke || []).filter((s) => s.aktivan).length
 
+  const promijeniKarticu = (k) => {
+    setKartica(k)
+    try { localStorage.setItem(KARTICA_KLJUC, k) } catch { /* privatni prozor — nije bitno */ }
+  }
+  // Prekidač između alata po radniku i popisa specijalnog alata (#539).
+  const kartice = (
+    <div className="vz-filteri" style={{ marginBottom: 12 }}>
+      <button className={'vz-fil' + (kartica === 'radnici' ? ' akt' : '')} onClick={() => promijeniKarticu('radnici')}>{t('SpecijalniAlat.tabRadnici')}</button>
+      <button className={'vz-fil' + (kartica === 'specijalni' ? ' akt' : '')} onClick={() => promijeniKarticu('specijalni')}>{t('SpecijalniAlat.tab')}</button>
+    </div>
+  )
+
+  // --- Specijalni alat (privremeno zaduživanje) --------------------------------
+  if (!radnikId && kartica === 'specijalni') {
+    return (
+      <Layout naslov={t('AlatRadnika.naslov')}>
+        {kartice}
+        <SpecijalniAlat radnici={radnici} />
+      </Layout>
+    )
+  }
+
   // --- Popis radnika ---------------------------------------------------------
   if (!radnikId) {
     return (
       <Layout naslov={t('AlatRadnika.naslov')}>
+        {kartice}
         <p className="meta" style={{ marginTop: 0 }}>{t('AlatRadnika.opis')}</p>
         <input className="pretraga-input" style={{ marginBottom: 10 }} placeholder={t('AlatRadnika.traziRadnika')}
           value={trazi} onChange={(e) => setTrazi(e.target.value)} />
