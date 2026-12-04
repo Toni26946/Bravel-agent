@@ -113,6 +113,29 @@ def test_kratki_zalet_ne_pregazi_pravo_mjerenje():
     assert any(m["osovina"] == 2 and m["vazece"] for m in t["mjerenja"])
 
 
+def test_ispravak_starih_zaleta():
+    db = _db()
+    vod, tok = _okolina(db)
+    _nalog(db, vod, "62", "RN-1", u_radu=True)
+    s = lambda sek: T0 + timedelta(seconds=sek)
+    cartec.primi_mjerenje(_m(1, 2870, 2399, s(0)), x_cartec_token=tok, db=db)
+    cartec.primi_mjerenje(_m(1, 453, 385, s(20)), x_cartec_token=tok, db=db)
+    cartec.primi_mjerenje(_m(2, 1959, 2550, s(60)), x_cartec_token=tok, db=db)
+    # stanje kao prije popravka: zalet je vrijedio
+    t = db.query(_Test).one()
+    for m in t.mjerenja:
+        if m.osovina == 1:
+            m.vazece = m.sila_lijevo == 453
+    db.commit()
+    probno = cartec.ispravi_zalete(primijeni=False, db=db, _=vod)
+    assert probno["broj"] == 1 and probno["promjene"][0]["bilo"][:2] == [453, 385]
+    assert probno["promjene"][0]["sad"][:2] == [2870, 2399]
+    assert cartec.ispravi_zalete(primijeni=True, db=db, _=vod)["broj"] == 1
+    assert cartec.ispravi_zalete(primijeni=False, db=db, _=vod)["broj"] == 0   # drugi put nema ništa
+    [t] = _lista(db, vod)
+    assert sorted((m["osovina"], m["sila_lijevo"]) for m in t["mjerenja"] if m["vazece"]) == [(1, 2870), (2, 1959)]
+
+
 def test_vise_mogucih_vozila_nerazvrstan_i_blokira_zatvaranje():
     db = _db()
     vod, tok = _okolina(db)
