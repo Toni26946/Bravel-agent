@@ -265,6 +265,25 @@ def _ocijeni(db: Session, t: TestKocnica, novi_test: bool) -> bool:
     return t.status != "vezan" and (novi_test or t.status != stari)
 
 
+ZALET_MAX_N = 1500        # kratki zalet valjaka: obje strane ispod ovoga …
+ZALET_UDIO = 0.4          # … i ukupno manje od 40 % prethodnog mjerenja iste osovine
+ZALET_PROZOR = timedelta(minutes=2)
+
+
+def _je_zalet(t: TestKocnica, osovina: int, vrsta: str, vrijeme: datetime, lijevo: int, desno: int) -> bool:
+    """Cartec nakon rezultata sam napravi kratki zalet (~300–1000 N) koji izgleda kao novo
+    mjerenje i pregazio bi pravo (04.12.2026. GB 62: vrijedilo 453/385 umjesto 2870/2399).
+    Takvo mjerenje se spremi, ali ne vrijedi i ne poništava prethodno."""
+    if max(lijevo, desno) >= ZALET_MAX_N:
+        return False
+    prije = [m for m in t.mjerenja if m.osovina == osovina and m.vrsta == vrsta
+             and timedelta(0) <= vrijeme - _utc(m.vrijeme) <= ZALET_PROZOR]
+    if not prije:
+        return False
+    najjace = max(m.sila_lijevo + m.sila_desno for m in prije)   # i dva zaleta zaredom
+    return (lijevo + desno) < ZALET_UDIO * najjace
+
+
 @router.post("/mjerenje")
 def primi_mjerenje(p: MjerenjeIn, x_cartec_token: str | None = Header(default=None),
                    db: Session = Depends(get_db)):
@@ -287,12 +306,14 @@ def primi_mjerenje(p: MjerenjeIn, x_cartec_token: str | None = Header(default=No
             db.flush()
             upozori_bez_vozila(db, u, t.id)
     novi_test = not t.mjerenja
-    # Ponovljeno mjerenje iste osovine: ranija više ne vrijede.
-    for m in t.mjerenja:
-        if m.osovina == osovina and m.vrsta == vrsta and m.vazece and _utc(m.vrijeme) <= vrijeme:
-            m.vazece = False
-    noviji = any(m.osovina == osovina and m.vrsta == vrsta and _utc(m.vrijeme) > vrijeme
-                 for m in t.mjerenja)
+    zalet = _je_zalet(t, osovina, vrsta, vrijeme, p.sila_lijevo, p.sila_desno)
+    # Ponovljeno mjerenje iste osovine: ranija više ne vrijede (osim kad je novo samo zalet).
+    if not zalet:
+        for m in t.mjerenja:
+            if m.osovina == osovina and m.vrsta == vrsta and m.vazece and _utc(m.vrijeme) <= vrijeme:
+                m.vazece = False
+    noviji = zalet or any(m.osovina == osovina and m.vrsta == vrsta and _utc(m.vrijeme) > vrijeme
+                          for m in t.mjerenja)
     m = MjerenjeOsovine(test=t, otisak=p.otisak, osovina=osovina, vrsta=vrsta, vrijeme=vrijeme,
                         sila_lijevo=p.sila_lijevo, sila_desno=p.sila_desno,
                         razlika_pct=_razlika(p.sila_lijevo, p.sila_desno), tezina=p.tezina,
