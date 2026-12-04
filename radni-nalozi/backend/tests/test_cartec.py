@@ -91,6 +91,28 @@ def test_veze_uz_nalog_u_radu_i_zadnje_mjerenje_vrijedi():
     assert t["osovina"] == 2
 
 
+def test_kratki_zalet_ne_pregazi_pravo_mjerenje():
+    """04.12.2026. GB 62: Cartecov kratki zalet (453/385) pregazio je pravo mjerenje (2870/2399)."""
+    db = _db()
+    vod, tok = _okolina(db)
+    _nalog(db, vod, "62", "RN-1", u_radu=True)
+    s = lambda sek: T0 + timedelta(seconds=sek)
+    cartec.primi_mjerenje(_m(1, 2870, 2399, s(0)), x_cartec_token=tok, db=db)
+    cartec.primi_mjerenje(_m(1, 453, 385, s(20)), x_cartec_token=tok, db=db)      # zalet
+    cartec.primi_mjerenje(_m(1, 490, 343, s(40)), x_cartec_token=tok, db=db)      # i drugi zaredom
+    [t] = _lista(db, vod)
+    vrijedi = [(m["sila_lijevo"], m["sila_desno"]) for m in t["mjerenja"] if m["vazece"]]
+    assert vrijedi == [(2870, 2399)] and len(t["mjerenja"]) == 3
+    # pravo ponovljeno mjerenje i dalje zamijeni staro
+    cartec.primi_mjerenje(_m(1, 3094, 1025, s(60)), x_cartec_token=tok, db=db)
+    [t] = _lista(db, vod)
+    assert [(m["sila_lijevo"], m["sila_desno"]) for m in t["mjerenja"] if m["vazece"]] == [(3094, 1025)]
+    # slaba osovina bez jačeg mjerenja prije (npr. prazna prikolica) vrijedi normalno
+    cartec.primi_mjerenje(_m(2, 504, 380, s(80)), x_cartec_token=tok, db=db)
+    [t] = _lista(db, vod)
+    assert any(m["osovina"] == 2 and m["vazece"] for m in t["mjerenja"])
+
+
 def test_vise_mogucih_vozila_nerazvrstan_i_blokira_zatvaranje():
     db = _db()
     vod, tok = _okolina(db)
