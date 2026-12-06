@@ -1,0 +1,53 @@
+name: RN noćni test (cijeli živi portal, samo čitanje)
+
+# Svaku noć (02:53 zimi / 03:53 ljeti) prođe živi portal Radnih naloga na računalu i
+# mobitelu: svaka stranica, kartice/filteri, otvaranje naloga, vozila, zaduženja, prijave.
+# Prijava BEZ lozinke: GitHubov OIDC token → račun „nocni-test" koji smije SAMO čitati
+# (server odbija svaku izmjenu, a skripta i sama blokira svaki ne-GET zahtjev), pa test
+# ne može ništa spremiti ni poslati WhatsApp/Telegram poruku.
+# Rezultat → Moj mozak (/sustavi, „rn-nocni-test"); detalji po stranicama u Summary ovog runa.
+on:
+  schedule:
+    - cron: "53 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rn-nocni-test
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container: mcr.microsoft.com/playwright:v1.47.2-jammy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/nocni-test
+
+      - name: Playwright
+        working-directory: .github/nocni-test
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: |
+          npm init -y >/dev/null
+          npm i playwright@1.47.2 >/dev/null
+
+      - name: Prođi portal
+        working-directory: .github/nocni-test
+        env:
+          APP_URL: https://bravel-radni-nalozi.fly.dev
+          MOZAK_JAVI_TOKEN: ${{ secrets.MOZAK_JAVI_TOKEN }}
+        run: node nocni_test.mjs
+
+      - name: Slike stranica s greškom
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rn-nocni-test-slike
+          path: .github/nocni-test/shots
+          retention-days: 7

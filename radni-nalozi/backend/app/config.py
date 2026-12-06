@@ -68,7 +68,8 @@ class Settings(BaseSettings):
     # Korisnička imena koja NISU radnici radione (uprava, korisnici portala) — ne idu u
     # evidenciju radnog vremena ni u izvoz za obračun. Zarezom odvojeno.
     # 16.11.2026. Toni: sakrij i Nikolu, Lauru (ured, samo skladište) i TEST mehaničara.
-    evidencija_bez: str = "toni,velimir.jendris,nikola.jendris,kraljicek.laura,test.meh.tok"
+    # 06.12.2026.: + Darko (Tonijev stric, samo portal kao Velimir) i račun noćnog testa.
+    evidencija_bez: str = "toni,velimir.jendris,darko.jendris,nikola.jendris,kraljicek.laura,test.meh.tok,nocni-test"
     # Imenik telefona — ČITANJE iz Flota OS-a (GET /api/imenik, zaglavlje X-Imenik-Kljuc).
     # Isti fly secret IMENIK_KLJUC i na Floti. Prazno = imenik prikazuje poruku „nije povezan".
     imenik_kljuc: str = ""               # IMENIK_KLJUC — fly secret

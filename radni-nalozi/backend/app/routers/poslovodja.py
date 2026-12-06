@@ -9,7 +9,7 @@ import hmac
 from collections import defaultdict
 from datetime import date, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,7 @@ samo_voditelj = _samo_vlasnik
 
 
 def vlasnik_ili_mozak(
+    request: Request,
     x_mozak_kljuc: str | None = Header(default=None),
     token: str | None = Depends(oauth2_scheme),
     x_servis_kljuc: str | None = Header(default=None),
@@ -57,7 +58,7 @@ def vlasnik_ili_mozak(
         if settings.mozak_kljuc and hmac.compare_digest(x_mozak_kljuc, settings.mozak_kljuc):
             return None
         raise HTTPException(status_code=401, detail="Nevažeći ključ mozga")
-    return _samo_vlasnik(trenutni_korisnik(token, db, x_servis_kljuc))
+    return _samo_vlasnik(trenutni_korisnik(request, token, db, x_servis_kljuc))
 
 
 def _fnum(s, zadano=0.0) -> float:

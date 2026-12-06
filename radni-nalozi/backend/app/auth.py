@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import bcrypt
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -75,7 +75,12 @@ def _dekodiraj(token: str) -> dict:
 
 
 # --- ovisnosti ---------------------------------------------------------------
+SIGURNE_METODE = ("GET", "HEAD", "OPTIONS")
+NOCNI_KORISNIK = "nocni-test"   # noćni test portala (routers/nocni_test.py) — smije SAMO čitati
+
+
 def trenutni_korisnik(
+    request: Request,
     token: str | None = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
     x_servis_kljuc: str | None = Header(default=None),
@@ -95,6 +100,8 @@ def trenutni_korisnik(
     korisnik = db.get(Korisnik, int(podaci.get("sub", 0)))
     if not korisnik or not korisnik.aktivan:
         raise HTTPException(status_code=401, detail="Korisnik ne postoji ili je deaktiviran")
+    if (podaci.get("ro") or korisnik.korisnicko_ime == NOCNI_KORISNIK) and request.method not in SIGURNE_METODE:
+        raise HTTPException(status_code=403, detail="Noćni test smije samo čitati")
     return korisnik
 
 
