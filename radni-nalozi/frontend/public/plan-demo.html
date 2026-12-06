@@ -1066,13 +1066,16 @@
   }
   function brojPrijedloga(){ var b=0; nalozi.forEach(function(n){ n.ops.forEach(function(o){ if(o.prijedlogId && !(o.mehIds||[]).length && o.status!=="gotovo") b++; }); }); return b; }
   // Status radnika — emoji i izbornik (lista mehaničara i kartica Radnici).
+  // „🏭 Bad Soden" (WhatsApp #573) = radi u radioni Bad Soden → prijedlozi samo za vozila
+  // do 50 km od nje (auto_popuni.BAD_SODEN_M); ručno mu se može dati bilo što.
   // „🚜 Teren / druga radiona" = radi, ali NIJE u ovoj radioni (teren, radiona u Njemačkoj —
   // WhatsApp #413) → automatika mu ne predlaže zadatke, a stari prijedlozi mu padaju.
-  function statEmo(ods){ return ods==='godisnji'?'🌴 ':ods==='bolovanje'?'🤒 ':ods==='odsutan'?'⛔ ':ods==='teren'?'🚜 ':''; }
+  function statEmo(ods){ return ods==='godisnji'?'🌴 ':ods==='bolovanje'?'🤒 ':ods==='odsutan'?'⛔ ':ods==='teren'?'🚜 ':ods==='bad_soden'?'🏭 ':''; }
   function statMenuHtml(id, ods, pref){
     var opt=function(v,txt,tit){ return '<button type="button" class="mi-opt'+((ods||'')===v?' sel':'')+'"'+(tit?' title="'+tit+'"':'')+' onclick="PLAN.postaviStatus('+id+',\''+v+'\')">'+txt+'</button>'; };
     return '<div class="mi-menu" id="'+pref+id+'">'+
-           opt('','✅ Dostupan')+opt('teren','🚜 Teren / druga radiona','Radi izvan ove radionice (teren, Njemačka…) — ne dobiva automatske prijedloge')+
+           opt('','✅ Dostupan')+opt('teren','🚜 Teren','Radi izvan radionice (teren) — ne dobiva automatske prijedloge')+
+           opt('bad_soden','🏭 Bad Soden','Radi u radioni Bad Soden — automatski prijedlozi samo za vozila do 50 km od Bad Sodena (ručno se može dati bilo što)')+
            opt('godisnji','🌴 Godišnji')+opt('bolovanje','🤒 Bolovanje')+opt('odsutan','⛔ Odsutan')+
            '</div>';
   }
@@ -1134,7 +1137,8 @@
         // Prisutni BEZ zadatka — crveno (hitno im dodijeliti posao), na svom abecednom mjestu.
         if(red.slob){
           var m=red.slob;
-          h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, '', 'rstat-')+'</div>'+
+          h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+statEmo(m.odsutnost)+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, m.odsutnost||'', 'rstat-')+
+             (m.odsutnost==='bad_soden'?'<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>':'')+'</div>'+
              '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>'+razd(1)+'</div></div>';
           return;
         }
@@ -1149,7 +1153,8 @@
         var prihvatiBtn = r.prij.length ? '<button class="rad-prihvati" onclick="PLAN.prihvatiSve(event,'+r.m.id+')" title="Prihvati sve prijedloge ovom mehaničaru">✓ Prihvati 💡'+r.prij.length+'</button>' : '';
         h+='<div class="rad-row"><div class="rad-ime'+(nije?' nije':(malo?' malo':''))+'"'+(nije?' title="Nije prijavljen na zadatak"':'')+'><div class="ri-top">'+(malo?'⚠ ':'')+'<button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+r.m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+statEmo(r.m.odsutnost)+esc(r.m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">'+r.lista.length+'</span></div>'+
              statMenuHtml(r.m.id, r.m.odsutnost, 'rstat-')+
-             (r.m.odsutnost==='teren'?'<div class="ri-teren">🚜 teren / druga radiona — bez prijedloga</div>':'')+sendBtn+prijaviBtn+prihvatiBtn+'</div><div class="rad-cells" data-rid="'+r.m.id+'">';
+             (r.m.odsutnost==='teren'?'<div class="ri-teren">🚜 teren — bez prijedloga</div>':'')+
+             (r.m.odsutnost==='bad_soden'?'<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>':'')+sendBtn+prijaviBtn+prihvatiBtn+'</div><div class="rad-cells" data-rid="'+r.m.id+'">';
         r.lista.forEach(function(x,i){
           var st=mehStatus(x.o, r.m.id);
           var uTijeku=(st==="radu");

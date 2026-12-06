@@ -16,6 +16,11 @@ Preskaču se: operacije koje čekaju dijelove / vozilo nedostupno, nalozi koji �
 dijelove, vozila dalje od 200 m od radione (GPS), pregledi (rade ih pregledari),
 odsutni mehaničari (godišnji, bolovanje, teren).
 
+Radnik sa statusom 🏭 Bad Soden (WhatsApp #573, 06.12.2026.) radi u radioni Bravel Logs
+u Bad Soden-Salmünsteru: automatski mu se predlažu SAMO vozila do 50 km od te radione
+(po GPS-u; bez svježeg GPS-a ništa), a ostali radnici ta vozila ne dobivaju (nisu u
+radioni u Vrbovcu). Ručno mu se može dodijeliti bilo što.
+
 Prekidač: Postavka `plan_auto_popuni` ("0" = ugašeno; zadano upaljeno).
 Zove se iz pozadinske petlje (svaku minutu) i odmah nakon mehaničareve akcije.
 """
@@ -37,6 +42,10 @@ BLIZU_M = 200
 # bez odgođenih) — Toni 19.11.2026. „min 5 zadataka svakom mehaničaru".
 MIN_ZADATAKA = 5
 _ODGODJENO = ("dijelovi", "nedostupan")
+# Radiona Bravel Logs, Spessartstraße 38, 63628 Bad Soden-Salmünster (lokacije Flota OS-a).
+BAD_SODEN = (50.2713, 9.3788)
+BAD_SODEN_M = 50_000
+VRSTA_BAD_SODEN = "bad_soden"
 
 
 def ukljuceno(db: Session) -> bool:
@@ -113,6 +122,26 @@ def popuni(db: Session) -> list[dict]:
                 udaljenost[gb] = None
         return udaljenost[gb] is not None and udaljenost[gb] > BLIZU_M
 
+    # Radnici u radioni Bad Soden (#573): njima samo vozila do 50 km od Bad Sodena.
+    u_bs = {m.id for m in meh if m.odsutnost_vrsta == VRSTA_BAD_SODEN}
+    blizu_bs: dict[str, bool] = {}
+
+    def _kod_bs(n) -> bool:
+        gb = _gb(n)
+        if gb not in blizu_bs:
+            try:
+                d = flota.udaljenost_od_tocke(gb, *BAD_SODEN)
+            except Exception:  # noqa: BLE001 — bez GPS-a = nije u Bad Sodenu
+                d = None
+            blizu_bs[gb] = d is not None and d <= BAD_SODEN_M
+        return blizu_bs[gb]
+
+    def _smije_vozilo(rid, n) -> bool:
+        """Smije li radnik automatski dobiti prijedlog za to vozilo (po lokaciji)."""
+        if rid in u_bs:
+            return _kod_bs(n)
+        return not _daleko(n) and not (u_bs and _kod_bs(n))
+
     po_id = {m.id: m for m in meh}
     ceka = {m.id: 0 for m in meh}      # u pripremi (nezapočeto, nije odgođeno)
     ukupno = {m.id: 0 for m in meh}    # svi njegovi nezavršeni
@@ -141,7 +170,8 @@ def popuni(db: Session) -> list[dict]:
                 if z.prijedlog_radnik_id:
                     # Prijedlog vrijedi samo dok je vozilo u radioni (ode li vani → pada).
                     if z.prijedlog_radnik_id in ceka and n.status != StatusNaloga.ceka_dijelove \
-                            and z.razlog_prekida not in _ODGODJENO and not (gps and _daleko(n)):
+                            and z.razlog_prekida not in _ODGODJENO \
+                            and not (gps and not _smije_vozilo(z.prijedlog_radnik_id, n)):
                         ceka[z.prijedlog_radnik_id] += 1   # otvoren prijedlog se broji u njegovih 5
                         ukupno[z.prijedlog_radnik_id] += 1
                         continue
@@ -174,18 +204,22 @@ def popuni(db: Session) -> list[dict]:
         if not trebaju:
             break
         gb = _gb(n)
-        if _daleko(n):
-            continue   # vozilo nije u radioni
+        # Vozilo mora biti u radioni: Vrbovec (200 m) za ostale, Bad Soden (50 km) za
+        # radnike sa statusom Bad Soden (#573).
+        mogu = {r for r in po_id if _smije_vozilo(r, n)}
+        if not mogu:
+            continue
         # Samo majstori kojima je ta skupina poslova označena (Toni 20.11.2026.: perač ne
         # dobiva elektriku). Nitko ne smije / kategorija bez skupine → ostaje u planu (ručno).
         odbijeni = {int(x) for x in (z.prijedlog_odbijeni or "").split(",") if x.strip().isdigit()}
         prethodnik = (radili.get(z.id) or (None, None))[1]
-        if prethodnik in po_id and prethodnik not in odbijeni:   # prisutan majstor koji ga je već radio
+        if prethodnik in mogu and prethodnik not in odbijeni:   # prisutan majstor koji ga je već radio
             if prethodnik not in trebaju:
                 continue                 # red mu je pun — posao čeka njega, ne ide drugome
             rid = prethodnik
         else:
-            smiju = [r for r in trebaju if r not in odbijeni and skupine.smije(po_id[r], op.kategorija)]
+            smiju = [r for r in trebaju if r in mogu and r not in odbijeni
+                     and skupine.smije(po_id[r], op.kategorija)]
             if not smiju:
                 continue
             isk = iskustvo.get(_norm_kat(op.kategorija), {})

@@ -22,7 +22,7 @@ router = APIRouter(prefix="/korisnici", tags=["korisnici"])
 samo_voditelj = zahtijevaj_uloge(Uloga.voditelj)
 voditelj_ili_poslovodja = zahtijevaj_uloge(Uloga.voditelj, Uloga.poslovodja)
 samo_vlasnik = zahtijevaj_ai_poslovodja()
-_VRSTE_ODSUTNOSTI = {"godisnji", "bolovanje", "odsutan", "teren"}
+_VRSTE_ODSUTNOSTI = {"godisnji", "bolovanje", "odsutan", "teren", "bad_soden"}   # bad_soden: #573
 
 # Preslikavanje hrvatskih/stranih slova u ASCII za korisničko ime.
 _ASCII = str.maketrans({

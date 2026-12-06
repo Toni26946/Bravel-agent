@@ -63,12 +63,19 @@ function useNadzor() {
   return { nalozi, greska, sada, osvjezi }
 }
 
-// Trenutna (danas aktivna) odsutnost radnika ili null (istekla se ne broji).
-function odsutnostSada(r) {
+// Trenutni (danas aktivan) status radnika ili null (istekao se ne broji).
+function statusSada(r) {
   if (!r.odsutnost_vrsta) return null
   const danas = new Date().toISOString().slice(0, 10)
   if (r.odsutnost_do && danas > r.odsutnost_do) return null
   return r.odsutnost_vrsta
+}
+
+// Trenutna odsutnost radnika ili null. „Bad Soden" nije odsutnost — radnik radi,
+// samo u radioni Bad Soden (WhatsApp #573).
+function odsutnostSada(r) {
+  const s = statusSada(r)
+  return s === 'bad_soden' ? null : s
 }
 
 // Oblačić radnika s padajućim izbornikom: dostupan / godišnji / bolovanje (+ razdoblje).
@@ -79,7 +86,7 @@ function RadnikChip({ r, onPromjena }) {
   const [od, setOd] = useState(r.odsutnost_od || '')
   const [doDat, setDoDat] = useState(r.odsutnost_do || '')
   const [radi, setRadi] = useState(false)
-  const status = odsutnostSada(r)
+  const status = statusSada(r)
 
   const spremi = async (vrsta, odV, doV) => {
     setRadi(true)
@@ -90,8 +97,8 @@ function RadnikChip({ r, onPromjena }) {
     } catch (_) { /* tiho */ } finally { setRadi(false) }
   }
 
-  const boja = status === 'godisnji' ? 'go' : status === 'bolovanje' ? 'bo' : status === 'odsutan' ? 'od' : status === 'teren' ? 'te' : ''
-  const emo = status === 'godisnji' ? '🌴 ' : status === 'bolovanje' ? '🤒 ' : status === 'odsutan' ? '⛔ ' : status === 'teren' ? '🚜 ' : ''
+  const boja = status === 'godisnji' ? 'go' : status === 'bolovanje' ? 'bo' : status === 'odsutan' ? 'od' : status === 'teren' ? 'te' : status === 'bad_soden' ? 'bs' : ''
+  const emo = status === 'godisnji' ? '🌴 ' : status === 'bolovanje' ? '🤒 ' : status === 'odsutan' ? '⛔ ' : status === 'teren' ? '🚜 ' : status === 'bad_soden' ? '🏭 ' : ''
   const naslov = status && r.odsutnost_do
     ? t('Nadzor.odsutanDo', { vrsta: t('ods.' + status), datum: r.odsutnost_do }) : (status ? t('ods.' + status) : '')
 
@@ -106,6 +113,7 @@ function RadnikChip({ r, onPromjena }) {
             <>
               <button className="cm-opt" disabled={radi} onClick={() => spremi(null)}>✅ {t('ods.dostupan')}</button>
               <button className="cm-opt" disabled={radi} onClick={() => spremi('teren')}>🚜 {t('ods.teren')}</button>
+              <button className="cm-opt" disabled={radi} onClick={() => spremi('bad_soden')}>🏭 {t('ods.bad_soden')}</button>
               <button className="cm-opt" onClick={() => setNacin('godisnji')}>🌴 {t('ods.godisnji')}</button>
               <button className="cm-opt" onClick={() => setNacin('bolovanje')}>🤒 {t('ods.bolovanje')}</button>
               <button className="cm-opt" onClick={() => setNacin('odsutan')}>⛔ {t('ods.odsutan')}</button>
