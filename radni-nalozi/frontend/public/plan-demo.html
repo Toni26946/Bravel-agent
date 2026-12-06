@@ -280,6 +280,13 @@
   .rad-cell .rc-str button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:7px;padding:4px 0;font-size:13px;line-height:1;cursor:pointer;color:var(--plava);font-family:inherit}
   .rad-cell .rc-str button:active{background:var(--plava-soft)}
   .rad-cell .rc-str button.rc-x{flex:0 0 30px;color:var(--crveno)}
+  /* 👤 = premjesti nalog drugom radniku iz popisa, bez povlačenja (Veljko 06.12.2026., WhatsApp #570) */
+  .rad-cell .rc-str button.rc-rad{flex:0 0 30px}
+  .rr-lista{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow-y:auto}
+  .rr-lista button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;text-align:left;border:1px solid var(--line);background:var(--card);color:inherit;border-radius:10px;padding:10px 12px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+  .rr-lista button:hover,.rr-lista button:active{background:var(--plava-soft)}
+  .rr-lista .rr-br{color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
+  .rr-trazi{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:15px;font-family:inherit;background:var(--card);color:inherit}
   .auto-pop{border:1px solid var(--line);border-radius:10px;padding:7px 10px;margin:0 0 8px;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .auto-pop.on{border-color:var(--s-radu);color:var(--s-radu)}
   /* Skupine poslova — kućice „što tko radi" */
@@ -407,6 +414,17 @@
   </div>
 </div>
 
+<!-- 👤 Premjesti nalog drugom radniku (WhatsApp #570) -->
+<div class="modal-ov" id="modal-radnik" hidden onclick="if(event.target===this)PLAN.zatvoriRadnika()">
+  <div class="modal-box">
+    <div class="modal-t">👤 Premjesti drugom radniku</div>
+    <div class="modal-sub" id="modal-radnik-sub"></div>
+    <input class="rr-trazi" id="modal-radnik-trazi" type="search" placeholder="Traži radnika…" oninput="PLAN.filtRadnika(this.value)" autocomplete="off">
+    <div class="rr-lista" id="modal-radnik-lista"></div>
+    <button class="modal-x" onclick="PLAN.zatvoriRadnika()">Odustani</button>
+  </div>
+</div>
+
 <!-- Ručna prijava: poslovođa bira ide li radniku u negativno klikanje (#383) -->
 <div class="modal-ov" id="modal-rucno" hidden onclick="if(event.target===this)PLAN.zatvoriRucno()">
   <div class="modal-box">
@@ -478,6 +496,7 @@
   }
   var _busy=false;
   var _rucno=null;   // {zid, rid} dok je otvoren dijalog ručne prijave
+  var _radnik=null;  // {zid, rid, prij, gb} dok je otvoren dijalog 👤 „premjesti drugom radniku" (#570)
   // Potpis strukture plana — ako se ne promijeni, periodično osvježavanje NEĆE
   // precrtavati popis (inače se izbornik/gumb sruši ispod prsta pa klik propadne).
   var _lastSig=null;
@@ -1145,6 +1164,7 @@
              '<span class="chip '+CH[st]+'">'+LBL[st]+'</span>'+
              (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,'+x.o.id+',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>'+
                // ✕ = makni zadatak s OVOG radnika (WhatsApp #389: „ne mogu maknuti nalog od 110 sa Ankudy")
+               '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+',0)" title="Premjesti drugom radniku" aria-label="Premjesti drugom radniku">👤</button>'+
                '<button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>')+
              '</div>';
         });
@@ -1158,6 +1178,7 @@
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip c-prijedlog">💡 Prijedlog</span>'+
              '<div class="rc-str"><button class="rc-ok" onclick="PLAN.prijedlogPrihvati(event,'+x.o.id+')" title="Prihvati — zadatak postaje njegov">✓ Prihvati</button>'+
+             '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+',1)" title="Predloži drugom radniku" aria-label="Predloži drugom radniku">👤</button>'+
              '<button class="rc-x" onclick="PLAN.prijedlogOdbij(event,'+x.o.id+')" title="Odbij prijedlog (ovom mehaničaru se više ne predlaže)" aria-label="Odbij">✕</button></div>'+
              '</div>';
         });
@@ -1400,6 +1421,48 @@
       var ids=(o&&o.mehIds&&o.mehIds.length)?o.mehIds:((o&&o.mehId)?[o.mehId]:[rid]);
       var p=act("/zadatak/"+zid+"/dodijeli", {radnici_ids: ids.filter(function(x){ return x!==rid; })});
       if(p) p.then(function(){ toast("✕ Maknuto"+(ime?" s "+ime:"")); }); },
+    // 👤 na kartici (Radnici): premjesti zadatak drugom radniku izborom s popisa — umjesto
+    // povlačenja do retka na dnu liste (Veljko 06.12.2026., WhatsApp #570). Isti API kao
+    // povlačenje (/premjesti), zadatak ide na KRAJ reda novog radnika. Prijedlog (💡) se
+    // samo preseli kao prijedlog (/prijedlog/…/premjesti), kao i kod povlačenja.
+    drugomRadniku:function(e,zid,rid,jePrij){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
+      if(planZakljucan && !jePrij){ toast("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka"); return; }
+      var b=e&&e.currentTarget&&e.currentTarget.getAttribute?e.currentTarget:null, gb=b?(b.getAttribute("data-gb")||""):"";
+      var o=null; nalozi.forEach(function(n){ (n.ops||[]).forEach(function(op){ if(op.id===zid) o=op; }); });
+      var vec={}; vec[rid]=1; if(!jePrij && o) ((o.mehIds&&o.mehIds.length)?o.mehIds:(o.mehId?[o.mehId]:[])).forEach(function(i){ vec[i]=1; });
+      var sad=MEH.filter(function(m){ return m.id===rid; })[0];
+      _radnik={zid:zid, rid:rid, prij:!!jePrij, gb:gb};
+      document.getElementById("modal-radnik-sub").textContent=(gb?"GB "+gb+(o&&o.naziv?" · "+o.naziv:""):"")+(sad?" · sada: "+sad.ime:"");
+      var bz=brojUReduPoMeh();
+      var lista=MEH.filter(function(m){ return !vec[m.id]; }).slice().sort(function(a,c){ return String(a.ime||"").localeCompare(String(c.ime||""),"hr"); });
+      document.getElementById("modal-radnik-lista").innerHTML=lista.length ? lista.map(function(m){
+        var ods=m.odsutnost||(m.odsutan?'odsutan':'');
+        return '<button type="button" data-ime="'+esc((m.ime||"").toLowerCase())+'" onclick="PLAN.odaberiRadnika('+m.id+')">'+
+               '<span>'+statEmo(ods)+esc(m.ime)+'</span><span class="rr-br">'+(bz[m.id]||0)+' u redu</span></button>';
+      }).join("") : '<div class="modal-sub">Nema drugih radnika.</div>';
+      var t=document.getElementById("modal-radnik-trazi"); t.value="";
+      document.getElementById("modal-radnik").hidden=false;
+      // Na računalu odmah u tražilicu; na mobitelu ne (tipkovnica bi prekrila popis).
+      if(!DODIR) setTimeout(function(){ try{ t.focus(); }catch(_e){} }, 30); },
+    filtRadnika:function(q){ q=String(q||"").trim().toLowerCase();
+      document.querySelectorAll("#modal-radnik-lista button").forEach(function(bt){ bt.style.display=(!q||(bt.getAttribute("data-ime")||"").indexOf(q)>=0)?"":"none"; }); },
+    zatvoriRadnika:function(){ _radnik=null; document.getElementById("modal-radnik").hidden=true; },
+    odaberiRadnika:function(nid){ var x=_radnik; if(!x||_busy) return;
+      var novi=MEH.filter(function(m){ return m.id===nid; })[0], ime=novi?novi.ime:"";
+      window.PLAN.zatvoriRadnika();
+      _busy=true;
+      var p;
+      if(x.prij){
+        p=api("/prijedlog/"+x.zid+"/premjesti","POST",{na_radnika:nid}).then(function(){ toast("💡 Prijedlog preseljen"+(ime?" na "+ime:"")+" — prihvati ga ✓ da postane zadatak"); });
+      } else {
+        // Redoslijed novog radnika: njegovi dosadašnji zadaci + ovaj na kraj (kao povlačenje na kraj reda).
+        var zids=[]; var cont=document.querySelector('#v-dash .rad-cells[data-rid="'+nid+'"]');
+        if(cont) cont.querySelectorAll(".rad-cell:not(.prazno):not(.prijedlog)").forEach(function(c){ var z=parseInt(c.getAttribute("data-zid"),10); if(z && z!==x.zid && zids.indexOf(z)<0) zids.push(z); });
+        zids.push(x.zid);
+        p=api("/premjesti","POST",{zadatak_id:x.zid, s_radnika:x.rid, na_radnika:nid, redoslijed:zids})
+          .then(function(){ toast("👤 Zadatak"+(x.gb?" GB "+x.gb:"")+" prebačen"+(ime?" na "+ime:"")); });
+      }
+      p.catch(function(err){ toast(err.message||"Greška"); }).then(function(){ _busy=false; return ucitaj(true); }); },
     // 💡 Prijedlozi automatskog popunjavanja (Toni 25.11.2026.).
     prijedlogPrihvati:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
       var p=act("/prijedlog/"+zid+"/prihvati"); if(p) p.then(function(){ toast("✓ Prihvaćeno — zadatak je dodijeljen"); }); },
@@ -1749,7 +1812,7 @@
   var _strDodir=0;
   document.getElementById("v-dash").addEventListener("pointerdown", function(e){
     if(e.pointerType!=="touch") return;
-    var btn=e.target.closest(".rc-str button:not(.rc-x):not(.rc-ok)"); if(!btn) return;   // ✕ i ✓ idu običnim klikom
+    var btn=e.target.closest(".rc-str button:not(.rc-x):not(.rc-ok):not(.rc-rad)"); if(!btn) return;   // ✕, ✓ i 👤 idu običnim klikom
     _strDodir=Date.now();
     e.preventDefault(); e.stopPropagation();
     if(_treba_drzati()){ _poruka_drzi(); return; }
