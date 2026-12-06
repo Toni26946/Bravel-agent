@@ -451,6 +451,20 @@ def udaljenost_od_radione(gb: str | None) -> int | None:
         return None
 
 
+def udaljenost_od_tocke(gb: str | None, lat: float, lon: float) -> int | None:
+    """Udaljenost vozila (zadnja svježa GPS pozicija iz keša) od zadane točke u metrima,
+    npr. od radione Bad Soden (WhatsApp #573). None ako nema GB-a ili svježe pozicije."""
+    if not gb:
+        return None
+    p = _zadnje_pozicije.get(str(gb)) or _zadnje_pozicije.get(str(gb).lstrip("0") or str(gb))
+    if not p or p.get("zastarjelo") or _prestaro(p.get("vrijeme")):
+        return None
+    try:
+        return int(udaljenost_m(p["lat"], p["lon"], lat, lon))
+    except (KeyError, TypeError):
+        return None
+
+
 def je_u_krugu_radione(gb: str | None) -> bool:
     """Je li vozilo (po zadnjoj GPS poziciji) trenutno unutar geokruga radione.
 

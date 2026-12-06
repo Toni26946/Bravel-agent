@@ -400,3 +400,41 @@ def test_postavi_odsutnost_odmah_mice_prijedloge():
     postavi_odsutnost(elson.id, OdsutnostUpdate(vrsta="teren"), ana, db)
     assert elson.odsutnost_vrsta == "teren"
     assert z.prijedlog_radnik_id != elson.id
+
+
+def test_bad_soden_samo_vozila_do_50_km(monkeypatch):
+    """#573 (06.12.2026.): radnik sa statusom 🏭 Bad Soden automatski dobiva samo vozila
+    do 50 km od radione Bad Soden; ta vozila ne idu radnicima u Vrbovcu, a stari prijedlog
+    za vozilo koje je daleko mu pada. Bez GPS-a vozilo nije u Bad Sodenu."""
+    from app import auto_popuni as ap
+    db = _session()
+    ana = _meh(db, "Ana")
+    elson = _meh(db, "Elson", odsutnost_vrsta="bad_soden")
+    z_hr = _zad(db, _nalog(db, "501", ana, prioritet_rang=0), "GUME", "Vrbovec")
+    z_bs = _zad(db, _nalog(db, "502", ana, prioritet_rang=1), "GUME", "Bad Soden")
+    z_bez = _zad(db, _nalog(db, "503", ana, prioritet_rang=2), "GUME", "bez GPS-a")
+    z_stari = _zad(db, _nalog(db, "504", ana, prioritet_rang=3), "GUME", "daleko",
+                   prijedlog_radnik_id=elson.id)
+    db.commit()
+    do_bs = {"501": 900_000, "502": 12_000, "504": 300_000}   # metri od Bad Sodena
+    monkeypatch.setattr(ap.flota, "udaljenost_od_tocke", lambda gb, lat, lon: do_bs.get(gb))
+    monkeypatch.setattr(ap.flota, "gps_ucitan", lambda: True)
+    popuni(db)
+    assert z_bs.prijedlog_radnik_id == elson.id, "vozilo kod Bad Sodena → Elson"
+    assert z_hr.prijedlog_radnik_id == ana.id, "vozilo u Vrbovcu → Ana"
+    assert z_bez.prijedlog_radnik_id == ana.id, "bez GPS-a nije u Bad Sodenu"
+    assert z_stari.prijedlog_radnik_id != elson.id, "vozilo 300 km od Bad Sodena: prijedlog pada"
+
+
+def test_bad_soden_nije_odsutan():
+    """#573: status Bad Soden = radnik radi (u planu nije odsutan, prima jutarnji plan)."""
+    from app.routers.korisnici import postavi_odsutnost
+    from app.routers.plan import _je_odsutan
+    from app.schemas import OdsutnostUpdate
+    db = _session()
+    ana = _meh(db, "Ana")
+    elson = _meh(db, "Elson")
+    db.commit()
+    postavi_odsutnost(elson.id, OdsutnostUpdate(vrsta="bad_soden"), ana, db)
+    assert elson.odsutnost_vrsta == "bad_soden"
+    assert not _je_odsutan(elson)

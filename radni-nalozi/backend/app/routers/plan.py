@@ -98,8 +98,8 @@ def _poslije_smjene() -> bool:
 
 def _je_odsutan(m) -> bool:
     """Je li mehaničar danas odsutan (godišnji/bolovanje) — ista logika kao /api/plan."""
-    if not m.odsutnost_vrsta:
-        return False
+    if not m.odsutnost_vrsta or m.odsutnost_vrsta == "bad_soden":
+        return False   # Bad Soden (#573) = radi, samo u drugoj radioni
     danas = _hr_now().date().isoformat()
     if m.odsutnost_do and danas > m.odsutnost_do.isoformat():
         return False   # odsutnost istekla
@@ -379,8 +379,8 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     _danas_iso = _hr_now().date().isoformat()
 
     def _odsutan(m) -> bool:
-        if not m.odsutnost_vrsta:
-            return False
+        if not m.odsutnost_vrsta or m.odsutnost_vrsta == "bad_soden":
+            return False   # Bad Soden (#573) = prisutan, radi u radioni Bad Soden
         if m.odsutnost_do and _danas_iso > m.odsutnost_do.isoformat():
             return False   # odsutnost istekla
         return True
@@ -394,7 +394,8 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     )
     return {
         "mehanicari": [{"id": m.id, "ime": m.ime, "odsutan": _odsutan(m),
-                        "odsutnost": (m.odsutnost_vrsta if _odsutan(m) else None),
+                        "odsutnost": (m.odsutnost_vrsta if (_odsutan(m) or m.odsutnost_vrsta == "bad_soden")
+                                      else None),
                         "skupine": sorted(skupine.skupine_radnika(m) or [])} for m in meh],
         "skupineSve": [{"k": k, "naziv": n} for k, n, _p in skupine.SKUPINE],
         "voditelji": [{"id": v.id, "ime": v.ime} for v in voditelji],
