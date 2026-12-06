@@ -103,8 +103,9 @@ async function uredjaj(b, ime, opcije, token) {
       if (put instanceof RegExp ? !put.test(sad) : sad !== put) tren.greske.push('završilo na ' + sad)
       const tekst = (await page.locator('body').innerText().catch(() => '')).trim()
       if (tekst.length < 20) tren.greske.push('prazna stranica')
+      // Crvene poruke greške (ne sadržaj: „⚠ Fali (1): …" u zaduženju je popis stavki, ne kvar).
       for (const g of (await page.locator('.greska').allInnerTexts().catch(() => [])).slice(0, 2)) {
-        if (g.trim()) tren.upoz.push('poruka: ' + g.trim().slice(0, 80))
+        if (g.trim() && !/^⚠\s*Fali/.test(g.trim())) tren.upoz.push('poruka: ' + g.trim().slice(0, 80))
       }
       const sirina = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       if (opcije.isMobile && sirina > 4) tren.upoz.push(`širi od ekrana (+${sirina}px)`)
@@ -150,7 +151,8 @@ async function uredjaj(b, ime, opcije, token) {
     await page.goto(BASE + k.lista, { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {})
     await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {})
     const prvi = page.locator(k.sel.split(',').map((s) => s.trim() + ':visible').join(', ')).first()
-    if (!(await prvi.count())) { rez.push({ naziv: k.naziv, put: k.lista, greske: [], upoz: ['nema retka za otvoriti'] }); continue }
+    // Prazan popis (npr. nema otvorenih prijava) nije kvar — samo se nema što otvoriti.
+    if (!(await prvi.count())) { rez.push({ naziv: k.naziv + ' (popis prazan)', put: k.lista, greske: [], upoz: [] }); continue }
     await pregledaj(k.naziv, k.cilj, () => prvi.click({ timeout: 8000 }))
     if (k.dalje && (await page.locator(k.dalje.sel).count())) {
       await pregledaj(k.dalje.naziv, k.dalje.cilj, () => page.locator(k.dalje.sel).first().click({ timeout: 8000 }))

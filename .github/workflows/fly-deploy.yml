@@ -10,6 +10,8 @@ on:
       - '.github/workflows/fly-deploy-radni-nalozi.yml'
       - '.github/workflows/prezentacija.yml'
       - '.github/workflows/tests.yml'
+      - '.github/workflows/rn-nocni-test.yml'
+      - '.github/nocni-test/**'
       - '**/*.md'
   workflow_dispatch:   # ručno pokretanje (npr. primjena staged fly secreta bez promjene koda)
 jobs:
