@@ -34,6 +34,7 @@ from .routers import video as video_router
 from .routers import alat_radnika as alat_radnika_router
 from .routers import inventura as inventura_router
 from .routers import poveznica_lozinke as poveznica_lozinke_router
+from .routers import nocni_test as nocni_test_router
 from .routers import specijalni_alat as specijalni_alat_router
 from .seed import (
     backfill_povijest_gotovih,
@@ -208,6 +209,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def samo_citanje_nocni_test(request: Request, call_next):
+    """Token noćnog testa ("ro") ne smije NIŠTA mijenjati — ni rute koje ne traže prijavu."""
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        auth_h = request.headers.get("authorization") or ""
+        if auth_h.lower().startswith("bearer "):
+            import jwt as _jwt
+            from fastapi.responses import JSONResponse
+            from .config import jwt_secret
+            try:
+                ro = _jwt.decode(auth_h[7:].strip(), jwt_secret(), algorithms=[settings.jwt_algorithm]).get("ro")
+            except Exception:  # noqa: BLE001 — neispravan token rješava sama ruta (401)
+                ro = False
+            if ro:
+                return JSONResponse({"detail": "Noćni test smije samo čitati"}, status_code=403)
+    return await call_next(request)
+
+
 # Poslužuj uploadane fotografije
 Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
@@ -241,6 +260,7 @@ app.include_router(video_router.router, prefix="/api")
 app.include_router(alat_radnika_router.router, prefix="/api")
 app.include_router(inventura_router.router, prefix="/api")
 app.include_router(poveznica_lozinke_router.router, prefix="/api")
+app.include_router(nocni_test_router.router, prefix="/api")
 app.include_router(specijalni_alat_router.router, prefix="/api")
 # Login-less stranica mehaničara /z/<token> — registrirana PRIJE SPA catch-alla.
 app.include_router(dispecer.page_router)

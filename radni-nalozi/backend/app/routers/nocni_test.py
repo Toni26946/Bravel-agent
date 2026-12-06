@@ -1,0 +1,87 @@
+"""Noćni test portala (06.12.2026.): GitHub Action svaku noć prođe cijeli živi portal.
+
+Prijava BEZ lozinke i bez tajni: Action pošalje GitHubov potpisani OIDC token, mi
+provjerimo potpis (javni ključevi GitHuba) i da dolazi baš iz našeg repoa, s grane
+main i iz workflowa rn-nocni-test.yml. Tada izdamo kratki token za račun
+„nocni-test" koji smije SAMO ČITATI: svaki POST/PUT/PATCH/DELETE s tim tokenom
+odbija middleware u main.py (i trenutni_korisnik), pa test ne može ništa spremiti
+ni okinuti WhatsApp/Telegram poruku.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..auth import NOCNI_KORISNIK
+from ..config import jwt_secret, settings
+from ..database import get_db
+from ..models import Korisnik, Uloga
+
+router = APIRouter(tags=["nocni-test"])
+
+GITHUB_IZDAVAC = "https://token.actions.githubusercontent.com"
+GITHUB_JWKS = GITHUB_IZDAVAC + "/.well-known/jwks"
+PUBLIKA = "bravel-radni-nalozi"
+REPO = "Toni26946/Bravel-agent"
+WORKFLOW = f"{REPO}/.github/workflows/rn-nocni-test.yml@refs/heads/main"
+TRAJANJE = timedelta(minutes=45)
+# Što test vidi: sve kartice voditelja + Plan, Imenik i Valjci (moduli = allow-lista).
+MODULI = ["/izbornik", "/vozila-u-radu", "/nalozi", "/izasli", "/skladiste", "/skladiste/dashboard",
+          "/zaduzenja", "/prikapcanje", "/vozaci", "/slobodni-vozaci", "/alat-radnika", "/radnici",
+          "/pregledi", "/steta", "/plan", "/imenik", "/valjci"]
+
+_jwks_klijent = None
+
+
+def _provjeri_github_token(token: str) -> dict:
+    """Potpis + izdavač + publika + repo/grana/workflow. Greška → 401."""
+    global _jwks_klijent
+    try:
+        if _jwks_klijent is None:
+            _jwks_klijent = jwt.PyJWKClient(GITHUB_JWKS, cache_keys=True, lifespan=3600)
+        kljuc = _jwks_klijent.get_signing_key_from_jwt(token)
+        c = jwt.decode(token, kljuc.key, algorithms=["RS256"], audience=PUBLIKA, issuer=GITHUB_IZDAVAC)
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail=f"GitHub token ne vrijedi: {type(e).__name__}")
+    return _provjeri_tvrdnje(c)
+
+
+def _provjeri_tvrdnje(c: dict) -> dict:
+    if (c.get("repository") != REPO or c.get("ref") != "refs/heads/main"
+            or c.get("workflow_ref") != WORKFLOW
+            or c.get("event_name") not in ("schedule", "workflow_dispatch")):
+        raise HTTPException(status_code=403, detail="Token nije iz noćnog testa na grani main")
+    return c
+
+
+def osiguraj_korisnika(db: Session) -> Korisnik:
+    """Račun noćnog testa (bez upotrebljive lozinke, ne radi na nalozima, nema telefona)."""
+    k = db.query(Korisnik).filter(Korisnik.korisnicko_ime == NOCNI_KORISNIK).first()
+    if not k:
+        k = Korisnik(ime="Noćni test (samo čita)", korisnicko_ime=NOCNI_KORISNIK, lozinka_hash="!",
+                     uloga=Uloga.voditelj)
+        db.add(k)
+    k.aktivan, k.prijavljuje_se, k.radi_na_nalozima, k.narucitelj = True, False, False, False
+    k.uloga, k.moduli, k.telefon, k.push_subscription = Uloga.voditelj, list(MODULI), None, None
+    db.commit()
+    db.refresh(k)
+    return k
+
+
+class PrijavaIn(BaseModel):
+    token: str = Field(min_length=20, max_length=8000)
+
+
+@router.post("/auth/nocni-test")
+def prijava(p: PrijavaIn, db: Session = Depends(get_db)):
+    c = _provjeri_github_token(p.token)
+    k = osiguraj_korisnika(db)
+    sad = datetime.now(timezone.utc)
+    tok = jwt.encode({"sub": str(k.id), "uloga": k.uloga.value, "ime": k.ime, "ro": True,
+                      "run": str(c.get("run_id") or ""), "iat": sad, "exp": sad + TRAJANJE},
+                     jwt_secret(), algorithm=settings.jwt_algorithm)
+    return {"access_token": tok, "token_type": "bearer", "korisnik_id": k.id}
