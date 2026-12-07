@@ -78,8 +78,31 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 log = logging.getLogger("app")
 
 
+async def _demo_lifespan():
+    """DEMO instanca: bez Bravelovih uvoza i bez ijedne pozadinske petlje koja ide van —
+    samo izmišljeni podaci (app/demo.py) i lažni GPS za kartu."""
+    from . import demo
+    demo.blokiraj_vanjske_veze()
+    Base.metadata.create_all(bind=engine)
+    migrate(engine)
+    Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+    with SessionLocal() as db:
+        osvjezi = demo.treba_osvjeziti(db)
+    if osvjezi:
+        await asyncio.to_thread(demo.resetiraj)
+    await asyncio.to_thread(demo.osvjezi_gps)
+    task = asyncio.create_task(demo.petlja())
+    log.info("DEMO Radni nalozi spreman (vanjske veze isključene).")
+    return task
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if settings.demo:
+        demo_task = await _demo_lifespan()
+        yield
+        demo_task.cancel()
+        return
     Base.metadata.create_all(bind=engine)
     migrate(engine)
     Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
@@ -184,6 +207,9 @@ from starlette.exceptions import HTTPException as _StarletteHTTPException  # noq
 @app.exception_handler(_StarletteHTTPException)
 async def _greska_na_jeziku(request: Request, exc: _StarletteHTTPException):
     jezik = request.headers.get("x-jezik")
+    if settings.demo and isinstance(exc.detail, str):
+        from .demo import brendiraj
+        exc = _StarletteHTTPException(status_code=exc.status_code, detail=brendiraj(exc.detail), headers=exc.headers)
     if jezik and isinstance(exc.detail, str):
         from .poruke_en import prevedi
         prevedeno = prevedi(exc.detail, jezik)
@@ -224,6 +250,52 @@ class SigurnosniZaglavlja:
 
 
 app.add_middleware(SigurnosniZaglavlja)
+
+
+class DemoBrend:
+    """Samo DEMO: u JSON/HTML odgovorima backenda zamijeni naziv firme (demo.brendiraj),
+    da se ni iz jedne poruke/stranice ne vidi pravi naziv. Čisti ASGI (vidi gore)."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from .demo import brendiraj
+        pocetak: dict = {}
+        tijelo: list[bytes] = []
+        zamijeni = False
+
+        async def posalji(message):
+            nonlocal zamijeni
+            if message["type"] == "http.response.start":
+                h = MutableHeaders(scope=message)
+                ct = (h.get("content-type") or "").lower()
+                zamijeni = ("json" in ct or "text/html" in ct) and "content-encoding" not in h
+                if not zamijeni:
+                    await send(message)
+                    return
+                pocetak.update(message)
+                return
+            if message["type"] == "http.response.body" and zamijeni:
+                tijelo.append(message.get("body", b""))
+                if message.get("more_body"):
+                    return
+                novo = brendiraj(b"".join(tijelo).decode("utf-8", "replace")).encode("utf-8")
+                h = MutableHeaders(scope=pocetak)
+                h["content-length"] = str(len(novo))
+                await send(pocetak)
+                await send({"type": "http.response.body", "body": novo, "more_body": False})
+                return
+            await send(message)
+
+        await self.app(scope, receive, posalji)
+
+
+if settings.demo:
+    app.add_middleware(DemoBrend)
 
 # CORS: kad su domene eksplicitno navedene dopuštamo kolačiće/kredencijale;
 # uz zamjenski znak "*" (razvoj) kredencijali se ne smiju kombinirati.

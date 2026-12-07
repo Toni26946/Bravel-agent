@@ -1,0 +1,48 @@
+# DEMO instanca Radnih naloga za prodaju (Toni 07.12.2026.; prodaju Govinda i Viktor).
+# Izmišljena radiona „Demo Servis d.o.o.", vlastita baza, BEZ ijedne vanjske veze.
+# Živi portal je fly.toml (bravel-radni-nalozi) — ova datoteka ga NE dira.
+#   Objava:  flyctl deploy -c fly.demo.toml   (iz mape radni-nalozi)
+#   Reset podataka:  flyctl ssh console -a radni-nalozi-demo -C "python -m app.demo reset"
+#   (podaci se i sami osvježe jednom dnevno, kod prvog posjeta).
+app = "radni-nalozi-demo"
+primary_region = "fra"
+
+[build]
+  [build.args]
+    FRONTEND_BUILD = "build:demo"
+
+[env]
+  PORT = "8080"
+  DEMO = "1"
+  FRONTEND_DIST = "/app/static"
+  UPLOAD_DIR = "/app/data/uploads"
+  DATABASE_URL = "sqlite:////app/data/demo.db"
+  JAVNI_URL = "https://radni-nalozi-demo.fly.dev"
+  CORS_ORIGINS = "https://radni-nalozi-demo.fly.dev"
+  AI_POSLOVODJA_USER = "voditelj"
+  # Izmišljena lokacija radione (za kartu i GPS krug) — nije stvarna adresa.
+  RADIONA_LAT = "45.8030"
+  RADIONA_LON = "16.0960"
+  RADIONA_RADIUS_M = "2000"
+  VAPID_SUBJECT = "mailto:info@example.com"
+  FLOTA_API_BASE = "http://127.0.0.1:9"
+  AROSS_BASE = "http://127.0.0.1:9"
+  OBRACUN_URL = ""
+  VALJCI_URL = ""
+  SEED_ADMIN_PASSWORD = "nije-u-upotrebi-u-demu"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Demo se sam gasi kad ga nitko ne koristi (jeftino); prvi posjet ~15 s.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[mounts]]
+  source = "demo_data"
+  destination = "/app/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1024mb"

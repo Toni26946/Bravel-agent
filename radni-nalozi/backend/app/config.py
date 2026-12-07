@@ -144,6 +144,11 @@ class Settings(BaseSettings):
     # (poruke radnicima odobrava Toni) — i tada kroz isti kanal i brane kao dispečer.
     alat_podsjetnik_wa_on: bool = False
 
+    # DEMO instanca za prodaju (Toni 07.12.2026.): izmišljena radiona, bez Bravelovih podataka
+    # i bez ijedne vanjske veze (WhatsApp, Flota, Apross, push, mail). Vidi app/demo.py.
+    # Živi portal: uvijek False.
+    demo: bool = False
+
     # Početni voditelj (seed) — kreira se pri prvom pokretanju ako baza je prazna
     seed_admin_username: str = "voditelj"
     seed_admin_password: str = "bravel123"

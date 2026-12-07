@@ -1,0 +1,38 @@
+"""Demo portal (prodaja, 07.12.2026.): izmišljeni podaci bez ijednog „Bravel”
+i zamjena naziva u tekstovima."""
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
+from sqlalchemy import String, Text, create_engine, select
+from sqlalchemy.orm import sessionmaker
+
+from app import demo, models  # noqa: F401 — modeli moraju biti u metapodacima
+from app.database import Base
+
+
+def _db():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    return sessionmaker(bind=eng, autoflush=False)()
+
+
+def test_brendiraj_mice_bravel():
+    for t in ["Bravel d.o.o.", "BRAVEL LOGS", "bravel-logo.png", "Radni nalozi Bravel", "bravel_token"]:
+        assert "bravel" not in demo.brendiraj(t).lower(), t
+
+
+def test_napuni_bez_bravela():
+    db = _db()
+    broj = demo.napuni(db)
+    assert broj["Nalog"] >= 50 and broj["Vozilo"] >= 30 and broj["Korisnik"] >= 5
+    for tablica in Base.metadata.tables.values():
+        stupci = [c for c in tablica.columns if isinstance(c.type, (String, Text))]
+        if not stupci:
+            continue
+        for red in db.execute(select(*stupci)).all():
+            for v in red:
+                assert not (isinstance(v, str) and "bravel" in v.lower()), (tablica.name, v)
