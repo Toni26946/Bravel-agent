@@ -28,6 +28,7 @@ def test_brendiraj_mice_bravel():
 def test_napuni_bez_bravela():
     db = _db()
     broj = demo.napuni(db)
+    assert db.get(models.Postavka, "eur_po_normi").vrijednost == "12.50"
     assert broj["Nalog"] >= 50 and broj["Vozilo"] >= 30 and broj["Korisnik"] >= 5
     for tablica in Base.metadata.tables.values():
         stupci = [c for c in tablica.columns if isinstance(c.type, (String, Text))]

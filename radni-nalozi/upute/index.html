@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radni nalozi — upute</title>
+<meta name="claude:search" content="Upute za rad u aplikaciji Radni nalozi za servis kamiona, po ulogama: voditelj radione, mehaničar na mobitelu, skladištar i vozač. Korak po korak sa slikama ekrana iz demo portala, tipičan dan i česta pitanja. Priručnik za obuku i prezentaciju.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: miran priručnik za obuku — jasni koraci, ništa suvišno.
+   IDEA: radni nalog iz radione — plava traka aplikacije, numerirani koraci kao stavke naloga.
+   PICTURE: pravi ekrani dema (računalo + mobitel) uz svaki korak.
+   COLOUR and TYPE: plava aplikacije #0e47a1 vodi, bijela podloga, narančasta (status „u radu") kao naglasak; Figtree naslovi, Source Sans 3 tekst.
+   LAYOUT: jedna kolona teksta s velikim slikama; mobilne slike uz tekst u dvije kolone na širokom ekranu. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1626);--ink:light-dark(#18202e,#e6ebf3);--mute:light-dark(#5b6576,#9aa6b8);
+--plava:light-dark(#0e47a1,#6f9cf0);--traka:#0e47a1;--naran:light-dark(#c2560c,#f39a52);--ploha:light-dark(#f2f5fa,#152238);--crta:light-dark(#dde3ec,#26354f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Figtree,system-ui,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);font-weight:800}
+h2{font-size:clamp(28px,3.4vw,38px);font-weight:800;margin-bottom:14px}
+h3{font-size:21px;font-weight:700;margin:34px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--plava)}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1120px;margin:0 auto}
+header.band{background:var(--traka);color:#fff;padding-bottom:0}
+header p{color:#dbe6fb;font-size:19px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:28px;align-items:end;margin-top:26px}
+.hero img{display:block;width:100%;border-radius:10px 10px 0 0;box-shadow:0 -6px 30px #0004}
+.hero .tel{border-radius:22px 22px 0 0;border:6px solid #0a2e6b;border-bottom:0}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-bottom:1px solid var(--crta);background:var(--bg);white-space:nowrap}
+nav a{flex:none;text-decoration:none;font-weight:600;padding:8px 14px;border-radius:999px;background:var(--ploha);color:var(--ink);min-height:40px;display:inline-flex;align-items:center}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+section{border-bottom:1px solid var(--crta)}
+.uvod{font-size:19px;color:var(--mute);max-width:70ch}
+table{border-collapse:collapse;width:100%;margin:10px 0 18px;font-size:16px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--crta);vertical-align:top}
+th{font-family:Figtree,sans-serif;font-size:14px;color:var(--mute);font-weight:700}
+td code{font-size:15px;background:var(--ploha);padding:2px 6px;border-radius:5px;white-space:nowrap}
+ol.koraci{counter-reset:k;list-style:none;padding:0;margin:8px 0 16px}
+ol.koraci>li{counter-increment:k;position:relative;padding-left:46px;margin:0 0 12px;max-width:75ch}
+ol.koraci>li::before{content:counter(k);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:8px;background:var(--plava);color:#fff;font:700 16px/32px Figtree,sans-serif;text-align:center}
+figure{margin:14px 0 26px}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--crta);border-radius:10px}
+figcaption{font-size:15px;color:var(--mute);margin-top:6px}
+.dvoje{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:32px;align-items:start}
+.dvoje figure{margin-top:0}
+.mobs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.mobs img,.dvoje img.m{border-radius:18px}
+.dan{border-left:4px solid var(--naran);padding:4px 0 4px 18px;margin:12px 0 20px}
+.dan p{margin:0 0 6px}.dan b{font-family:Figtree,sans-serif;display:inline-block;min-width:4.2em;white-space:nowrap}
+.napomena{background:var(--ploha);border-radius:10px;padding:14px 18px;margin:14px 0 20px;max-width:80ch}
+details{border-bottom:1px solid var(--crta);padding:10px 0;max-width:80ch}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+details p{margin:8px 0 0}
+footer{color:var(--mute);font-size:15px}
+@media(max-width:820px){.hero{grid-template-columns:minmax(0,1fr)}.hero .tel{display:none}.dvoje{grid-template-columns:minmax(0,1fr)}.dvoje figure{max-width:320px}.mobs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media print{nav.scroll{display:none}body{font-size:12pt}section{break-before:page;border:0}#tok{break-before:auto}header.band{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ figure{break-inside:avoid}figure img{max-height:150mm;width:auto;max-width:100%}.dvoje{grid-template-columns:minmax(0,1fr) 62mm}.mobs{grid-template-columns:repeat(3,minmax(0,1fr))}details{break-inside:avoid}details>*{display:block}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+<h1>Radni nalozi — upute za rad</h1>
+<p>Servis kamiona od prijave kvara do zatvorenog naloga: voditelj planira na računalu, mehaničar radi s mobitela, skladištar vodi dijelove.</p>
+<div class="hero"><img src="img/v_plan.jpg" alt="Plan radione na računalu"><img class="tel" src="img/m_poveznica.jpg" alt="Mehaničarev zadatak na mobitelu"></div>
+</div></header>
+
+<nav class="scroll"><a href="#pristup">Pristup demu</a><a href="#tok">Kako sve teče</a><a href="#voditelj">Voditelj</a><a href="#mehanicar">Mehaničar</a><a href="#skladistar">Skladištar</a><a href="#vozac">Vozač</a><a href="#prezentacija">Prezentacija</a></nav>
+
+<section class="band" id="pristup"><div class="wrap">
+<h2>Pristup demu</h2>
+<p class="uvod">Demo je zasebna kopija aplikacije s izmišljenom radionom „Demo Servis d.o.o.": šest mehaničara, 40 vozila i tri mjeseca naloga. Radi na računalu i mobitelu, bez instalacije.</p>
+<p><b>Adresa:</b> <a href="https://radni-nalozi-demo.fly.dev">radni-nalozi-demo.fly.dev</a></p>
+<table class="stack"><thead><tr><th>Uloga</th><th>Korisničko ime</th><th>Lozinka</th><th>Najbolje na</th></tr></thead><tbody>
+<tr><td>Voditelj radione (Vesna Kralj)</td><td><code>voditelj</code></td><td><code>Demo-voditelj-2026</code></td><td>računalu</td></tr>
+<tr><td>Poslovođa (Davor Šimunović)</td><td><code>poslovodja</code></td><td><code>Demo-poslovodja-2026</code></td><td>računalu</td></tr>
+<tr><td>Skladištar (Ivana Tomljenović)</td><td><code>skladiste</code></td><td><code>Demo-skladiste-2026</code></td><td>računalu</td></tr>
+<tr><td>Mehaničar (Ivan Horvat)</td><td><code>mehanicar</code></td><td><code>Demo-mehanicar-2026</code></td><td>mobitelu</td></tr>
+<tr><td>Vozač</td><td><code>vozac</code></td><td><code>Demo-vozac-2026</code></td><td>mobitelu</td></tr>
+</tbody></table>
+<p><b>Mehaničar bez prijave:</b> <a href="https://radni-nalozi-demo.fly.dev/z/demo-mehanicar">radni-nalozi-demo.fly.dev/z/demo-mehanicar</a> — tako mehaničar radi svaki dan (poveznica koju dobije na WhatsApp). Za ostale mehaničare zamijenite kraj s <code>demo-marko-kovacevic</code>, <code>demo-luka-babic</code>, <code>demo-josip-maric</code>, <code>demo-ante-juric</code>.</p>
+<div class="napomena"><b>Važno za demo.</b> Podaci se svaku noć vraćaju na početno stanje — slobodno klikajte, otvarajte i zatvarajte naloge. Demo nikome ništa ne šalje (nema WhatsAppa, maila ni obavijesti), a pozicije kamiona na karti su izmišljene. Diktiranje i AI prijedlozi u demu su isključeni. Ne upisujte stvarne podatke klijenta. Prvo otvaranje nakon pauze traje do 20 sekundi (demo „spava" kad ga nitko ne koristi).</div>
+<figure><img src="img/prijava.jpg" alt="Ekran prijave"><figcaption>Prijava — gore desno se bira jezik (hrvatski, engleski, ukrajinski).</figcaption></figure>
+</div></section>
+
+<section class="band" id="tok"><div class="wrap">
+<h2>Kako sve teče</h2>
+<p class="uvod">Sve se veže uz <b>garažni broj</b> vozila (GB, npr. 107) — po njemu se traži, planira i knjiže dijelovi.</p>
+<ol class="koraci">
+<li><b>Kvar stigne</b> — vozač ga prijavi s mobitela ili voditelj otvori nalog sam.</li>
+<li><b>Nalog</b> — voditelj upiše vozilo (GB) i operacije (npr. „Kočnice 1. osovina: zamjena senzora").</li>
+<li><b>Plan radione</b> — vozilo dobije mjesto u danu, operacije dobiju mehaničara.</li>
+<li><b>Rad</b> — mehaničar na mobitelu stisne „Počinjem" i „Gotovo"; vrijeme se mjeri samo.</li>
+<li><b>Dijelovi</b> — ako nešto fali, nalog čeka dijelove; skladištar naruči, zaprimi i izda dio na vozilo.</li>
+<li><b>Završetak</b> — kad su sve operacije gotove, voditelj zatvara nalog; ostaje u povijesti vozila.</li>
+</ol>
+</div></section>
+
+<section class="band" id="voditelj"><div class="wrap">
+<h2>Voditelj radione (računalo)</h2>
+<p class="uvod">Voditelj vidi cijelu radionu: što se radi upravo sada, tko je slobodan, koja vozila čekaju i kojim vozilima ističu pregledi. Lijevo je traka s ikonama svih stranica, a ☰ gore lijevo otvara izbornik s nazivima.</p>
+<h3>Tipičan dan</h3>
+<div class="dan">
+<p><b>6:45</b> Otvori Plan radione, provjeri nove prijave vozača i hitna vozila.</p>
+<p><b>7:00</b> Pošalji naloge mehaničarima (gumb „Pošalji sve naloge" ili automatsko jutarnje slanje).</p>
+<p><b>tijekom dana</b> Prati Tekuće radove i Kartu; slobodnom mehaničaru dodijeli sljedeći posao.</p>
+<p><b>po potrebi</b> Otvori novi nalog kad kamion dođe; javi skladištu što fali.</p>
+<p><b>15:00</b> Pregledaj napravljeno, zatvori gotove naloge, provjeri rokove servisa i pregleda.</p>
+</div>
+
+<h3>1. Tekući radovi — što se radi sada</h3>
+<p>Početna stranica. Popis svih poslova u tijeku: vozilo, mehaničar, operacija i koliko dugo traje. Gore su slobodni radnici (bez zadatka). „Odjavi" zaustavlja mjerenje mehaničaru koji je zaboravio.</p>
+<figure><img src="img/v_tekuci.jpg" alt="Tekući radovi"><figcaption>Tekući radovi: pet poslova u tijeku, jedan mehaničar slobodan.</figcaption></figure>
+
+<h3>2. Novi radni nalog</h3>
+<ol class="koraci">
+<li>Stisnite okrugli <b>+</b> dolje desno (ili Radni nalozi → Novi).</li>
+<li>Upišite garažni broj i stisnite <b>Pronađi</b> — aplikacija popuni marku, model i registraciju.</li>
+<li>Odaberite voditelja i, ako želite, vozača.</li>
+<li>U „Dodaj operaciju" upišite kategoriju (npr. Kočnice, Elektrika, Servis) i opis posla. Može više operacija.</li>
+<li>Stisnite <b>Kreiraj nalog</b>. Nalog dobije broj (RN-2026-…) i pojavi se u planu.</li>
+</ol>
+<figure><img src="img/v_novi_nalog.jpg" alt="Novi radni nalog"><figcaption>Novi nalog: vozilo 107 pronađeno po garažnom broju.</figcaption></figure>
+
+<h3>3. Plan radione — raspored dana</h3>
+<p>Srce aplikacije. Vozila su poredana redom kojim ulaze u radionu; desno je stupac s brojevima vozila za brzo skakanje. Lijevo je popis mehaničara s brojem zadataka.</p>
+<ol class="koraci">
+<li><b>Dodijelite mehaničara</b> operaciji iz padajućeg izbornika „dodijeli". Žuta zvjezdica je prijedlog — mehaničar koji taj posao najčešće radi.</li>
+<li><b>Hitno</b> — crvena tipka stavlja vozilo na vrh („preskače red").</li>
+<li><b>Redoslijed</b> — vozila se povlače mišem (⋮⋮) gore ili dolje.</li>
+<li><b>Dodaj vozilo</b> — u plan dodaje vozilo bez otvaranja cijelog naloga.</li>
+<li><b>Pošalji sve naloge</b> — svaki mehaničar dobije poveznicu na svoj red poslova (u stvarnoj radioni na WhatsApp; demo ne šalje).</li>
+<li><b>Zaključaj plan</b> kad je dan dogovoren; promjene nakon toga se broje („Promjena plana danas").</li>
+</ol>
+<p>Kartice na vrhu: <b>Poslovođa</b> (raspored), <b>Mehaničar</b> (pogled kakav vidi mehaničar), <b>Radnici</b> (tko je gdje), <b>Napravljeno</b> (što je danas gotovo), <b>Klik-bonus</b> (tko uredno stišće Počinjem/Gotovo), <b>Povijest klikanja</b>, <b>Prioriteti</b>.</p>
+<figure><img src="img/v_plan.jpg" alt="Plan radione"><figcaption>Plan radione: hitno vozilo 213 na vrhu, ispod plan za danas s mehaničarima i mjeračem vremena.</figcaption></figure>
+<div class="dvoje"><div><p>Plan radi i na mobitelu — voditelj ga može voditi iz radione, bez računala. Isti gumbi, poslagani jedan ispod drugoga.</p></div>
+<figure><img class="m" src="img/v_plan_mob.jpg" alt="Plan na mobitelu"><figcaption>Plan radione na mobitelu.</figcaption></figure></div>
+
+<h3>4. Radni nalog — detalj</h3>
+<p>Na vrhu su rokovi vozila (servis po km i datumu, periodički pregled, baždarenje tahografa, PP aparati, registracija) — zeleno je u redu, žuto uskoro, crveno isteklo.</p>
+<ol class="koraci">
+<li><b>Promijeni status</b>: Čeka dijelove → Gotov → Zatvoren.</li>
+<li><b>Operacije i zadaci</b>: kvačica označava gotov zadatak; vidi se tko radi i koliko dugo (zeleni mjerač).</li>
+<li><b>Dodaj operaciju</b> ako se tijekom rada nađe novi kvar.</li>
+<li><b>Dijelovi za naručiti</b> — popis dijelova za to vozilo koji idu skladištu.</li>
+<li><b>Povijest vozila</b> — svi raniji nalozi tog kamiona; <b>Ispiši nalog</b> — papirnati nalog za potpis.</li>
+</ol>
+<figure><img src="img/v_nalog.jpg" alt="Detalj naloga"><figcaption>Nalog u radu: rokovi vozila, statusi, operacija s mehaničarom i mjeračem vremena.</figcaption></figure>
+<figure><img src="img/v_nalozi.jpg" alt="Popis naloga"><figcaption>Radni nalozi: pretraga po broju, kamionu ili naslovu i filtri po statusu.</figcaption></figure>
+
+<h3>5. Karta i vozila</h3>
+<p>Karta pokazuje gdje je koji kamion (zeleno vozi, bijelo stoji, crveno = ističe registracija ili pregled u 10 dana). Broj uz ključić je broj otvorenih naloga. Klik na vozilo otvara njegove podatke.</p>
+<figure><img src="img/v_karta.jpg" alt="Karta"><figcaption>Karta flote s oznakom radione.</figcaption></figure>
+
+<h3>6. Rokovi: servisi i pregledi</h3>
+<p><b>Servisi</b> računaju idući servis po kilometrima i datumu; filtri Dospjelo / Uskoro / OK. „Servis obavljen" upisuje novi servis. <b>Pregledi vozila</b> u jednoj tablici pokazuju sve rokove; „Samo što ističe (≤30 dana)" daje popis za idući mjesec.</p>
+<figure><img src="img/v_servisi.jpg" alt="Servisi"><figcaption>Servisi: dva kamiona preko praga kilometara, tri uskoro.</figcaption></figure>
+<figure><img src="img/v_pregledi.jpg" alt="Pregledi vozila"><figcaption>Pregledi vozila: periodički, tahograf, PP aparati, registracija.</figcaption></figure>
+
+<h3>7. Prikapčanje, testovi kočnica, evidencija</h3>
+<p><b>Prikapčanje</b> je dnevnik koji kamion vozi koju prikolicu i s kojim vozačem — dokaz tko je kada imao prikolicu. „Nova promjena" upisuje prikapčanje ili otkapčanje; „Na parking" odlaže prikolicu.</p>
+<figure><img src="img/v_prikapcanje.jpg" alt="Prikapčanje"><figcaption>Trenutno prikopčane prikolice.</figcaption></figure>
+<p><b>Testovi kočnica</b> stižu sami s uređaja za mjerenje kočnica (valjci). Razlika lijevo-desno veća od 25 % označena je crveno.</p>
+<figure><img src="img/v_kocnice.jpg" alt="Testovi kočnica"><figcaption>Test kočnica: na 2. osovini razlika 34,7 % — slabiji kotač označen.</figcaption></figure>
+<p><b>Evidencija radnog vremena</b>: dolazak i odlazak po danu, godišnji (GO), bolovanje (BO), teren; zbroj sati i prekovremenih po radniku, izvoz u Excel.</p>
+<figure><img src="img/v_evidencija.jpg" alt="Evidencija radnog vremena"><figcaption>Evidencija za prosinac.</figcaption></figure>
+
+<h3>8. Šifrarnik</h3>
+<p>Postavke radione: <b>Vozila</b> (povijest svakog vozila), <b>Radnici</b> (korisnici, uloge, lozinke, poveznice mehaničara), GPS uređaji, integracije i uređaj za kočnice.</p>
+<figure><img src="img/v_sifrarnik.jpg" alt="Šifrarnik"><figcaption>Šifrarnik → Vozila.</figcaption></figure>
+
+<h3>Česta pitanja — voditelj</h3>
+<details><summary>Mehaničar je zaboravio stisnuti „Gotovo". Što sad?</summary><p>U Tekućim radovima stisnite „Odjavi" uz njegovo ime — mjerenje stane. Zadatak zatim označite gotovim na nalogu.</p></details>
+<details><summary>Kamion je došao hitno, a plan je već poslan.</summary><p>Dodajte vozilo u plan i stisnite crvenu tipku „Hitno". Mehaničar ga vidi na vrhu svoje poveznice čim osvježi stranicu.</p></details>
+<details><summary>Kako vidim sve što je rađeno na jednom kamionu?</summary><p>Na nalogu „Povijest vozila", ili Šifrarnik → Vozila → Povijest. Pretraga je po garažnom broju.</p></details>
+<details><summary>Može li više mehaničara na istom zadatku?</summary><p>Može. Svaki stisne svoj „Počinjem" i svakome se vrijeme mjeri posebno.</p></details>
+<details><summary>Tko vidi cijene i zaradu?</summary><p>Voditelj vidi sve. Mehaničar vidi samo vrijednost svojih poslova u „Moj učinak"; skladištar vidi cijene dijelova.</p></details>
+</div></section>
+
+<section class="band" id="mehanicar"><div class="wrap">
+<h2>Mehaničar (mobitel)</h2>
+<p class="uvod">Mehaničar ne treba lozinku: ujutro dobije poveznicu (u radioni na WhatsApp) i otvori je na mobitelu. Na ekranu je uvijek samo jedan posao — sljedeći čeka u redu.</p>
+<h3>Tipičan dan</h3>
+<div class="dan">
+<p><b>7:00</b> Otvori poveznicu: vidi prvo vozilo i posao.</p>
+<p><b>7:05</b> Dođe do kamiona i stisne „Počinjem".</p>
+<p><b>gotov posao</b> Stisne „Gotovo" — odmah se pokaže idući posao.</p>
+<p><b>nema dijela</b> Stisne „Nemam dijelova" — voditelj i skladište vide da posao stoji.</p>
+<p><b>kraj dana</b> Ako nije gotov, stisne „Nije gotovo" — posao ostaje njemu za sutra.</p>
+</div>
+<div class="dvoje"><div>
+<h3>Gumbi na poveznici</h3>
+<ol class="koraci">
+<li><b>Počinjem</b> — pokreće mjerač vremena za taj posao.</li>
+<li><b>Gotovo</b> — posao završen; dolazi sljedeći iz reda („još 3 u redu").</li>
+<li><b>Nemam dijelova</b> — posao čeka dijelove; voditelj odluči što dalje.</li>
+<li><b>Nedostupan</b> — kamion nije u radioni (pokazuje koliko je daleko).</li>
+<li><b>Nije gotovo</b> — prekid, posao ostaje otvoren.</li>
+<li><b>Radiona — opći radovi</b> — čišćenje, pomoć kolegi i slično, da se i to vrijeme vidi.</li>
+</ol>
+<p>Jezik se mijenja gore desno (HR / EN / UK) i prevodi cijeli ekran.</p>
+</div>
+<figure><img class="m" src="img/m_poveznica.jpg" alt="Poveznica mehaničara"><figcaption>Ivan Horvat: kočnice na vozilu 101, mjerač radi.</figcaption></figure></div>
+
+<h3>S prijavom (korisničko ime)</h3>
+<p>Mehaničar koji se prijavi vidi i popis naloga, detalj naloga s operacijama te „Moj učinak": koliko je poslova napravio i koliko vrijede po normi.</p>
+<div class="mobs">
+<figure><img src="img/m_nalozi.jpg" alt="Moji nalozi"><figcaption>Moji nalozi s filtrima.</figcaption></figure>
+<figure><img src="img/m_nalog.jpg" alt="Nalog na mobitelu"><figcaption>Nalog na mobitelu.</figcaption></figure>
+<figure><img src="img/m_ucinak.jpg" alt="Moj učinak"><figcaption>Moj učinak i red poslova.</figcaption></figure>
+</div>
+<h3>Česta pitanja — mehaničar</h3>
+<details><summary>Izgubio sam poveznicu.</summary><p>Voditelj je pošalje ponovno iz Plana radione. Poveznica vrijedi samo za njegove poslove.</p></details>
+<details><summary>Zaboravio sam stisnuti „Počinjem".</summary><p>Stisnite čim se sjetite i javite voditelju da zna zašto je vrijeme kraće.</p></details>
+<details><summary>Radim s kolegom na istom kamionu.</summary><p>Svaki stisne „Počinjem" na svom mobitelu; vrijeme se mjeri svakome posebno.</p></details>
+<details><summary>Ne znam čitati hrvatski.</summary><p>Gore desno odaberite EN ili UK — cijeli ekran se prevede.</p></details>
+</div></section>
+
+<section class="band" id="skladistar"><div class="wrap">
+<h2>Skladištar (računalo)</h2>
+<p class="uvod">Skladištar vodi dijelove od „treba naručiti" do „ugrađeno u vozilo": narudžbe kod dobavljača, primke s otpremnica, izdavanje dijelova na vozila i inventuru polica.</p>
+<h3>Tipičan dan</h3>
+<div class="dan">
+<p><b>7:30</b> Nabava dijelova: pogleda stupac „Za naručiti" i crvene „Kasni — zovi dobavljača".</p>
+<p><b>8:00</b> Naruči (telefon, mail, WhatsApp, web) i upiše brzu narudžbu s rokom isporuke.</p>
+<p><b>dolazak robe</b> Upiše primku s otpremnice; dio prelazi u „Stiglo", voditelj vidi da može dalje.</p>
+<p><b>izdavanje</b> Razduži dio na garažni broj vozila (izdatnica na nalogu).</p>
+<p><b>petak</b> Inventura police ili regala.</p>
+</div>
+<h3>1. Nabava dijelova — tri stupca</h3>
+<p><b>Za naručiti</b> (narančasto) → <b>Naručeno</b> (plavo) → <b>Stiglo</b> (zeleno). Svaka kartica pokazuje vozilo (GB) ili skladište, dio, kataloški broj, tko je tražio i koliko dugo čeka. Gumbi na kartici pomiču dio u sljedeći stupac; „Vrati" ispravlja grešku. Filtri gore: naručeno, djelomično stiglo, stiglo, kasni, skladište.</p>
+<figure><img src="img/s_nabava.jpg" alt="Nabava dijelova"><figcaption>Nabava dijelova: tri narudžbe kasne dva dana.</figcaption></figure>
+<h3>2. Brza narudžba</h3>
+<ol class="koraci">
+<li>Stisnite <b>Brza narudžba</b>.</li>
+<li>Odaberite dobavljača i očekivanu isporuku (Sutra / Za 2 dana / Za tjedan).</li>
+<li>Označite kako ste naručili: telefon, mail, WhatsApp ili web trgovina.</li>
+<li>Za svaki dio upišite GB vozila (ili 📦 za skladište), naziv ili šifru i količinu. „Još jedan dio" dodaje red.</li>
+<li><b>Spremi narudžbu</b>. Kad prođe rok isporuke, skladištar dobije podsjetnik „kasni — zovi dobavljača".</li>
+</ol>
+<figure><img src="img/s_brza.jpg" alt="Brza narudžba"><figcaption>Brza narudžba kod dobavljača.</figcaption></figure>
+<h3>3. Primke i izdatnice</h3>
+<p><b>Primke</b>: „Nova primka" — dobavljač, broj otpremnice i stavke s cijenama. Svaka primka ostaje u popisu s iznosom. <b>Izdatnice</b>: dijelovi izdani na vozila, po nalogu, s iznosom i oznakom je li prenesen u knjigovodstveni program.</p>
+<figure><img src="img/s_primke.jpg" alt="Primke"><figcaption>Primke po dobavljačima.</figcaption></figure>
+<figure><img src="img/s_izdatnice.jpg" alt="Izdatnice"><figcaption>Izdatnice po vozilu i nalogu.</figcaption></figure>
+<h3>4. Evidencija dijelova i inventura</h3>
+<p><b>Evidencija dijelova</b> pokazuje svaki primljeni dio: koliko je preostalo, za koje vozilo je naručen i koliko dugo stoji. Crveno = neugrađen dulje od 6 dana. „Razduži" ga izdaje na vozilo. <b>Inventura</b>: dodirnite policu u 3D prikazu skladišta, upišite šifru i količinu.</p>
+<figure><img src="img/s_pregled.jpg" alt="Evidencija dijelova"><figcaption>Evidencija dijelova s razduživanjem na GB.</figcaption></figure>
+<figure><img src="img/s_inventura.jpg" alt="Inventura"><figcaption>Inventura po regalima u 3D prikazu.</figcaption></figure>
+<div class="dvoje"><div><p>Nabava radi i na mobitelu — skladištar može primiti robu na rampi.</p></div>
+<figure><img class="m" src="img/s_nabava_mob.jpg" alt="Nabava na mobitelu"><figcaption>Nabava dijelova na mobitelu.</figcaption></figure></div>
+<h3>Česta pitanja — skladištar</h3>
+<details><summary>Stigao je samo dio narudžbe.</summary><p>Upišite primljenu količinu; kartica ostaje u „Djelomično stiglo" dok ne stigne ostatak.</p></details>
+<details><summary>Dio je naručen za skladište, a ne za vozilo.</summary><p>U narudžbi umjesto GB-a stisnite 📦 — dio ide na zalihu i kasnije se razduži na vozilo.</p></details>
+<details><summary>Kako znam da dobavljač kasni?</summary><p>Narudžba dobije crvenu oznaku „Kasni — zovi dobavljača" čim prođe upisani rok; filtar „Kasni" ih skupi na jedno mjesto.</p></details>
+</div></section>
+
+<section class="band" id="vozac"><div class="wrap">
+<h2>Vozač (mobitel)</h2>
+<p class="uvod">Vozač prijavi kvar s ceste, a radiona ga dočeka spremna.</p>
+<ol class="koraci">
+<li>Prijavite se i stisnite okrugli <b>+</b>.</li>
+<li>Odaberite vozilo, opišite kvar (može i glasom, mikrofon desno) i hitnost.</li>
+<li><b>Pošalji prijavu</b>. Voditelj je vidi u Prijavama i od nje jednim klikom otvara nalog.</li>
+</ol>
+<div class="mobs">
+<figure><img src="img/d_nova_prijava.jpg" alt="Nova prijava kvara"><figcaption>Nova prijava kvara.</figcaption></figure>
+<figure><img src="img/d_prijave.jpg" alt="Moje prijave"><figcaption>Moje prijave i hitnost.</figcaption></figure>
+</div>
+</div></section>
+
+<section class="band" id="prezentacija"><div class="wrap">
+<h2>Prezentacija klijentu (15 minuta)</h2>
+<p class="uvod">Najbolje na računalu i mobitelu istovremeno: voditelj na velikom ekranu, mehaničar na mobitelu u ruci klijenta.</p>
+<ol class="koraci">
+<li><b>Tekući radovi</b> (voditelj) — „ovo je radiona u ovom trenutku": tko radi što i koliko dugo.</li>
+<li><b>Plan radione</b> — hitno vozilo na vrhu, dodjela mehaničara iz izbornika, prijedlog sa zvjezdicom.</li>
+<li><b>Mobitel</b> — dajte klijentu poveznicu mehaničara; neka stisne „Gotovo" pa pokažite kako se na računalu sve osvježi.</li>
+<li><b>Nalog</b> — rokovi vozila na vrhu, operacije, ispis.</li>
+<li><b>Skladište</b> — tri stupca dijelova i „Kasni — zovi dobavljača".</li>
+<li><b>Karta i rokovi</b> — gdje su kamioni, što ističe ovaj mjesec.</li>
+<li><b>Vozač</b> — prijava kvara s ceste, koja odmah postaje nalog.</li>
+</ol>
+<h3>Česta pitanja klijenata</h3>
+<details><summary>Treba li instalirati aplikaciju?</summary><p>Ne. Radi u pregledniku na računalu i mobitelu; na mobitelu se može dodati na početni ekran kao ikona.</p></details>
+<details><summary>Moramo li mi upisati sva vozila?</summary><p>Pri uvođenju se vozila prenesu iz vaše postojeće evidencije; nova se poslije dodaju u Šifrarniku.</p></details>
+<details><summary>Radi li na stranim jezicima?</summary><p>Da — hrvatski, engleski i ukrajinski, za sve ekrane.</p></details>
+</div></section>
+
+<footer class="band"><div class="wrap">Slike su iz demo portala s izmišljenim podacima (Demo Servis d.o.o.). Stanje 07.12.2026.</div></footer>
+</body>
+</html>

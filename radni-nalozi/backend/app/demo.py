@@ -311,7 +311,7 @@ def napuni(db: Session) -> dict:
     # jedan mehaničar na godišnjem (da se vidi odsutnost)
     meh[5].odsutnost_vrsta, meh[5].odsutnost_od, meh[5].odsutnost_do = "godisnji", danas - timedelta(days=1), danas + timedelta(days=4)
     for m in meh:
-        dodaj(MehanicarLink(radnik_id=m.id, token=secrets.token_urlsafe(24), aktivan=True))
+        dodaj(MehanicarLink(radnik_id=m.id, token="demo-" + m.korisnicko_ime.replace(".", "-"), aktivan=True))
 
     # --- Šifrarnik vozača ---
     for i, ime in enumerate(VOZACI):
@@ -640,6 +640,9 @@ def napuni(db: Session) -> dict:
     dodaj(SlobodanVozac(vozac=kamioni[7][1].vozac or VOZACI[0], gb=k7.gb, razlog="POPRAVAK", datum_od=danas - timedelta(days=1),
                         datum_do=danas + timedelta(days=2), napomena="Kamion u radioni", aktivan=True, autor=poslovodja.ime))
 
+    # €/norma-sat izravno (kalibracija u norme.py se vrti samo jednom po disku, pa je
+    # nakon dnevnog reseta ne bi bilo → „Moj učinak" bi pokazivao 0 €).
+    dodaj(Postavka(kljuc="eur_po_normi", vrijednost="12.50"))
     dodaj(Postavka(kljuc="demo_napunjeno", vrijednost=danas.isoformat()))
     db.commit()
     log.warning("DEMO: baza napunjena (%s).", brojac)
