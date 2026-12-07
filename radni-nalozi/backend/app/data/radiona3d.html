@@ -53,6 +53,14 @@ h1{font-family:var(--f-disp);font-size:clamp(20px,4vw,28px);margin:0;letter-spac
 .tag.alarm{background:#d42a14;animation:puls 1s infinite}
 .tag.kam{background:rgba(217,121,42,.95);pointer-events:auto;cursor:pointer;padding:5px 8px;font-size:12px}
 .tag.kam:hover{background:#b85e17}
+/* oznaka mjesta na podu (T1…): mala; GB lebdi iznad vozila (07.12.2026.) */
+.tag.mj{font-size:9px;padding:2px 5px;opacity:.9}
+.tag.gb::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);border:6px solid transparent;border-bottom:0;border-top-color:rgba(255,255,255,.9)}   /* strelica prema vozilu */
+.tag.gb{transform:translate(-50%,calc(-100% - 7px));font-size:13px;padding:4px 8px;background:rgba(20,18,15,.92);color:#fff;
+  border:1.5px solid rgba(255,255,255,.9);pointer-events:auto;cursor:pointer;z-index:1}
+.tag.gb.neps{background:#8a5a00}   /* GB nije potvrđen („GB 97?“) */
+.tag.gb.nepoz{background:rgba(88,84,78,.94)}   /* GB nepoznat („GB ?“) */
+@media (max-width:560px){.tag.mj{font-size:8px;padding:2px 4px}.tag.gb{font-size:11px;padding:3px 6px}}
 .meh-tag{position:absolute;transform:translate(-50%,-100%);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
   background:#1f9d55;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
 .meh-tag::after{content:"";position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);border:4px solid transparent;border-top-color:#fff}
@@ -1355,8 +1363,22 @@ MJESTA.forEach(function(m){
   var t=document.createElement("div"); t.className="tag"; lblBox.appendChild(t); natpisi[m.id]=t;
 });
 
+// GB iznad SVAKOG vozila (Toni 07.12.2026.: „nek piše iznad vozila koji je GB“): oznaka lebdi iznad vozila i prati ga,
+// uvijek je okrenuta gledatelju (HTML preko 3D-a). „GB 97?“ = nije potvrđen, „GB ?“ = nepoznat. Dodir/klik = radni nalog.
+var gbOzn=[];
+function gbOznaka(g,o,izvan){   // izvan = vozilo koje kamera vidi izvan mjesta (10_uzivo.js crtajIzvan) – bez naloga
+  var gb=o.gb||(o.model==="daf13"?"13":null), t=document.createElement("div");
+  t.className="tag gb"+(!gb?" nepoz":o.provjeri?" neps":"");
+  t.textContent="GB "+(gb?gb+(o.provjeri?"?":""):"?");
+  t.title=!gb?"GB nepoznat":o.provjeri?"GB "+gb+" nije potvrđen":"GB "+gb+(o.naziv?" · "+o.naziv:"");
+  if(izvan) t.style.pointerEvents="none"; else t.onclick=function(){ otvoriNalog(g); };
+  // visina vozila iz modela; pravi model tegljača (kosti) nema pouzdan okvir → visina kabine
+  var vis=4.1; if(!g.userData.eu){ var b=new THREE.Box3().setFromObject(g); if(isFinite(b.max.y)&&b.max.y>1&&b.max.y<7) vis=b.max.y; }
+  lblBox.appendChild(t); gbOzn.push({el:t,g:g,vis:vis+.5,w:0,h:0,izvan:!!izvan});
+}
 function slozi(){
   if(oznaka) zatvoriNalog();
+  gbOzn=gbOzn.filter(function(z){ if(z.izvan) return true; z.el.remove(); return false; });
   RADNICI.forEach(function(r){ if(r.el) r.el.remove(); }); RADNICI.length=0; CRVENI.length=0;
   ocisti(vozilaG); while(vozilaG.children.length) vozilaG.remove(vozilaG.children[0]);
   MJESTA.forEach(function(m){
@@ -1373,17 +1395,15 @@ function slozi(){
           // prikolice u radioni kamera vidi straga (stop-svjetla prema kameri) → okrenute, rudo prema vratima
           var okr=jePrik(o.t)&&o.y!=null; if(okr) c=o.y+v.info.straga+.2;
           if(m.uzduz) okr=true;   // D1: DVC vidi kamion straga (dizalica i stop-svjetla prema kameri), nos prema stražnjem zidu
-          p=P(m.x+m.w/2,c); v.g.position.set(p.x,0,p.z); if(okr) v.g.rotation.y=Math.PI; v.g.userData.voz={mjesto:m.id,o:o}; vozilaG.add(v.g); if(ukrasi(v,o,m)) uzbuna=true; start+=v.duz+.5; });
+          p=P(m.x+m.w/2,c); v.g.position.set(p.x,0,p.z); if(okr) v.g.rotation.y=Math.PI; v.g.userData.voz={mjesto:m.id,o:o}; vozilaG.add(v.g); gbOznaka(v.g,o); if(ukrasi(v,o,m)) uzbuna=true; start+=v.duz+.5; });
       } else { // poprečno mjesto: nos prema bočnom zidu
         var v1=napravi(s.v[0]), p1=P(m.x+m.w/2,m.y+m.h/2);
-        v1.g.position.set(p1.x,0,p1.z); v1.g.rotation.y=(m.x<HW/2)?Math.PI/2:-Math.PI/2; v1.g.userData.voz={mjesto:m.id,o:s.v[0]}; vozilaG.add(v1.g); if(ukrasi(v1,s.v[0],m)) uzbuna=true;
+        v1.g.position.set(p1.x,0,p1.z); v1.g.rotation.y=(m.x<HW/2)?Math.PI/2:-Math.PI/2; v1.g.userData.voz={mjesto:m.id,o:s.v[0]}; vozilaG.add(v1.g); gbOznaka(v1.g,s.v[0]); if(ukrasi(v1,s.v[0],m)) uzbuna=true;
       }
-      // uživo: na natpisu i GB (Toni 03.12.: „zakaj ne pišu gb?“); „GB ?“ = kamera vidi vozilo, a GB se ne zna
-      var gv=s.v.filter(function(x){ return x.gb; })[0]||s.v[0];   // u traci može biti više vozila – natpis nosi GB poznatog
-      var gbTxt=s.uzivo&&gv?(gv.gb?"\nGB "+gv.gb+(gv.provjeri?"?":""):"\nGB ?"):"";   // drugi redak, da se natpisi traka ne preklapaju
-      t.className="tag"+(uzbuna?" alarm":""); t.textContent=m.id+gbTxt+(uzbuna?" · nitko ne radi":""); t.title=s.opis;
-    } else if(bezKam){ t.className="tag none"; t.textContent=m.id+" ?"; t.title="nema kamere"; }
-    else { t.className="tag free"; t.textContent=m.id; t.title="slobodno"; }
+      // GB više nije na oznaci mjesta nego iznad vozila (07.12.); oznaka mjesta na podu je manja, da se ne preklapaju
+      t.className="tag mj"+(uzbuna?" alarm":""); t.textContent=m.id+(uzbuna?" · nitko ne radi":""); t.title=s.opis;
+    } else if(bezKam){ t.className="tag mj none"; t.textContent=m.id+" ?"; t.title="nema kamere"; }
+    else { t.className="tag mj free"; t.textContent=m.id; t.title="slobodno"; }
   });
   popis();
 }
@@ -1574,6 +1594,17 @@ function oznake(){
   MJESTA.forEach(function(m){ var p=P(m.x+m.w/2,m.traka?m.y+m.h-1:m.y+m.h/2); v3.set(p.x,0.3,p.z); polozi(natpisi[m.id],v3,w,h); });
   RADNICI.forEach(function(r){ r.g.getWorldPosition(v3); v3.y+=(r.poza==="graba"?DUB:0)+2.25; polozi(r.el,v3,w,h); });
   KAMERE.forEach(function(k){ if(!kamG.visible){ k.el.style.display="none"; return; } v3.copy(k.oznPos); polozi(k.el,v3,w,h); });
+  // GB iznad vozila: bliža vozila prva; oznaka koja bi prekrila već postavljenu digne se iznad nje (uske trake, mobitel)
+  var vid=[], zauz=[];
+  gbOzn.forEach(function(z){ if(!z.g.parent){ z.el.style.display="none"; return; }
+    z.g.getWorldPosition(v3); v3.y+=z.vis; v3.project(cam);
+    if(v3.z>1||v3.z<-1){ z.el.style.display="none"; return; }
+    z.x=(v3.x+1)/2*w; z.y=(1-v3.y)/2*h; z.d=v3.z; vid.push(z); });
+  vid.sort(function(a,b){ return a.d-b.d; }).forEach(function(z){
+    z.el.style.display=""; if(!z.w){ z.w=z.el.offsetWidth; z.h=z.el.offsetHeight; }
+    var y=z.y, n=0;
+    while(n<5&&zauz.some(function(r){ return Math.abs(r.x-z.x)<(r.w+z.w)/2+3&&Math.abs(r.y-y)<(r.h+z.h)/2+2; })){ y-=z.h+3; n++; }
+    zauz.push({x:z.x,y:y,w:z.w,h:z.h}); z.el.style.left=z.x+"px"; z.el.style.top=y+"px"; });
   if(SKL) SKL.natpisi(w,h);   // skladište (11_skladiste.js)
 }
 var zadnje=performance.now(), BRZO=+(new URLSearchParams(location.search).get("brzo")||1); // ?brzo=30 samo za provjeru animacije
@@ -1780,8 +1811,9 @@ function izKamM(d,m){ var o=izKam(d); if(m.vozilo&&o.t==="tegljac") o.t=m.vozilo
 var izvanG=new THREE.Group(); scene.add(izvanG);
 function crtajIzvan(){
   while(izvanG.children.length) izvanG.remove(izvanG.children[0]);
+  gbOzn=gbOzn.filter(function(z){ if(!z.izvan) return true; z.el.remove(); return false; });
   (ZZ.izvan||[]).forEach(function(d){ var o=izKam(d), v=napravi(o), p=P(d.x,d.y+(jePrik(o.t)?v.info.straga+.2:3.5));
-    v.g.position.set(p.x,0,p.z); if(jePrik(o.t)) v.g.rotation.y=Math.PI; izvanG.add(v.g); });
+    v.g.position.set(p.x,0,p.z); if(jePrik(o.t)) v.g.rotation.y=Math.PI; izvanG.add(v.g); gbOznaka(v.g,o,true); });
 }
 function zauzetostOsvjezi(){
   IZVOR.json("kam/zauzetost.json").then(function(z){

@@ -656,6 +656,11 @@ def obavijesti_osvjezi(db: Session) -> None:
         pass
     if prva:
         return   # prvo pokretanje s ovom logikom → samo zabilježi, bez obavijesti
+    # Tiha objava (Toni 07.12.2026. „bez obavijesti korisnicima"): naslov commita s oznakom [tiho]
+    # → verzija je zabilježena, ali se korisnicima NE šalje „Ažurirano — osvježite".
+    if "[tiho]" in (settings.app_novo or "").lower():
+        log.info("Tiha objava (verzija %s) — bez obavijesti korisnicima.", verzija[:12])
+        return
     try:
         from .push import obavijesti_ulogu, push_omogucen
         if push_omogucen():
