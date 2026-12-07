@@ -1120,6 +1120,19 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .bn-pr-naziv { font-weight: 700; font-size: 14px; line-height: 1.2; }
 .bn-pr-meta { font-size: 12px; color: var(--siva, #6b7280); line-height: 1.2; }
 .bn-pr-ucitavam { margin-top: 6px; }
+.bn-pr-ai { border-style: dashed; border-color: #a78bfa; background: #faf7ff; }
+.bn-pr-oznaka { margin-left: 6px; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: #e5edff; color: #1d4ed8; vertical-align: 1px; white-space: nowrap; }
+.bn-pr-ai .bn-pr-oznaka { background: #ede9fe; color: #6d28d9; }
+.bn-poslovi { display: grid; gap: 6px; margin-top: 6px; }
+.bn-posao { text-align: left; cursor: pointer; border: 1px solid #f0b37e; background: #fff7ed; color: inherit;
+  border-radius: 10px; padding: 8px 10px; min-height: 44px; font: inherit; font-weight: 600; max-width: 100%; }
+.bn-posao:hover { border-color: #c2410c; }
+.bn-upisi-posao { width: 100%; box-sizing: border-box; }
+.bn-odabran-posao { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 6px; font-weight: 700;
+  background: #fff7ed; border: 1px solid #f0b37e; border-radius: 10px; padding: 6px 10px; }
+.bn-odabran-posao span { flex: 1 1 200px; }
+@media (max-width: 600px) { .bn-posao { flex: 1 1 100%; } }
 @media (max-width: 600px) { .bn-pr { flex: 1 1 100%; } }
 .bn-znacka { display: inline-block; font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 2px 8px; margin-top: 4px; }
 .bn-mini { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px dashed var(--rub, #ccc); border-radius: 8px; }

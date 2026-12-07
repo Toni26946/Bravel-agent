@@ -181,6 +181,9 @@ EN: dict[str, str] = {
     "Podržane su samo slike (JPG, PNG, WEBP, GIF)": "Only images are supported (JPG, PNG, WEBP, GIF)",
     # --- brza narudžba / primke (dodano 07.12.2026.) ---
     "Upiši barem jedan dio.": "Enter at least one part.",
+    "Posao ne postoji.": "The job does not exist.",
+    "Operacija ne postoji.": "The operation does not exist.",
+    "Odabrani posao nije za taj GB.": "The selected job is not for that garage number.",
     "Za svaki dio upiši GB vozila ili odaberi 📦 skladište.": "For each part enter the vehicle GB or choose 📦 warehouse.",
     "Nepoznat način narudžbe.": "Unknown order method.",
     "Zalijepi tekst poruke ili dodaj sliku.": "Paste the message text or add a photo.",
