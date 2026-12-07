@@ -44,7 +44,7 @@ export default function Prijave() {
           </div>
         ))
       )}
-      <button className="fab" onClick={() => nav('/prijave/nova')} aria-label="Nova prijava">+</button>
+      <button className="fab" onClick={() => nav('/prijave/nova')} aria-label={t('prijava.naslov')}>+</button>
     </Layout>
   )
 }
