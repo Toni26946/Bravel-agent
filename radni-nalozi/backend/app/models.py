@@ -1183,6 +1183,8 @@ class SpecijalniAlatPosudba(Base):
     vraceno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     upisao_uzeto: Mapped[str | None] = mapped_column(String(120), nullable=True)
     upisao_vraceno: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    # Kad je poslan podsjetnik „vrati alat" pred kraj radnog vremena (Veljko #584) — da ide jednom.
+    podsjetnik_poslan: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # ---------------------------------------------------------------------------
