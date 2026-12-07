@@ -108,6 +108,8 @@ _STUPCI = [
     ("cartec_uredjaji", "uzivo_vrijeme", "TIMESTAMP"),
     # Razduženje kamiona/prikolice (povratni obrazac uz zaduženje)
     ("zaduzenja", "vrsta", "VARCHAR(20) DEFAULT 'zaduzenje'"),
+    # Podsjetnik „vrati specijalni alat" 15 min prije kraja radnog vremena (Veljko #584)
+    ("specijalni_alat_posudbe", "podsjetnik_poslan", "TIMESTAMP"),
     ("zaduzenja", "zaduzenje_id", "INTEGER"),
 ]
 

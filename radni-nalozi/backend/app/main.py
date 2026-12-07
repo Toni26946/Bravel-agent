@@ -139,6 +139,9 @@ async def lifespan(app: FastAPI):
     parking_task = asyncio.create_task(podsjetnici.petlja())
     # Kraj smjene (pitanje "gotov za danas / ostaješ dulje") — radi tek kad se upali.
     kraj_task = asyncio.create_task(kraj_smjene.petlja())
+    # Podsjetnik „vrati specijalni alat" 15 min prije kraja radnog vremena (Veljko #584).
+    from . import alat_podsjetnik
+    alat_task = asyncio.create_task(alat_podsjetnik.petlja())
     # Jutarnje auto-slanje plana (okida se kad vlasnik zakaže termin; inače miruje).
     auto_task = asyncio.create_task(auto_slanje.petlja())
     # Auto-operacije za periodične provjere (~2 tjedna prije roka → operacija u nalogu).
@@ -154,6 +157,7 @@ async def lifespan(app: FastAPI):
         flota_task.cancel()
     parking_task.cancel()
     kraj_task.cancel()
+    alat_task.cancel()
     auto_task.cancel()
     pregledi_task.cancel()
     pregledi_obav_task.cancel()

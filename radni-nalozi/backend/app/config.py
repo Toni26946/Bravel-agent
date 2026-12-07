@@ -139,6 +139,10 @@ class Settings(BaseSettings):
     # gotovi za danas ili ostaju dulje; bez odgovora u 15 min → auto "Nije gotovo".
     # ISKLJUČENO dok se izričito ne upali (da ne dira pravi rad dok se testira).
     kraj_smjene_on: bool = False
+    # Podsjetnik „vrati specijalni alat" (Veljko #584): 15 min prije kraja radnog vremena
+    # skladištari i radnik dobiju push. WhatsApp radniku ide SAMO ako je ovo upaljeno
+    # (poruke radnicima odobrava Toni) — i tada kroz isti kanal i brane kao dispečer.
+    alat_podsjetnik_wa_on: bool = False
 
     # Početni voditelj (seed) — kreira se pri prvom pokretanju ako baza je prazna
     seed_admin_username: str = "voditelj"
