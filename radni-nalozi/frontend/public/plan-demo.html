@@ -310,6 +310,18 @@
   .rad-zoom{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;font-weight:700;color:var(--muted)}
   .rad-zoom button{border:1px solid var(--line);background:var(--card);border-radius:8px;width:36px;height:32px;font-size:18px;font-weight:800;cursor:pointer;font-family:inherit;color:var(--plava)}
   .rad-zoom span{min-width:42px;text-align:center}
+  /* 🔎 Brza pretraga po GB-u i vozaču (WhatsApp #600, Veljko) */
+  .rad-alati{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 8px}
+  .rad-alati .rad-zoom{margin:0}
+  .rad-trazi{position:relative;display:inline-flex;align-items:center;flex:1 1 240px;max-width:380px}
+  .rad-trazi input{width:100%;font:inherit;font-size:14px;padding:7px 30px 7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg)}
+  .rad-trazi input:focus{outline:none;border-color:var(--plava)}
+  .rad-trazi-x{position:absolute;right:6px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px}
+  .rad-trazi-n{font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap}
+  .rad-trazi-n.nema{color:var(--crveno)}
+  .rad-row.tr-skriven{display:none}
+  .rad-cell.tr-van{opacity:.25}
+  .rad-cell.tr-pogodak{outline:3px solid #f59e0b;outline-offset:1px}
   .rad-cell.dragging{opacity:.7;box-shadow:0 8px 20px rgba(0,0,0,.18)}
   /* 💡 Prijedlog automatskog popunjavanja — zadatak još NIJE dodijeljen (Toni 25.11.2026.) */
   .rad-razd{flex:none;align-self:stretch;width:0;border-left:3px dashed #a78bfa}
@@ -1095,6 +1107,55 @@
            opt('godisnji','🌴 Godišnji')+opt('bolovanje','🤒 Bolovanje')+opt('odsutan','⛔ Odsutan')+
            '</div>';
   }
+  // --- 🔎 Brza pretraga u kartici Radnici (WhatsApp #600, Veljko): po garažnom broju i
+  // vozaču. Samo SKRIVA retke bez pogotka i blijedi ostale kartice (ništa se ne briše iz
+  // DOM-a), pa strelice, povlačenje i redoslijed rade kao i bez pretrage.
+  var _radTrazi="";
+  function trNorm(s){ s=String(s||"").toLowerCase(); try{ s=s.normalize("NFD").replace(/[\u0300-\u036f]/g,""); }catch(_){ } return s.replace(/đ/g,"d").replace(/\s+/g," ").trim(); }
+  function trAtr(n){ return ' data-trgb="'+esc(trNorm(n&&n.gb))+'" data-trtx="'+esc(trNorm((n&&n.vozac||"")+" | "+(n&&n.vozNaziv||"")))+'"'; }
+  function primijeniTrazi(skrol){
+    var v=document.getElementById("v-dash"); if(!v) return;
+    var q=trNorm(_radTrazi).replace(/^gb\s*/,"");
+    var redovi=v.querySelectorAll(".rad-row:not(.rad-glava)"), kartice=v.querySelectorAll(".rad-cell[data-zid]");
+    var lbl=document.getElementById("rad-trazi-n"), x=document.getElementById("rad-trazi-x");
+    if(x) x.hidden=!q;
+    if(!q){
+      redovi.forEach(function(r){ r.classList.remove("tr-skriven"); });
+      kartice.forEach(function(c){ c.classList.remove("tr-van","tr-pogodak"); });
+      if(lbl){ lbl.textContent=""; lbl.classList.remove("nema"); }
+      return;
+    }
+    // Broj = garažni broj: ako postoji TOČAN GB, prikaži samo njega; inače GB koji počinje s tim.
+    var broj=/^\d+$/.test(q), tocan=false;
+    if(broj) kartice.forEach(function(c){ if(c.getAttribute("data-trgb")===q) tocan=true; });
+    var pogodi=function(c){
+      var gb=c.getAttribute("data-trgb")||"", tx=c.getAttribute("data-trtx")||"";
+      if(broj) return tocan ? gb===q : gb.indexOf(q)===0;
+      return gb.indexOf(q)>=0 || tx.indexOf(q)>=0;
+    };
+    var nK=0, nR=0, prva=null;
+    redovi.forEach(function(r){
+      var ima=false;
+      r.querySelectorAll(".rad-cell[data-zid]").forEach(function(c){
+        var p=pogodi(c);
+        c.classList.toggle("tr-pogodak", p); c.classList.toggle("tr-van", !p);
+        if(p){ ima=true; nK++; if(!prva) prva=c; }
+      });
+      r.classList.toggle("tr-skriven", !ima);
+      if(ima) nR++;
+    });
+    if(lbl){
+      lbl.textContent = nK ? (nK+" kart."+" · "+nR+(nR===1?" radnik":" radnika")) : "Nema pogotka";
+      lbl.classList.toggle("nema", !nK);
+    }
+    // Prvi pogodak vodoravno u vidno polje (redovi znaju biti dugi).
+    if(skrol && prva && prva.scrollIntoView){ try{ prva.scrollIntoView({block:"nearest", inline:"nearest"}); }catch(_){ } }
+  }
+  function postaviRadTrazi(val, fokus){
+    _radTrazi=String(val||"");
+    if(fokus){ var i=document.getElementById("rad-trazi"); if(i){ i.value=_radTrazi; i.focus(); } }
+    primijeniTrazi(true);
+  }
   function renderDASH(){
     var PRAG=5;   // min zadataka u retku (auto_popuni.MIN_ZADATAKA)
     var map=redPoRadniku();
@@ -1141,7 +1202,12 @@
     if(!saZad.length && !slobodniPrisutni.length){
       h+='<div class="card" style="color:var(--muted)">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>';
     } else {
-      h+='<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">'+Math.round(_radZoom*100)+'%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>';
+      h+='<div class="rad-alati">'+
+         '<span class="rad-trazi"><input id="rad-trazi" type="text" inputmode="search" placeholder="🔎 Traži GB ili vozača" value="'+esc(_radTrazi)+'" oninput="PLAN.radTrazi(this.value)" autocomplete="off" enterkeyhint="search">'+
+           '<button type="button" class="rad-trazi-x" id="rad-trazi-x" onclick="PLAN.radTrazi(\'\',true)" title="Makni pretragu" aria-label="Makni pretragu"'+(_radTrazi?'':' hidden')+'>✕</button></span>'+
+         '<span class="rad-trazi-n" id="rad-trazi-n"></span>'+
+         '<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">'+Math.round(_radZoom*100)+'%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>'+
+         '</div>';
       // Zadani zadaci lijevo, 💡 prijedlozi desno, između okomita crta (Toni 30.11.2026.).
       // Crta je u istom stupcu u svim redovima: iza najduljeg reda koji ima prijedloge
       // (najmanje PRAG mjesta). Red s više zadataka ima crtu odmah iza svog zadnjeg zadatka.
@@ -1177,7 +1243,7 @@
           // Faza kao na serveru (dispecer.faza_zadatka): strelica ne može prebaciti karticu
           // u drugu fazu (npr. vozilo izvan radione ispred onih u radioni) — WhatsApp #335.
           var fz=uTijeku?0:((st==="dijelovi"||st==="nedostupan")?4:(x.n.hitno?1:(dalekoZa(x.n, r.m.id)?3:2)));
-          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-nid="'+x.n.id+'" data-faza="'+fz+'" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni':'')+'">'+
+          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-nid="'+x.n.id+'" data-faza="'+fz+'"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni':'')+'">'+
              (uTijeku?'':'<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
              '<span class="rc-poz">'+(i+1)+'</span>'+
              '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',true)" title="Vozilo nije u radioni (GPS) — ide iza vozila u radioni. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani</span>':'')+(x.n.uRadioniRucno?' <span class="rc-daleko rucno" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌</span>':'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+progMali(x.n)+
@@ -1192,7 +1258,7 @@
         h+=razd(r.lista.length);
         // 💡 Prijedlozi (još nisu njegovi): ✓ prihvati, ✕ odbij, ⠿ povuci drugom mehaničaru.
         r.prij.forEach(function(x){
-          h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="Prijedlog — '+esc(x.o.naziv)+'">'+
+          h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+')" title="Prijedlog — '+esc(x.o.naziv)+'">'+
              '<button class="rc-drag" title="Povuci drugom mehaničaru" aria-label="Premjesti prijedlog">⠿</button>'+
              '<span class="rc-poz">💡</span>'+
              '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+progMali(x.n)+
@@ -1351,7 +1417,10 @@
     document.getElementById("v-pl").innerHTML = renderPL();
     if(_fokFilt){ var _nf=document.getElementById("op-filt"); if(_nf){ _nf.focus(); try{ _nf.setSelectionRange(_fpoz,_fpoz); }catch(_){ } } }
     document.getElementById("v-meh").innerHTML = renderMEH();
+    var _fokTr=!!(_fe && _fe.id==="rad-trazi"), _tpoz=_fokTr?_fe.selectionStart:null;
     document.getElementById("v-dash").innerHTML = renderDASH();
+    primijeniTrazi();
+    if(_fokTr){ var _nt=document.getElementById("rad-trazi"); if(_nt){ _nt.focus(); try{ _nt.setSelectionRange(_tpoz,_tpoz); }catch(_){ } } }
     document.getElementById("v-nap").innerHTML = renderNAP();
     document.getElementById("v-bonus").innerHTML = renderBONUS();
     document.getElementById("v-povijest").innerHTML = renderPOVIJEST();
@@ -1419,7 +1488,7 @@
       if(poslije) poslije(); else ucitaj(true);
     }).catch(function(err){ toast(err.message||"Greška"); ucitaj(true); });
   }
-  window.PLAN={ uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
+  window.PLAN={ radTrazi:postaviRadTrazi, uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
     setMeh:function(v){ prikazMeh=parseInt(v,10); render(); },
     // Radnici: ponovno pošalji poveznicu mehaničaru (npr. crvenom koji se nije javio).
     posaljiMeh:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy)return;
