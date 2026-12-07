@@ -1471,7 +1471,7 @@ function otvoriNalog(g){
   else{
     var akt={}, dod={};
     n.ops.forEach(function(op){ op.z.forEach(function(z){ (z.r||[]).forEach(function(r){ akt[r]={min:z.min||0,nevidi:z.nevidi}; }); (z.rad||[]).forEach(function(r){ dod[r]=1; }); }); });
-    h+='<div class="n-red"><span class="st '+n.status+'">'+STATUS[n.status]+'</span><span class="st '+n.prioritet+'">prioritet: '+n.prioritet+'</span><span class="n-sub">otvoren '+n.otvoren+'</span></div>'+
+    h+='<div class="n-red"><span class="st '+n.status+'">'+STATUS[n.status]+'</span><span class="st '+n.prioritet+'">prioritet: '+n.prioritet+'</span><span class="n-sub">otvoren '+esc(n.otvoren)+'</span></div>'+
       '<div class="n-naslov">'+esc(n.naslov)+'</div>'+
       '<div class="n-h">Mehaničari na vozilu</div><div class="meh">';
     var ima=false;
@@ -1509,7 +1509,7 @@ function popis(){
     var al=s&&s.v&&s.v.some(function(o){ return o.nalog&&o.nalog.ops.some(function(op){ return op.z.some(function(z){ return z.r&&z.nevidi; }); }); });
     var chip=al?'<span class="chip busy">⚠ nitko ne radi</span>':s?'<span class="chip busy">zauzeto</span>':(bez?'<span class="chip none">nema kamere</span>':'<span class="chip free">slobodno</span>');
     if(s)busy++; else if(bez)none++; else free++;
-    li.innerHTML='<span class="id">'+m.id+'</span><span class="veh">'+(s?s.opis:(m.traka?(m.graba?"traka s grabom":"traka uz vrata"):"mjesto za 1 vozilo"))+
+    li.innerHTML='<span class="id">'+m.id+'</span><span class="veh">'+(s?esc(s.opis):(m.traka?(m.graba?"traka s grabom":"traka uz vrata"):"mjesto za 1 vozilo"))+
       '<span class="cams">'+(m.kam.length?"kamere: "+m.kam.join(", "):"nijedna kamera ne vidi")+'</span></span>'+chip;
     var akcija=function(){ if(stanje[m.id]&&stanje[m.id].v) otvoriMjesto(m.id); else prebaci(m.id); };
     li.onclick=akcija; li.onkeydown=function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); akcija(); } };
