@@ -279,3 +279,22 @@ def test_dio_s_naloga_vise_operacija_ide_svojoj_operaciji():
     assert nazivi == ["Disk pločice"]
     # sama ista skupina poslova (bez poklapanja opisa) nije dovoljna
     assert nr.prijedlozi(gb="500", opis="ELEKTRIKA radio ne radi", ai=0, _=None, db=db) == []
+
+
+def test_nevezan_dio_na_nalogu_s_jednom_operacijom_ne_ide_tudjem_poslu():
+    """Lambda sonda izdana na nalogu čija je jedina operacija ELEKTRIKA ne nudi se uz elektriku;
+    lampa (naziv odgovara poslu) se nudi. Dijelovi s istog naloga se ne nude ponovno."""
+    from app.models import Izdatnica, StatusNaloga
+    db = _db()
+    k, _n = _osnova(db)
+    v = Vozilo(gb="97")
+    db.add(v); db.commit()
+    n, _z = _posao(db, v, "ELEKTRIKA", "kontrola instalacije, zadnje lampe ne rade", k, StatusNaloga.zatvoren)
+    for naziv in ("Lambda sonda", "Lampa gabaritna LED"):
+        db.add(Izdatnica(nalog_id=n.id, vozilo_gb="97", artikl_naziv=naziv, kolicina=1, kreirao_id=k.id))
+    db.commit()
+    n2, z2 = _posao(db, v, "ELEKTRIKA", "zadnje lampe ne rade", k)
+    assert [x["naziv"] for x in nr.prijedlozi(zadatak_id=z2.id, ai=0, _=None, db=db)] == ["Lampa gabaritna LED"]
+    db.add(Izdatnica(nalog_id=n2.id, vozilo_gb="97", artikl_naziv="Lampa stop", kolicina=1, kreirao_id=k.id))
+    db.commit()
+    assert "Lampa stop" not in [x["naziv"] for x in nr.prijedlozi(zadatak_id=z2.id, ai=0, _=None, db=db)]
