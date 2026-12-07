@@ -648,10 +648,14 @@ def _model_vozila(db: Session, gb: str) -> tuple[str | None, set[str]]:
 _STOP_POSAO = {
     "zamjena", "zamijeniti", "zamijenit", "promjena", "promijeniti", "popravak", "popraviti",
     "provjera", "provjeriti", "ugradnja", "ugraditi", "montaza", "demontaza", "skidanje",
-    "novi", "nova", "nove", "novo", "stari", "stara", "lijevi", "lijeva", "lijevo", "desni", "desna",
-    "desno", "prednji", "prednja", "prednje", "straznji", "straznja", "straznje", "osovina", "osovine",
-    "osovini", "strana", "strane", "kom", "komplet", "the", "and", "kod", "sve", "svi", "nije", "treba",
-    "jos", "ima", "naruceno", "narucen", "dio", "dijelovi", "dijela", "nemam", "dijelova",
+    "novi", "nova", "nove", "novo", "stari", "stara", "lijevi", "lijeva", "lijevo", "ljeva", "ljevi",
+    "desni", "desna", "desno", "prednji", "prednja", "prednje", "straznji", "straznja", "straznje",
+    "osovina", "osovine", "osovini", "strana", "strane", "kom", "komplet", "the", "and", "kod", "sve",
+    "svi", "nije", "treba", "jos", "ima", "naruceno", "narucen", "dio", "dijelovi", "dijela", "nemam",
+    "dijelova", "kontrola", "kontrolu", "kontrole", "cijelokupna", "cjelokupna", "cijela", "cijeli",
+    "instalacija", "instalacije", "neispravnosti", "neispravnost", "neispravno", "ispravnosti", "odlazak",
+    "teren", "terenu", "zadnji", "zadnja", "prekoraceno", "prekoracen", "sto", "kao", "koji", "koja",
+    "potrebno", "napraviti", "odraditi", "pogledati", "takoder", "prema", "nakon", "prije",
 }
 
 
@@ -663,12 +667,24 @@ def _rijeci_posla(tekst) -> set[str]:
     return {w[:5] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
 
 
-def _slicnost_posla(kat_a, r_a: set, kat_b, r_b: set) -> float:
-    ista = bool(_norm(kat_a)) and _norm(kat_a) == _norm(kat_b)
-    zaj = r_a & r_b
+def _kontekst(kat, tekst) -> tuple:
+    """(kategorija, riječi opisa BEZ riječi kategorije, sve riječi)."""
+    sve = _rijeci_posla(f"{kat or ''} {tekst or ''}")
+    return (kat, sve - _rijeci_posla(kat), sve)
+
+
+def _slicnost_posla(a: tuple, b: tuple) -> float:
+    """Sličnost dva posla: preklapanje OPISA (ne samo iste skupine poslova) + mali dodatak za
+    istu skupinu. Sama ista skupina (npr. oba „PNEUMATIKA”) nije dovoljna."""
+    ista = bool(_norm(a[0])) and _norm(a[0]) == _norm(b[0])
+    if not (_norm(a[0]) and _norm(b[0])):
+        ra, rb = a[2], b[2]   # upisan opis bez skupine poslova → cijeli tekst posla
+    else:
+        ra, rb = a[1], b[1]
+    zaj = ra & rb
     if not zaj:
-        return 0.4 if ista else 0.0
-    return min(1.0, len(zaj) / max(1, min(len(r_a), len(r_b)))) * 0.8 + (0.4 if ista else 0.0)
+        return 0.5 if ista and not ra and not rb else 0.0
+    return min(1.0, len(zaj) / max(1, min(len(ra), len(rb)))) * 0.8 + (0.3 if ista else 0.0)
 
 
 def _cilj_posla(db: Session, zadatak_id=None, operacija_id=None, opis=None):
@@ -690,7 +706,7 @@ def _cilj_posla(db: Session, zadatak_id=None, operacija_id=None, opis=None):
 
 def _dogadjaji_poslova(db: Session) -> list[dict]:
     """Svaki naručeni/izdani dio s poslom uz koji je išao: zadatak (točno) ili operacije
-    naloga (manje točno, ako dio nije vezan na zadatak)."""
+    naloga (ako dio nije vezan na zadatak — tad se kasnije bira operacija po nazivu dijela)."""
     from sqlalchemy.orm import selectinload
     from ..models import Izdatnica, Nalog, Operacija, Zadatak
     dog = []
@@ -703,15 +719,14 @@ def _dogadjaji_poslova(db: Session) -> list[dict]:
     if nal_id:
         for o in (db.query(Operacija).options(selectinload(Operacija.zadaci))
                   .filter(Operacija.nalog_id.in_(nal_id)).all()):
-            tekst = " ".join([o.kategorija] + [z.opis for z in o.zadaci])
-            ops.setdefault(o.nalog_id, []).append((o.kategorija, _rijeci_posla(tekst)))
+            ops.setdefault(o.nalog_id, []).append(_kontekst(o.kategorija, " ".join(z.opis for z in o.zadaci)))
         for n in db.query(Nalog).filter(Nalog.id.in_(nal_id)).all():   # nalog bez operacija → naslov
             if n.id not in ops and (n.naslov or n.opis):
-                ops[n.id] = [(None, _rijeci_posla(f"{n.naslov or ''} {n.opis or ''}"))]
+                ops[n.id] = [_kontekst(None, f"{n.naslov or ''} {n.opis or ''}")]
     for n in nar:
         z = zadaci.get(n.zadatak_id)
         if z is not None and z.operacija is not None:
-            ctx = [(z.operacija.kategorija, _rijeci_posla(f"{z.operacija.kategorija} {z.opis}"))]
+            ctx = [_kontekst(z.operacija.kategorija, z.opis)]
         else:
             ctx = ops.get(n.nalog_id) or []
         if ctx:
@@ -723,6 +738,24 @@ def _dogadjaji_poslova(db: Session) -> list[dict]:
             dog.append({"gb": _gb_kljuc(i.vozilo_gb), "ctx": ctx, "kol": i.kolicina,
                         "art": (i.artikl_sifra, i.kataloski, i.artikl_naziv, i.jmj)})
     return dog
+
+
+def _slicnost_dogadjaja(cilj: tuple, d: dict) -> float:
+    """Koliko je dio iz događaja vjerojatan za ciljni posao (0 = nije)."""
+    dio = _rijeci_posla(d["art"][2])
+    ctx = d["ctx"]
+    faktor = 1.0
+    if len(ctx) > 1:
+        # nalog s više operacija, dio nije vezan na zadatak → operacija kojoj odgovara naziv dijela
+        po_dijelu = [c for c in ctx if c[2] & dio]
+        if po_dijelu:
+            ctx = po_dijelu
+        else:
+            faktor = 0.5
+    sl = max(_slicnost_posla(cilj, c) for c in ctx) * faktor
+    if sl and dio & cilj[2]:      # naziv dijela se spominje u poslu („pločice” uz „zamjena pločica”)
+        sl += 0.3
+    return sl
 
 
 def _opis_vozila(db: Session, gb: str) -> str:
@@ -785,8 +818,8 @@ def prijedlozi_za_posao(db: Session, gb: str | None, zadatak_id=None, operacija_
     if not gb and nalog is not None and nalog.vozilo is not None:
         gb = nalog.vozilo.gb
     kljuc_gb = _gb_kljuc(gb)
-    cilj = _rijeci_posla(tekst)
-    if not cilj:
+    cilj = _kontekst(kat, tekst)
+    if not cilj[2]:
         return []
     aliasi: dict[str, int] = {}
     povijest = _povijest_artikala(db, aliasi)
@@ -797,8 +830,8 @@ def prijedlozi_za_posao(db: Session, gb: str | None, zadatak_id=None, operacija_
     puta: Counter = Counter()
     rang = {"gb": 3, "model": 2, "slicno": 1}
     for d in _dogadjaji_poslova(db):
-        sl = max(_slicnost_posla(kat, cilj, k, r) for k, r in d["ctx"]) * (1 if len(d["ctx"]) == 1 else 0.6)
-        if sl < 0.35:
+        sl = _slicnost_dogadjaja(cilj, d)
+        if sl < 0.45:
             continue
         sifra, katal, naziv, _jmj = d["art"]
         idx = next((aliasi[k] for k in _aliasi_artikla(sifra, katal, naziv) if k in aliasi), None)

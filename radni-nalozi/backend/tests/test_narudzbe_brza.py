@@ -254,3 +254,28 @@ def test_prijedlozi_skladiste_top30_i_trazilica():
     tr = nr.artikli_trazi(q="wd 40", _=None, db=db)
     assert len(tr) == 1 and tr[0]["dobavljac"] == "ADRIA" and tr[0]["cijena"] == 4.2 and tr[0]["puta"] == 3
     assert nr.artikli_trazi(q="w", _=None, db=db) == []
+
+
+def test_dio_s_naloga_vise_operacija_ide_svojoj_operaciji():
+    """Izdatnica bez zadatka na nalogu s više operacija: dio se pripisuje operaciji kojoj
+    odgovara po nazivu (pločice → kočnice), ne svima (bio je šum: tekućina uz elektriku)."""
+    from app.models import Izdatnica, Operacija, StatusNaloga, Zadatak
+    db = _db()
+    k, _n = _osnova(db)
+    v = Vozilo(gb="500")
+    db.add(v); db.commit()
+    n = Nalog(broj="RN-500", vozilo_id=v.id, naslov="Servis", kreirao_id=k.id, status=StatusNaloga.zatvoren)
+    db.add(n); db.commit()
+    for kat, opis in (("ELEKTRIKA", "popravak svjetala, žarulje"), ("KOČNICE", "zamjena pločica")):
+        o = Operacija(nalog_id=n.id, kategorija=kat)
+        db.add(o); db.commit()
+        db.add(Zadatak(operacija_id=o.id, opis=opis)); db.commit()
+    for naziv in ("Žarulja H7", "Disk pločice"):
+        db.add(Izdatnica(nalog_id=n.id, vozilo_gb="500", artikl_naziv=naziv, kolicina=1, kreirao_id=k.id))
+    db.commit()
+    nazivi = [x["naziv"] for x in nr.prijedlozi(gb="500", opis="ELEKTRIKA popravak svjetala", ai=0, _=None, db=db)]
+    assert nazivi == ["Žarulja H7"]
+    nazivi = [x["naziv"] for x in nr.prijedlozi(gb="500", opis="kočnice zamjena pločica", ai=0, _=None, db=db)]
+    assert nazivi == ["Disk pločice"]
+    # sama ista skupina poslova (bez poklapanja opisa) nije dovoljna
+    assert nr.prijedlozi(gb="500", opis="ELEKTRIKA radio ne radi", ai=0, _=None, db=db) == []
