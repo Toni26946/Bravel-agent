@@ -243,6 +243,9 @@ def faza_zadatka(n: Nalog, z: Zadatak, radnik_id: int) -> int:
         return 4
     if n.plan_hitno:
         return 1
+    # GPS zna pokazati krivu poziciju (WhatsApp #587): ručna oznaka „u radioni" ima prednost.
+    if getattr(n, "u_radioni_rucno", False):
+        return 2
     # Radnik sa statusom 🏭 Bad Soden (#573) radi u radioni Bad Soden: za njega je vozilo
     # „u radioni" kad je do 50 km od Bad Sodena, ne od Vrbovca (WhatsApp #585, GB 445).
     from ..auto_popuni import BAD_SODEN, BAD_SODEN_M, VRSTA_BAD_SODEN

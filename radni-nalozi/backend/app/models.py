@@ -324,6 +324,9 @@ class Nalog(Base):
     # Plan radione (pregled za vlasnika): ručni redoslijed i oznaka hitno.
     plan_rang: Mapped[int | None] = mapped_column(Integer, nullable=True)
     plan_hitno: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Ručna oznaka „vozilo JE u radioni" kad GPS pokazuje krivu poziciju (WhatsApp #587):
+    # zadaci tog vozila u redu radnika se ne guraju iza („📍 vani"), mogu na bilo koje mjesto.
+    u_radioni_rucno: Mapped[bool] = mapped_column(Boolean, default=False)
     # Popis prioriteta (zasebno od HITNO): pozicija na listi, 0 = najhitniji (prioritet 1).
     # None = nije na listi prioriteta. U kartici „Radnici" se nalozi s liste oboje po trećinama.
     prioritet_rang: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -352,6 +352,8 @@
   .prio-mj{flex:0 1 auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
   .prio-mj.vani{color:#b45309;background:#fef3c7;border:1px solid #fcd34d}
   .prio-mj.tu{color:#047857;background:#dcfce7;border:1px solid #86efac}
+  .prio-mj.vani,.prio-mj.rucno,.rad-cell .rc-daleko{cursor:pointer}
+  .rad-cell .rc-daleko.rucno{color:#047857;background:#dcfce7}
   .prio-mj.nepoznato{color:var(--muted);background:transparent;border:1px dashed var(--line)}
   .prio-x{border:0;background:none;color:var(--crveno);cursor:pointer;font-size:15px;padding:2px 6px;font-family:inherit}
 
@@ -504,7 +506,7 @@
     return JSON.stringify({
       z:!!d.zakljucan, p:(d.promjene||[]).length, a:JSON.stringify(d.autoSlanje||{}), ap:d.autoPopuni!==false,
       m:(d.mehanicari||[]).map(function(x){return x.id+'-'+(x.odsutnost||(x.odsutan?'o':''))+'-'+(x.skupine||[]).join('.');}),
-      n:(d.nalozi||[]).map(function(n){return [n.id,n.rang,n.hitno?1:0,n.cekaDijelove?1:0,n.prioritet,
+      n:(d.nalozi||[]).map(function(n){return [n.id,n.rang,n.hitno?1:0,n.cekaDijelove?1:0,n.uRadioniRucno?1:0,n.prioritet,
           (n.ops||[]).map(function(o){return [o.id,o.status,(o.mehIds||[]).join('-'),o.radioId,o.red,o.prijedlogId||0];})];})
     });
   }
@@ -852,12 +854,14 @@
   }
   // „Daleko" = GPS POUZDANO kaže da je >200 m. Nepoznato (prikolice/šlepe bez GPS-a,
   // zastarjela pozicija) se NE smatra dalekim → ostaje vidljivo kad je filter uključen.
-  function daleko(n){ return n.udaljenostM!=null && n.udaljenostM>BLIZU_M; }
+  // Ručna oznaka „📌 u radioni" (WhatsApp #587: GPS zna pokazati krivu poziciju) ima prednost.
+  function daleko(n){ return !n.uRadioniRucno && n.udaljenostM!=null && n.udaljenostM>BLIZU_M; }
   // Isto, ali za ODREĐENOG radnika: radniku sa statusom 🏭 Bad Soden (#573) vozilo je
   // „u radioni" kad je do 50 km od Bad Sodena (WhatsApp #585, GB 445 kod Elsona).
   var BS_M = 50000;
   function jeBs(rid){ for(var i=0;i<MEH.length;i++){ if(MEH[i].id===rid) return MEH[i].odsutnost==='bad_soden'; } return false; }
   function dalekoZa(n, rid){
+    if(n.uRadioniRucno) return false;
     if(jeBs(rid)) return n.udaljenostBsM!=null && n.udaljenostBsM>BS_M;
     return daleko(n);
   }
@@ -1169,10 +1173,10 @@
           // Faza kao na serveru (dispecer.faza_zadatka): strelica ne može prebaciti karticu
           // u drugu fazu (npr. vozilo izvan radione ispred onih u radioni) — WhatsApp #335.
           var fz=uTijeku?0:((st==="dijelovi"||st==="nedostupan")?4:(x.n.hitno?1:(dalekoZa(x.n, r.m.id)?3:2)));
-          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-faza="'+fz+'" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni (>200 m)':'')+'">'+
+          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-nid="'+x.n.id+'" data-faza="'+fz+'" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni':'')+'">'+
              (uTijeku?'':'<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
              '<span class="rc-poz">'+(i+1)+'</span>'+
-             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" title="Vozilo nije u radioni (GPS > 200 m) — ide iza vozila u radioni">📍 vani</span>':'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+progMali(x.n)+
+             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',true)" title="Vozilo nije u radioni (GPS) — ide iza vozila u radioni. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani</span>':'')+(x.n.uRadioniRucno?' <span class="rc-daleko rucno" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌</span>':'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+progMali(x.n)+
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip '+CH[st]+'">'+LBL[st]+'</span>'+
              (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,'+x.o.id+',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>'+
@@ -1303,10 +1307,11 @@
 
   // Oznaka je li vozilo u radioni (Toni 25.11.2026.): vani → ne dobiva prijedloge dok ne dođe.
   function prioMjesto(n){
+    if(n.uRadioniRucno) return '<span class="prio-mj tu rucno" role="button" onclick="PLAN.uRadioni(event,'+n.id+',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌 u radioni (ručno)</span>';
     if(n.udaljenostM==null) return '<span class="prio-mj nepoznato" title="Nema GPS pozicije (npr. prikolica)">❔ bez GPS-a</span>';
     if(!daleko(n)) return '<span class="prio-mj tu" title="Vozilo je u krugu radione">✅ u radioni</span>';
     var m=n.udaljenostM, d=m<1000?(m+' m'):((m/1000).toFixed(m<10000?1:0).replace('.',',')+' km');
-    return '<span class="prio-mj vani" title="Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe">📍 vani · '+d+(n.mjesto?' · '+esc(n.mjesto):'')+'</span>';
+    return '<span class="prio-mj vani" role="button" onclick="PLAN.uRadioni(event,'+n.id+',true)" title="Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani · '+d+(n.mjesto?' · '+esc(n.mjesto):'')+'</span>';
   }
   // Kartica „Prioriteti": lista naloga po prioritetu + dodavanje/micanje/povlačenje.
   function renderPRIO(){
@@ -1393,7 +1398,24 @@
   function skrolDo(id){ var el=document.getElementById("nalog-"+id); if(!el) return; el.scrollIntoView({behavior:"smooth",block:"center"}); el.classList.add("flash"); setTimeout(function(){ el.classList.remove("flash"); },1200); }
 
   // --- API za inline onclick ---
-  window.PLAN={ posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
+  // 📌 Ručna oznaka „vozilo je u radioni" (WhatsApp #587, Veljko): GPS zna pokazati krivu
+  // poziciju, a onda se kartica „📍 vani" nije dala staviti naprijed. `poslije` = što napraviti
+  // nakon spremanja (npr. dovršiti pomak kartice); bez njega se plan samo ponovno učita.
+  function uRadioni(e, nid, da, poslije, odustao){
+    if(e){ e.stopPropagation(); e.preventDefault(); }
+    var n=nalById(nid); if(!n){ if(odustao) odustao(); return; }
+    if(planZakljucan){ toast("🔒 Plan je zaključan — otključaj ga za promjenu"); if(odustao) odustao(); return; }
+    var pit = da
+      ? "GPS pokazuje da vozilo GB "+n.gb+" nije u radioni.\n\nJe li vozilo ipak u radioni (GPS griješi)?\nAko potvrdiš, zadaci tog vozila mogu se staviti na bilo koje mjesto u redu radnika, i na prvo.\n\nOznaka 📌 se može maknuti klikom na nju."
+      : "Maknuti ručnu oznaku „u radioni\" za GB "+n.gb+"?\nZadaci tog vozila se opet slažu po GPS-u.";
+    if(!window.confirm(pit)){ if(odustao) odustao(); return; }
+    api("/nalog/"+nid+"/u-radioni","PATCH",{u_radioni:!!da}).then(function(){
+      n.uRadioniRucno=!!da;
+      toast(da?"📌 GB "+n.gb+" označen kao u radioni":"GB "+n.gb+" — opet po GPS-u");
+      if(poslije) poslije(); else ucitaj(true);
+    }).catch(function(err){ toast(err.message||"Greška"); ucitaj(true); });
+  }
+  window.PLAN={ uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
     setMeh:function(v){ prikazMeh=parseInt(v,10); render(); },
     // Radnici: ponovno pošalji poveznicu mehaničaru (npr. crvenom koji se nije javio).
     posaljiMeh:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy)return;
@@ -1417,6 +1439,15 @@
       // Druga faza (WhatsApp #335): server bi karticu vratio natrag, a strelica „ne bi radila".
       var fa=card.getAttribute("data-faza"), fb=cells[j].getAttribute("data-faza");
       if(fa && fb && fa!==fb){
+        // Vozilo „📍 vani" ide naprijed → ponudi ručnu oznaku da je ipak u radioni (#587).
+        if(fa==="3" && smjer<0 && fb==="2"){
+          var nidS=parseInt(card.getAttribute("data-nid"),10);
+          uRadioni(null, nidS, true, function(){
+            cont.insertBefore(card, cells[j]);
+            _dash_commit(cont, parseInt(card.getAttribute("data-zid"),10));
+          });
+          return;
+        }
         if(fa==="3"||fb==="3") toast(fa==="3"?"📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni":"📍 Iza je vozilo koje nije u radioni — ova kartica ne može iza njega");
         else if(fa==="1"||fb==="1") toast("🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu");
         else toast(smjer<0?"Već je prvi":"Već je zadnji");
@@ -1738,6 +1769,13 @@
     }
     return null;
   }
+  // Bi li red bio u redu kad bi ta kartica bila „u radioni" (faza 2)? Tada pomak zapinje SAMO
+  // zbog GPS-a i nudi se ručna oznaka (#587); inače (npr. ispred hitnog) ostaje stara poruka.
+  function _dash_krsi_bez(cont, card){
+    var st=card.getAttribute("data-faza"); card.setAttribute("data-faza","2");
+    var r=_dash_krsi_fazu(cont, card); card.setAttribute("data-faza", st);
+    return r;
+  }
   // Dodir koji NIJE palac na ✋ (taj se ne računa ni u povlačenje ni u zumiranje).
   function _prstNaKartici(lista){ for(var i=0;i<lista.length;i++){ if(!_naDrzi(lista[i].target)) return lista[i]; } return null; }
   function _bezDrzi(lista){ var r=[]; for(var i=0;i<lista.length;i++){ if(!_naDrzi(lista[i].target)) r.push(lista[i]); } return r; }
@@ -1798,7 +1836,16 @@
         // Povlačenje preko granice faze (npr. „📍 vani" ispred vozila u radioni) server bi
         // tiho vratio — kartica bi „skočila" natrag bez objašnjenja (WhatsApp #336).
         var krsi=_dash_krsi_fazu(cont, card);
-        if(krsi){ toast(krsi); ucitaj(true); return; }
+        if(krsi){
+          // Kartica „📍 vani" povučena ispred vozila u radioni → ponudi ručnu oznaku (#587).
+          if(card.getAttribute("data-faza")==="3" && !_dash_krsi_bez(cont, card)){
+            var zidD=parseInt(card.getAttribute("data-zid"),10);
+            uRadioni(null, parseInt(card.getAttribute("data-nid"),10), true,
+                     function(){ _dash_commit(cont, zidD); }, function(){ toast(krsi); ucitaj(true); });
+            return;
+          }
+          toast(krsi); ucitaj(true); return;
+        }
         _dash_commit(cont, parseInt(card.getAttribute("data-zid"),10)); return;
       }
       // Preseljeno drugom mehaničaru → prebaci zadatak + složi njegov red.

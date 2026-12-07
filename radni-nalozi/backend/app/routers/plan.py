@@ -365,6 +365,8 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             "udaljenostM": flota.udaljenost_od_radione(_gb(n)),   # metri od radione (None ako nema GPS-a)
             # metri od radione Bad Soden — za radnike sa statusom Bad Soden (#585)
             "udaljenostBsM": flota.udaljenost_od_tocke(_gb(n), *BAD_SODEN),
+            # ručno označeno da je vozilo u radioni (GPS griješi) — #587
+            "uRadioniRucno": bool(n.u_radioni_rucno),
             "mjesto": flota.mjesto_vozila(_gb(n)),                 # naziv mjesta iz GPS-a (None ako nema)
             "ops": ops,
         })
@@ -1164,6 +1166,29 @@ def hitno(nid: int, p: HitnoIn, _: Korisnik = Depends(_samo_vlasnik), db: Sessio
         if br >= MAX_HITNO:
             raise HTTPException(status_code=409, detail=f"Najviše {MAX_HITNO} hitna vozila")
     n.plan_hitno = bool(p.hitno)
+    db.commit()
+    return {"ok": True}
+
+
+class URadioniIn(BaseModel):
+    u_radioni: bool
+
+
+@router.patch("/nalog/{nid}/u-radioni")
+def u_radioni(nid: int, p: URadioniIn, korisnik: Korisnik = Depends(_samo_vlasnik),
+              db: Session = Depends(get_db)):
+    """Ručna oznaka da je vozilo u radioni iako GPS kaže da nije (WhatsApp #587, Veljko):
+    njegovi zadaci se tada u redu radnika slažu kao vozila u radioni (mogu i na prvo
+    mjesto). Automatski prijedlozi i dalje gledaju samo GPS."""
+    _provjeri_otkljucan(db)
+    n = db.get(Nalog, nid)
+    if not n:
+        raise HTTPException(status_code=404, detail="Nalog ne postoji")
+    n.u_radioni_rucno = bool(p.u_radioni)
+    _log(db, korisnik, "u-radioni",
+         f"GB {_gb(n)}: " + ("ručno označeno da je vozilo u radioni (GPS griješi)" if p.u_radioni
+                             else "maknuta ručna oznaka „u radioni\" — opet po GPS-u"),
+         nalog_id=n.id)
     db.commit()
     return {"ok": True}
 

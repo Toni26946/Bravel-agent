@@ -461,3 +461,25 @@ def test_bad_soden_vozilo_u_krugu_nije_vani(monkeypatch):
     assert dp.faza_zadatka(n_375, z_375, elson.id) == 3, "120 km od Bad Sodena → vani"
     assert dp.faza_zadatka(n_445, z_445, ana.id) == 3, "Ani (Vrbovec) je isto vozilo vani"
     assert [z.id for (_n, _o, z) in _red(db, elson)][0] == z_445.id
+
+
+def test_rucno_u_radioni_ima_prednost_pred_gpsom(monkeypatch):
+    """#587 (07.12.2026., Veljko): GPS zna pokazati krivu poziciju vozila — ručna oznaka
+    „u radioni" na nalogu ima prednost, pa se zadatak može staviti i na prvo mjesto
+    (i radniku u Vrbovcu i radniku u Bad Sodenu). Hitno i dalje ide ispred."""
+    from app.routers import dispecer as dp
+    db = _session()
+    ana = _meh(db, "Ana")
+    elson = _meh(db, "Elson", odsutnost_vrsta="bad_soden")
+    n_445 = _nalog(db, "445", ana)
+    z_445 = _zad(db, n_445, "GUME", "kuka", radnici=[elson, ana])
+    db.commit()
+    monkeypatch.setattr(dp.flota, "udaljenost_od_radione", lambda gb: 900_000)
+    monkeypatch.setattr(dp.flota, "udaljenost_od_tocke", lambda gb, lat, lon: 900_000)
+    assert dp.faza_zadatka(n_445, z_445, ana.id) == 3
+    assert dp.faza_zadatka(n_445, z_445, elson.id) == 3
+    n_445.u_radioni_rucno = True
+    assert dp.faza_zadatka(n_445, z_445, ana.id) == 2, "ručno u radioni → nije vani"
+    assert dp.faza_zadatka(n_445, z_445, elson.id) == 2
+    n_445.plan_hitno = True
+    assert dp.faza_zadatka(n_445, z_445, ana.id) == 1, "hitno i dalje prvo"
