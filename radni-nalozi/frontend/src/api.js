@@ -71,6 +71,9 @@ export const api = {
     return res.json()
   },
   me: () => zahtjev('/auth/me'),
+  // 🗺 Karta radione (07.12.2026.) — pozicije bez novca + prozorčić kamiona
+  karta: () => zahtjev('/karta'),
+  kartaVozilo: (gb) => zahtjev(`/karta/vozilo/${encodeURIComponent(gb)}`),
   // Jezik aplikacije → server (na njemu idu i push/WhatsApp obavijesti, 07.12.2026.)
   postaviJezik: (jezik) => zahtjev('/auth/jezik', { method: 'POST', body: { jezik } }),
   promijeniLozinku: (stara_lozinka, nova_lozinka) =>

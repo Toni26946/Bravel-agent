@@ -26,6 +26,7 @@ from .norme import seed_norme, uskladi_norme
 from .obracun_radione import auto_sync_pri_pokretanju
 from .routers import flota as flota_router
 from .routers import imenik as imenik_router
+from .routers import karta as karta_router
 from .routers import samostalno as samostalno_router
 from .routers import cartec as cartec_router
 from .routers import valjci as valjci_router
@@ -270,6 +271,7 @@ app.include_router(poslovodja.router, prefix="/api")
 app.include_router(paznja.router, prefix="/api")
 app.include_router(ucinak.router, prefix="/api")
 app.include_router(flota_router.router, prefix="/api")
+app.include_router(karta_router.router, prefix="/api")   # 🗺 Karta radione (07.12.2026.)
 app.include_router(imenik_router.router, prefix="/api")
 app.include_router(dispecer.router, prefix="/api")
 app.include_router(samostalno_router.router, prefix="/api")

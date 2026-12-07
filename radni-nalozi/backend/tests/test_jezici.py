@@ -169,6 +169,7 @@ def test_aplikacija_bez_hrvatskog_mimo_t():
             s = re.sub(r"\{/\*.*?\*/\}", "", s)
             s = re.sub(r"(^|\s)//.*$", "", s)
             jsx = re.findall(r">([^<>{}]*[A-Za-zčćžšđ][^<>{}]*)<", s)
+            jsx += re.findall(r"""\b(?:aria-label|title|placeholder|alt)="([^"{]+)\"""", s)   # natpisi gumba/polja
             nizovi = [m.group(2) for m in re.finditer(r"""(['"`])((?:(?!\1).)*)\1""", s)]
             if any(DIJAKRITICI.search(x) or HR_RIJECI.search(x) for x in jsx) \
                     or any(DIJAKRITICI.search(x) for x in nizovi):

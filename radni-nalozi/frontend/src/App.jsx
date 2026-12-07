@@ -41,6 +41,9 @@ import Samostalno from './pages/Samostalno'
 import SlobodniVozaci from './pages/SlobodniVozaci'
 import AlatRadnika from './pages/AlatRadnika'
 import Radiona3D from './pages/Radiona3D'
+import { lazy, Suspense } from 'react'
+// 🗺 Karta radione (07.12.2026.) — Leaflet se učitava tek kad se karta otvori.
+const Karta = lazy(() => import('./pages/Karta'))
 
 function pocetna(korisnik) {
   const uloga = korisnik?.uloga
@@ -125,6 +128,9 @@ export default function App() {
 
       {/* Plan radione — vlasnik (ai_poslovodja) ILI tko ima modul '/plan' */}
       <Route path="/plan" element={<Zasticeno uloge={['voditelj', 'poslovodja']}>{(korisnik?.ai_poslovodja || (Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/plan'))) ? <Plan /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
+
+      {/* 🗺 Karta radione — vlasnik, voditelj, poslovođa i skladištar (bez novca) */}
+      <Route path="/karta" element={<Zasticeno uloge={['voditelj', 'poslovodja', 'skladistar']}><Suspense fallback={null}><Karta /></Suspense></Zasticeno>} />
 
       {/* 3D radiona s kamerama — vlasnik, voditelj i poslovođa (uz vlastiti popis kartica: samo ako je dodijeljena) */}
       <Route path="/radiona-3d" element={<Zasticeno uloge={['voditelj', 'poslovodja']}>{(korisnik?.ai_poslovodja || !Array.isArray(korisnik?.moduli) || korisnik.moduli.includes('/radiona-3d')) ? <Radiona3D /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
