@@ -123,8 +123,71 @@ async def dohvati_pozicije() -> dict | None:
             "lat": lat, "lon": lon,
             "brzina": v.get("brzina"), "vrijeme": v.get("vrijeme"),
             "zastarjelo": zastarjelo,
+            # za kartu radione (07.12.2026.): smjer ikone, upaljen motor, registracija s GPS uređaja
+            "smjer": v.get("smjer"), "motor": v.get("motor"), "registracija": v.get("registracija"),
         }
     return izlaz
+
+
+# --- Tekuće ture (KAMO IDE) za kartu radione ----------------------------------
+# Flota OS /api/flota/ture daje i prihod i nalogodavca — radiona smije vidjeti SAMO mjesto
+# istovara/utovara i datum (Toni 07.12.2026.: bez cijena i podataka o kupcu osim mjesta).
+_ture_kes: dict = {"ts": 0.0, "podaci": None}
+_TURE_TTL = 300
+
+
+def _mjesto_tocke(t) -> dict | None:
+    if not isinstance(t, dict) or t.get("lat") is None or t.get("lon") is None:
+        return None
+    try:
+        return {"ime": str(t.get("ime") or "")[:120], "lat": float(t["lat"]), "lon": float(t["lon"])}
+    except (TypeError, ValueError):
+        return None
+
+
+def ocisti_ture(data) -> dict:
+    """{gb: {datum, istovar:{ime,lat,lon}, utovar:{…}|None}} — bez novca i nalogodavca."""
+    out: dict = {}
+    ture = (data or {}).get("ture") if isinstance(data, dict) else None
+    for gb, t in (ture or {}).items():
+        if not isinstance(t, dict):
+            continue
+        ist = _mjesto_tocke(t.get("istovar"))
+        if not ist:
+            continue
+        out[str(gb)] = {"datum": str(t.get("datum") or "")[:10] or None, "istovar": ist,
+                        "utovar": _mjesto_tocke(t.get("utovar"))}
+    return out
+
+
+async def tekuce_ture() -> dict:
+    """Tekuća tura po GB-u iz Flota OS-a (keš 5 min); {} ako Flota ne odgovara."""
+    global _token
+    sad = time.monotonic()
+    if _ture_kes["podaci"] is not None and sad - _ture_kes["ts"] < _TURE_TTL:
+        return _ture_kes["podaci"]
+    base = settings.flota_api_base.rstrip("/")
+    try:
+        async with httpx.AsyncClient(base_url=base, timeout=20) as client:
+            if settings.flota_service_key:
+                headers = {"X-Service-Key": settings.flota_service_key}
+            else:
+                if not _token:
+                    await _prijava(client)
+                headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+            r = await client.get("/api/flota/ture", headers=headers)
+            if r.status_code == 401 and not settings.flota_service_key:
+                await _prijava(client)
+                headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+                r = await client.get("/api/flota/ture", headers=headers)
+            if r.status_code != 200:
+                return _ture_kes["podaci"] or {}
+            podaci = ocisti_ture(r.json())
+    except Exception as e:  # noqa: BLE001 — karta radi i bez odredišta
+        log.warning("Flota ture: %s", e)
+        return _ture_kes["podaci"] or {}
+    _ture_kes.update(ts=sad, podaci=podaci)
+    return podaci
 
 
 # --- Zaduženje vozila (za "nezadužene šlepe") ------------------------------

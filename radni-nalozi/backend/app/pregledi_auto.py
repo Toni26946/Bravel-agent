@@ -277,10 +277,13 @@ def obavijesti_pregledara(db, base_url: str) -> int:
         z.ceka_potvrdu = True
         z.razlog_prekida = None
         promjena = True
-        override = f"GB {gb}: vozilo je gotovo, ostalo je još tvoje — {z.opis}. {{url}}"
+        from .poruke import jezik_od, tekst
+        jez = jezik_od(pregledar)   # poruka na jeziku pregledara (07.12.2026.)
+        opis_cist = (z.opis or "").replace("{", "(").replace("}", ")")   # override ide kroz .format(url=)
+        override = tekst(jez, "wa_vozilo_spremno", gb=gb, opis=opis_cist) + " {url}"
         posalji_poveznicu(db, pregledar, gb, z.opis or "", base_url, poruka_override=override)
         try:
-            obavijesti_korisnika(db, pregledar.id, "Vozilo spremno za tebe", f"GB {gb}: {z.opis}", "/moja-radiona")
+            obavijesti_korisnika(db, pregledar.id, tekst(jez, "push_vozilo_spremno"), f"GB {gb}: {z.opis}", "/moja-radiona")
         except Exception:  # noqa: BLE001
             pass
         poslano += 1

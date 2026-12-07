@@ -11,8 +11,9 @@ import asyncio
 import logging
 
 from .database import SessionLocal
-from .models import Uloga
-from .push import obavijesti_ulogu
+from .models import Korisnik, Uloga
+from .poruke import jezik_od, tekst
+from .push import obavijesti_korisnika
 
 log = logging.getLogger("narudzbe_kasni")
 
@@ -36,7 +37,10 @@ def _tik(db, hr=None) -> int:
     red = kasne(db, danas)
     if not red:
         return 0
-    obavijesti_ulogu(db, Uloga.skladistar, "Narudžba kasni", tekst_kasni(red, danas), url=_URL)
+    # Svakom skladištaru na njegovom jeziku (mehaničaru ništa).
+    for k in db.query(Korisnik).filter(Korisnik.uloga == Uloga.skladistar, Korisnik.aktivan.is_(True)).all():
+        jez = jezik_od(k)
+        obavijesti_korisnika(db, k.id, tekst(jez, "push_kasni_naslov"), tekst_kasni(red, danas, jez), url=_URL)
     for n in red:
         n.kasni_javljeno = danas
     db.commit()

@@ -26,6 +26,7 @@ from .norme import seed_norme, uskladi_norme
 from .obracun_radione import auto_sync_pri_pokretanju
 from .routers import flota as flota_router
 from .routers import imenik as imenik_router
+from .routers import karta as karta_router
 from .routers import samostalno as samostalno_router
 from .routers import cartec as cartec_router
 from .routers import valjci as valjci_router
@@ -36,6 +37,7 @@ from .routers import inventura as inventura_router
 from .routers import poveznica_lozinke as poveznica_lozinke_router
 from .routers import nocni_test as nocni_test_router
 from .routers import specijalni_alat as specijalni_alat_router
+from .routers import radiona3d as radiona3d_router
 from .seed import (
     backfill_povijest_gotovih,
     jednokratna_reaktivacija_roka,
@@ -173,6 +175,23 @@ app = FastAPI(title="Bravel Radni Nalozi", version="1.0.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
+# Poruke o greškama na jeziku korisnika (Toni 07.12.2026.): aplikacija šalje X-Jezik;
+# za svaki jezik osim hrvatskog poruka ide na engleskom (poruke_en.py).
+from fastapi.exception_handlers import http_exception_handler as _zadani_http_handler  # noqa: E402
+from starlette.exceptions import HTTPException as _StarletteHTTPException  # noqa: E402
+
+
+@app.exception_handler(_StarletteHTTPException)
+async def _greska_na_jeziku(request: Request, exc: _StarletteHTTPException):
+    jezik = request.headers.get("x-jezik")
+    if jezik and isinstance(exc.detail, str):
+        from .poruke_en import prevedi
+        prevedeno = prevedi(exc.detail, jezik)
+        if prevedeno != exc.detail:
+            exc = _StarletteHTTPException(status_code=exc.status_code, detail=prevedeno, headers=exc.headers)
+    return await _zadani_http_handler(request, exc)
+
+
 class SigurnosniZaglavlja:
     """Dodaje sigurnosna HTTP zaglavlja — ČISTI ASGI middleware (NE BaseHTTPMiddleware).
 
@@ -256,6 +275,7 @@ app.include_router(poslovodja.router, prefix="/api")
 app.include_router(paznja.router, prefix="/api")
 app.include_router(ucinak.router, prefix="/api")
 app.include_router(flota_router.router, prefix="/api")
+app.include_router(karta_router.router, prefix="/api")   # 🗺 Karta radione (07.12.2026.)
 app.include_router(imenik_router.router, prefix="/api")
 app.include_router(dispecer.router, prefix="/api")
 app.include_router(samostalno_router.router, prefix="/api")
@@ -270,6 +290,7 @@ app.include_router(inventura_router.router, prefix="/api")
 app.include_router(poveznica_lozinke_router.router, prefix="/api")
 app.include_router(nocni_test_router.router, prefix="/api")
 app.include_router(specijalni_alat_router.router, prefix="/api")
+app.include_router(radiona3d_router.router, prefix="/api")
 # Login-less stranica mehaničara /z/<token> — registrirana PRIJE SPA catch-alla.
 app.include_router(dispecer.page_router)
 

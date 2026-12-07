@@ -124,12 +124,19 @@ def test_podsjetnik_kasni_samo_skladistaru(monkeypatch):
     k, _n = _osnova(db)
     _brza(db, k, [{"naziv": "Pločice", "kolicina": 2, "gb": "174"}], rok=date(2026, 12, 4))
     _brza(db, k, [{"naziv": "Filter", "kolicina": 1, "skladiste": True}], rok=date(2026, 12, 20))   # nije kasno
+    # drugi skladištar ima engleski; mehaničar ne smije dobiti ništa
+    db.add_all([Korisnik(ime="Sk2", korisnicko_ime="sk2", lozinka_hash="x", uloga=Uloga.skladistar, jezik="en"),
+                Korisnik(ime="Meh", korisnicko_ime="meh", lozinka_hash="x", uloga=Uloga.radnik)])
+    db.commit()
     poslano = []
-    monkeypatch.setattr(nk, "obavijesti_ulogu", lambda db, uloga, naslov, tijelo, url="/": poslano.append((uloga, tijelo)))
+    monkeypatch.setattr(nk, "obavijesti_korisnika",
+                        lambda db, kid, naslov, tijelo, url="/": poslano.append((kid, naslov, tijelo)))
     pon = datetime(2026, 12, 7, 9, 0)
     assert nk._tik(db, hr=pon) == 1
-    assert len(poslano) == 1 and poslano[0][0] == Uloga.skladistar
-    assert "Kasni: 2× Pločice (GB 174) od CIAK TRUCK D.O.O. — 3 dana" in poslano[0][1]
+    po_imenu = {db.get(Korisnik, kid).korisnicko_ime: (n, t) for kid, n, t in poslano}
+    assert set(po_imenu) == {"sk", "sk2"}
+    assert po_imenu["sk"] == ("Narudžba kasni", "Kasni: 2× Pločice (GB 174) od CIAK TRUCK D.O.O. — 3 dana. Zovi dobavljača.")
+    assert po_imenu["sk2"] == ("Order is late", "Late: 2× Pločice (GB 174) from CIAK TRUCK D.O.O. — 3 days. Call the supplier.")
     assert nk._tik(db, hr=pon) == 0                       # isti dan samo jednom
     assert nk._tik(db, hr=datetime(2026, 12, 8, 7, 0)) == 0   # prije 8 h ništa
     assert nk._tik(db, hr=datetime(2026, 12, 8, 8, 5)) == 1   # sutra opet

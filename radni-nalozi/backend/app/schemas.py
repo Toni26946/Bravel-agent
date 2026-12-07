@@ -90,6 +90,7 @@ class KorisnikOut(ORM):
     odsutnost_vrsta: str | None = None   # 'godisnji' | 'bolovanje'
     odsutnost_od: date | None = None
     odsutnost_do: date | None = None
+    jezik: str | None = None             # jezik aplikacije (obavijesti na tom jeziku)
 
     @computed_field
     @property

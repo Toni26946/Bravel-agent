@@ -670,15 +670,18 @@ def kasne(db: Session, danas: date | None = None) -> list[NarudzbaDio]:
     return [n for n in red if n.kasni_javljeno != danas]
 
 
-def tekst_kasni(redovi: list[NarudzbaDio], danas: date | None = None) -> str:
-    """„Kasni: 2× pločice (GB 438) od CIAK TRUCK — 3 dana. Zovi." (jedna poruka za sve)."""
+def tekst_kasni(redovi: list[NarudzbaDio], danas: date | None = None, jezik: str | None = None) -> str:
+    """„Kasni: 2× pločice (GB 438) od CIAK TRUCK — 3 dana. Zovi dobavljača." (jedna poruka za sve)
+    — na jeziku skladištara (Toni 07.12.2026.: na odabranom jeziku SVE)."""
+    from ..poruke import tekst
     dijelovi = []
     for n in redovi:
-        sto = f"{_kol(n)} {n.naziv or n.kataloski or 'dio'}"
-        za = "skladište" if n.skladiste or not n.vozilo_gb else f"GB {n.vozilo_gb}"
+        sto = f"{_kol(n)} {n.naziv or n.kataloski or '—'}"
+        za = tekst(jezik, "kasni_skladiste") if n.skladiste or not n.vozilo_gb else f"GB {n.vozilo_gb}"
         d = _kasni_dana(n, danas) or 0
-        dijelovi.append(f"{sto} ({za}) od {n.dobavljac or 'dobavljača'} — {d} {'dan' if d == 1 else 'dana'}")
-    return "Kasni: " + "; ".join(dijelovi) + ". Zovi dobavljača."
+        dijelovi.append(tekst(jezik, "kasni_red_dan" if d == 1 else "kasni_red_dana", sto=sto, za=za,
+                              dob=n.dobavljac or tekst(jezik, "kasni_dobavljac"), d=d))
+    return tekst(jezik, "kasni_poruka", redovi="; ".join(dijelovi))
 
 
 def _kol(n: NarudzbaDio) -> str:

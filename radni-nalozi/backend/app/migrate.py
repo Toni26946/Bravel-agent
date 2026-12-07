@@ -121,6 +121,8 @@ _STUPCI = [
     ("narudzbe_dijelovi", "skladiste", "BOOLEAN DEFAULT FALSE"),
     ("narudzbe_dijelovi", "kolicina_stiglo", "FLOAT"),
     ("narudzbe_dijelovi", "kasni_javljeno", "DATE"),
+    # Jezik korisnika — obavijesti mu idu na tom jeziku (07.12.2026.)
+    ("korisnici", "jezik", "VARCHAR(5)"),
 ]
 
 

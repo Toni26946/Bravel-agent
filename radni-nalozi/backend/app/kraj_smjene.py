@@ -32,7 +32,7 @@ _INTERVAL = 60          # provjera svake minute
 CEKANJE_MIN = 15        # bez odgovora ovoliko min → auto "Nije gotovo"
 _PROZOR_MIN = 30        # pitanje se šalje samo u prvih 30 min nakon kraja smjene (ne kasno)
 # Toni 19.11.2026.: link otvara BAŠ taj zadatak — klikne ✅ Gotovo / ⏸ Nije gotovo / Ostajem dulje.
-_PORUKA = "Kraj radnog vremena. {zadatak}Klikni je li gotov ili nije (ili ostaješ dulje): {{url}}"
+# Tekst je u poruke.py („wa_kraj_smjene") na jeziku mehaničara (07.12.2026.).
 
 
 def _kraj_sat(hr: datetime) -> int | None:
@@ -68,13 +68,16 @@ def _aktivni_radnici(db) -> list[Korisnik]:
 
 
 def _poruka(db, r: Korisnik) -> str:
-    """Tekst poruke s GB-om i opisom zadatka na kojem radi."""
+    """Tekst poruke s GB-om i opisom zadatka na kojem radi — na jeziku mehaničara."""
+    from .poruke import jezik_od, tekst
+    zadatak = ""
     for (n, _op, z) in _red(db, r):
         if radi_na(z, r.id):
             opis = (z.opis or "").strip().replace("{", "(").replace("}", ")")   # poruka ide kroz .format(url=)
             opis = (opis[:60] + "…") if len(opis) > 60 else opis
-            return _PORUKA.format(zadatak=f"GB {_gb(n)}{(' — ' + opis) if opis else ''}. ")
-    return _PORUKA.format(zadatak="")
+            zadatak = f"GB {_gb(n)}{(' — ' + opis) if opis else ''}. "
+            break
+    return tekst(jezik_od(r), "wa_kraj_smjene", zadatak=zadatak) + " {url}"
 
 
 def _tik(db, now: datetime | None = None) -> None:

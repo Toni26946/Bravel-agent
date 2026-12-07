@@ -1136,3 +1136,50 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .inv-red { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rub, #e5e7eb); }
 .inv-red .btn { width: auto; min-width: 0; padding: 4px 10px; }
 .inv-lok { font: 600 12px/1 ui-monospace, Consolas, monospace; padding: 4px 6px; border-radius: 5px; background: #fff1e3; color: #b45309; white-space: nowrap; }
+
+/* 🗺 Karta radione (07.12.2026.) — karta od ruba do ruba, prozorčić: dolje na mobitelu, desno na računalu */
+.kr-wrap { position: relative; height: 100%; min-height: calc(100vh - 60px); isolation: isolate; z-index: 0; }   /* Leaflet slojevi ostaju ispod izbornika */
+.kr-map { position: absolute; inset: 0; background: #e8e6df; }
+.kr-alati { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 1050; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.kr-alati > * { pointer-events: auto; }
+.kr-alati input { flex: 1 1 220px; max-width: 360px; margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #c9ced6; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 15px; background: #fff; color: #10131f; }
+.kr-cip { border: 1px solid #c9ced6; background: #fff; color: #10131f; border-radius: 999px; padding: 8px 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
+.kr-cip.on { background: #d62026; color: #fff; border-color: #d62026; }
+.kr-info { background: rgba(255,255,255,.92); color: #10131f; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.kr-popis { position: absolute; top: 60px; left: 10px; z-index: 1050; display: grid; gap: 4px; max-width: 360px; }
+.kr-popis button { text-align: left; background: #fff; color: #10131f; border: 1px solid #c9ced6; border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.kr-greska { position: absolute; top: 60px; right: 10px; z-index: 500; background: #fdeaea; color: #b3261e; border-radius: 8px; padding: 8px 12px; font-weight: 700; }
+.kr-legenda { position: absolute; left: 10px; bottom: 18px; z-index: 450; display: flex; gap: 10px; flex-wrap: wrap; background: rgba(255,255,255,.92); color: #10131f; border-radius: 8px; padding: 6px 10px; font-size: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.kr-legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; }
+.kr-ikona { background: none !important; border: 0 !important; }
+.kr-pin { position: relative; display: inline-block; white-space: nowrap; padding: 3px 8px; border-radius: 8px; font: 700 13px/1.2 system-ui, sans-serif; border: 1.5px solid rgba(0,0,0,.35); box-shadow: 0 2px 6px rgba(0,0,0,.3); cursor: pointer; }
+.kr-pin.kr-odab { outline: 3px solid #ff9800; outline-offset: 1px; }
+.kr-pin .kr-z { margin-left: 4px; font-size: 11px; font-weight: 700; }
+.kr-pin .kr-str { display: inline-block; font-size: 10px; margin-right: 3px; }
+.kr-pin .kr-kamo { font: 600 10px/1.2 system-ui, sans-serif; opacity: .95; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.kr-radiona, .kr-cilj { white-space: nowrap; background: #0d47a1; color: #fff; border-radius: 8px; padding: 3px 8px; font: 700 12px system-ui, sans-serif; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
+.kr-cilj { background: #1565c0; }
+.kr-panel { position: absolute; z-index: 1100; background: var(--kartica, #fff); color: var(--tekst, #1f2a37); box-shadow: 0 -4px 20px rgba(0,0,0,.25); overflow-y: auto; padding: 14px 16px 18px;
+  left: 0; right: 0; bottom: 0; max-height: 62%; border-radius: 16px 16px 0 0; }
+@media (min-width: 900px) {
+  .kr-panel { left: auto; right: 12px; top: 64px; bottom: 12px; width: 400px; max-height: none; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+}
+.kr-zatvori { position: absolute; top: 8px; right: 8px; border: 0; background: rgba(0,0,0,.06); border-radius: 50%; width: 36px; height: 36px; font-size: 16px; cursor: pointer; color: inherit; }
+.kr-gb { margin: 0 40px 6px 0; font-size: 22px; }
+.kr-gb span { font-size: 14px; font-weight: 600; opacity: .75; }
+.kr-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 14px; }
+.kr-kamo-red { margin-top: 8px; font-weight: 700; color: #1565c0; }
+.kr-rokovi { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(0,0,0,.04); font-size: 14px; display: grid; gap: 2px; }
+.kr-rokovi .crv { color: #d62026; font-weight: 700; }
+.kr-panel h4 { margin: 14px 0 6px; font-size: 16px; }
+.kr-nalog { border: 1px solid var(--rub, #e3e6eb); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; }
+.kr-nalog-gl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.kr-nalog-gl .btn { margin-left: auto; width: auto; }
+.kr-nalog ul, .kr-dijelovi ul { margin: 6px 0 0; padding-left: 4px; list-style: none; font-size: 14px; display: grid; gap: 3px; }
+.kr-cd { color: #b26a00; }
+.kr-dijelovi { margin-top: 6px; font-size: 14px; }
+.kr-servis { margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; background: rgba(0,0,0,.04); }
+.kr-s-dospjelo { background: #fdeaea; color: #b3261e; }
+.kr-s-uskoro { background: #fff4d6; color: #7a4e00; }
+/* Karta: okrugli „+" (novi nalog) ne smije prekriti prozorčić kamiona */
+body:has(.kr-wrap) .fab-novi { display: none; }
