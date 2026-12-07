@@ -29,6 +29,7 @@ from ..auth import zahtijevaj_plan_pristup, zahtijevaj_uloge
 from ..database import get_db
 from ..models import (Fotografija, Korisnik, MehanicarLink, Nalog, NormaPosla, Operacija,
                       StatusNaloga, Uloga, Vozilo, Zadatak)
+from ..poruke import jezik_od, normaliziraj, tekst
 from ..push import obavijesti_korisnika, obavijesti_ulogu
 from .nalozi import (_auto_status_naloga, _pokreni_mjerac, _svi_radnici_gotovi, _zatvori_kao_nije_gotovo,
                      _zaustavi_mjerac, _zavrsi_radnika, nalog_eager, servis_odradjen)
@@ -97,7 +98,8 @@ def posalji_poveznicu(db: Session, radnik: Korisnik, gb: str, opis: str, base_ur
     link = osiguraj_link(db, radnik.id)
     url = f"{base_url.rstrip('/')}/z/{link.token}{link_suffix}"
     # Meta pravilo: parametar predloška bez novih redova/tabova
-    sadrzaj = poruka_override.format(url=url) if poruka_override else f"Novi zadatak: GB {gb}, {opis} {url}"
+    sadrzaj = (poruka_override.format(url=url) if poruka_override
+               else f"{tekst(jezik_od(radnik), 'wa_novi_zadatak', gb=gb, opis=opis)} {url}")
     poruka = " ".join(sadrzaj.split())[:900]
     test = (broj_override or settings.dispecer_test_broj or "").strip()   # broj_override = proba vlasniku
     body = {"poruka": poruka}
@@ -146,7 +148,7 @@ def _link(db: Session, token: str) -> MehanicarLink | None:
     )
 
 
-def _provjeri_uredjaj(db: Session, link: MehanicarLink, uredjaj: str) -> None:
+def _provjeri_uredjaj(db: Session, link: MehanicarLink, uredjaj: str, jezik: str | None = None) -> None:
     """Prihvati uređaj — uređaj se NE blokira (odluka Tonija 05.11.2026.).
 
     Prije se poveznica tvrdo vezala na prvi uređaj (drugi → „nije za tebe"). Ali
@@ -159,7 +161,7 @@ def _provjeri_uredjaj(db: Session, link: MehanicarLink, uredjaj: str) -> None:
     NE prekidamo."""
     uredjaj = (uredjaj or "").strip()[:80]
     if not uredjaj:
-        raise HTTPException(status_code=400, detail="Nedostaje oznaka uređaja")
+        raise HTTPException(status_code=400, detail=tekst(jezik, "nema_uredjaja"))
     sad = datetime.now(timezone.utc)
     if link.uredjaj is None:
         link.uredjaj = uredjaj   # prvi uređaj — zapamti za reviziju
@@ -455,25 +457,30 @@ def provjeri_zalihu(db: Session, radnik: Korisnik) -> None:
 # --- mehaničar: token akcije (BEZ prijave) ---------------------------------
 class UredjajIn(BaseModel):
     uredjaj: str
+    jezik: str | None = None   # jezik odabran na stranici (HR/EN/UK)
 
 
 class DijeloviIn(BaseModel):
     uredjaj: str
+    jezik: str | None = None
     naziv: str | None = None
     fotografije: list[str] = []   # web putanje slika dijela (poslikane na stranici)
 
 
-def _ucitaj(db: Session, token: str, uredjaj: str) -> MehanicarLink:
+def _ucitaj(db: Session, token: str, uredjaj: str, jezik: str | None = None) -> MehanicarLink:
     link = _link(db, token)
     if not link:
-        raise HTTPException(status_code=404, detail="Poveznica ne vrijedi ili je ugašena")
-    _provjeri_uredjaj(db, link, uredjaj)
+        raise HTTPException(status_code=404, detail=tekst(jezik, "poveznica_ne_vrijedi"))
+    _provjeri_uredjaj(db, link, uredjaj, jezik)
+    # Jezik odabran na stranici pamti se uz mehaničara — WhatsApp/push mu idu na tom jeziku.
+    if jezik and link.radnik is not None and normaliziraj(jezik) != (link.radnik.jezik or "hr"):
+        link.radnik.jezik = normaliziraj(jezik)
     return link
 
 
 @router.post("/z/{token}/stanje")
 def z_stanje(token: str, p: UredjajIn, db: Session = Depends(get_db)):
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     db.commit()
     from ..auto_popuni import popuni_tiho
     popuni_tiho(db)   # otvorio poveznicu bez posla → možda ga čeka nešto iz plana
@@ -484,7 +491,7 @@ def z_stanje(token: str, p: UredjajIn, db: Session = Depends(get_db)):
 
 @router.post("/z/{token}/pocinjem")
 def z_pocinjem(token: str, p: UredjajIn, db: Session = Depends(get_db)):
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     red = _red(db, link.radnik)
     if not red:
         db.commit()
@@ -532,6 +539,7 @@ def _je_gb_radiona(gb) -> bool:
 
 class OpciRadIn(BaseModel):
     uredjaj: str
+    jezik: str | None = None
     posao: str
 
 
@@ -553,24 +561,22 @@ def z_opci_rad(token: str, p: OpciRadIn, db: Session = Depends(get_db)):
     otvorenom nalogu GB 400, dodijeljen njemu, mjerač odmah teče. Ako mu već teče drugi
     opći posao, taj se zatvara kao gotov; posao na VOZILU mora prvo sam zatvoriti
     (Gotovo / Nije gotovo), da mu se tuđi raspored ne mijenja ispod ruke."""
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     radnik = link.radnik
     posao = (p.posao or "").strip()
     if posao not in OPCI_RADOVI:
-        raise HTTPException(status_code=400, detail="Nepoznat posao radione")
+        raise HTTPException(status_code=400, detail=tekst(p.jezik, "nepoznat_posao"))
     nalog = _nalog_radione(db)
     if nalog is None:
         db.commit()
-        raise HTTPException(status_code=409,
-                            detail="Nema otvorenog naloga za GB 400 (radiona). Javi poslovođi.")
+        raise HTTPException(status_code=409, detail=tekst(p.jezik, "nema_naloga_400"))
     red = _red(db, radnik)
     for (n, _op, z) in red:
         if not radi_na(z, radnik.id):
             continue
         if not _je_gb_radiona(_gb(n)):
             db.commit()
-            raise HTTPException(status_code=409, detail=(
-                f"Još ti teče vrijeme na GB {_gb(n)}. Prvo stisni „Gotovo” ili „Nije gotovo”."))
+            raise HTTPException(status_code=409, detail=tekst(p.jezik, "jos_tece", gb=_gb(n)))
         if z.operacija.kategorija == posao:
             db.commit()
             return _stanje(db, radnik)   # isti posao već teče — ništa
@@ -637,7 +643,7 @@ def _nedovrseni_iza_hitnih(z: Zadatak, nz: Zadatak, preostali: list) -> None:
 
 @router.post("/z/{token}/gotovo")
 def z_gotovo(token: str, p: UredjajIn, request: Request, db: Session = Depends(get_db)):
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     red = _red(db, link.radnik)
     if not red:
         db.commit()
@@ -664,6 +670,7 @@ def z_gotovo(token: str, p: UredjajIn, request: Request, db: Session = Depends(g
 
 class StavkaIn(BaseModel):
     uredjaj: str
+    jezik: str | None = None
     zadatak_id: int
 
 
@@ -671,10 +678,10 @@ class StavkaIn(BaseModel):
 def z_gotovo_stavka(token: str, p: StavkaIn, db: Session = Depends(get_db)):
     """Pregledar označi JEDNU stavku s popisa gotovom (po zadatak_id). Ostale ostaju —
     bez vrtnje reda. Dopušteno samo za njegove zadatke."""
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     z = db.get(Zadatak, p.zadatak_id)
     if not z or not any(r.id == link.radnik.id for r in z.radnici):
-        raise HTTPException(status_code=404, detail="Zadatak nije tvoj")
+        raise HTTPException(status_code=404, detail=tekst(p.jezik, "zadatak_nije_tvoj"))
     _zaustavi_mjerac(z)
     z.gotovo = True
     z.zavrseno = datetime.now(timezone.utc)
@@ -690,7 +697,7 @@ def z_gotovo_stavka(token: str, p: StavkaIn, db: Session = Depends(get_db)):
 
 @router.post("/z/{token}/dijelovi")
 def z_dijelovi(token: str, p: DijeloviIn, request: Request, db: Session = Depends(get_db)):
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     red = _red(db, link.radnik)
     if not red:
         db.commit()
@@ -727,11 +734,11 @@ def z_dijelovi(token: str, p: DijeloviIn, request: Request, db: Session = Depend
 
 
 @router.post("/z/{token}/dijelovi-foto")
-async def z_dijelovi_foto(token: str, uredjaj: str = Form(...),
+async def z_dijelovi_foto(token: str, uredjaj: str = Form(...), jezik: str | None = Form(None),
                           slika: UploadFile = File(...), db: Session = Depends(get_db)):
     """Mehaničar poslika dio koji nedostaje (sa stranice, bez prijave). Sprema sliku
     i vraća web putanju; veže se uz zadatak kad klikne „Nemam dijelova"."""
-    _ucitaj(db, token, uredjaj)   # provjeri token/uređaj (baci 403 ako nije valjan)
+    _ucitaj(db, token, uredjaj, jezik)   # provjeri token/uređaj (baci 403 ako nije valjan)
     from ..storage import spremi_sliku
     return {"url": spremi_sliku(slika)}
 
@@ -740,7 +747,7 @@ async def z_dijelovi_foto(token: str, uredjaj: str = Form(...),
 def z_nedostupan(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     """Vozilo trenutno nije dostupno (nije u radioni / predaleko) → zadatak ide na KRAJ
     reda, ali OSTAJE u planu. Mehaničar se prebaci na sljedeći."""
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     red = _red(db, link.radnik)
     if not red:
         db.commit()
@@ -763,7 +770,7 @@ def z_nije_gotovo(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     (zaustavi mjerač, čuva vrijeme, ostaje u redu) i prebaci mehaničara na SLJEDEĆI
     zadatak (pokaže se na istoj stranici). Ako nema sljedećeg, samo parkira.
     (Prekid pred kraj smjene ide kroz zasebni prompt — tamo mehaničar staje.)"""
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     red = _red(db, link.radnik)
     if not red:
         db.commit()
@@ -791,6 +798,7 @@ def z_nije_gotovo(token: str, p: UredjajIn, db: Session = Depends(get_db)):
 
 class SmjenaIn(BaseModel):
     uredjaj: str
+    jezik: str | None = None
     odgovor: str   # "ostajem" | "gotov"
 
 
@@ -800,10 +808,10 @@ def z_smjena(token: str, p: SmjenaIn, db: Session = Depends(get_db)):
     - "ostajem": nastavlja raditi → zabilježi odgovor, ne dira zadatke;
     - "gotov": gotov za danas → svi njegovi pokrenuti zadaci idu u 'Nije gotovo'
       (pauza, čuvaju vrijeme). NE označava gotovim, NE šalje sljedeći."""
-    link = _ucitaj(db, token, p.uredjaj)
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
     odgovor = (p.odgovor or "").strip().lower()
     if odgovor not in ("ostajem", "gotov", "gotovo"):
-        raise HTTPException(status_code=400, detail="Nepoznat odgovor (ostajem/gotov/gotovo)")
+        raise HTTPException(status_code=400, detail=tekst(p.jezik, "nepoznat_odgovor"))
     link.smjena_pitano = link.smjena_pitano or datetime.now(timezone.utc)
     link.smjena_odgovor = "gotov" if odgovor == "gotovo" else odgovor
     if odgovor == "ostajem":
@@ -1153,9 +1161,9 @@ def dio_stigao(zadatak_id: int, request: Request,
     m = z.radnici[0] if z.radnici else None
     wa = None
     if m:
-        tekst = opis_s_operacijom(z.operacija.kategorija, z.opis)
-        obavijesti_korisnika(db, m.id, "Dio je stigao", f"{tekst} · GB {_gb(n)}", "/moja-radiona")
-        wa = posalji_poveznicu(db, m, _gb(n), tekst, str(request.base_url))
+        opis_t = opis_s_operacijom(z.operacija.kategorija, z.opis)
+        obavijesti_korisnika(db, m.id, tekst(jezik_od(m), "push_dio_stigao"), f"{opis_t} · GB {_gb(n)}", "/moja-radiona")
+        wa = posalji_poveznicu(db, m, _gb(n), opis_t, str(request.base_url))
     db.commit()
     return {"ok": True, "wa": wa}
 
@@ -1166,7 +1174,7 @@ _HTML = """<!doctype html>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"/>
 <meta name="theme-color" content="#0d47a1"/>
-<title>Bravel — zadatak</title>
+<title>Bravel</title>
 <style>
 *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f8;color:#1f2a37}
 .top{background:#0d47a1;color:#fff;padding:12px 16px;font-weight:700;font-size:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -1223,9 +1231,9 @@ button{border:0;border-radius:14px;padding:18px;font-size:19px;font-weight:700;c
   55%{box-shadow:0 0 0 7px #ffcf4d}100%{transform:none;opacity:1;box-shadow:0 1px 3px rgba(0,0,0,.08)}}
 </style></head>
 <body>
-<div class="top"><span>BRAVEL · <span id="zadnaslov">radni zadatak</span></span><span id="who" class="who"></span>
+<div class="top"><span>BRAVEL · <span id="zadnaslov"></span></span><span id="who" class="who"></span>
 <span class="langsel"><button class="lang-b" data-l="hr">HR</button><button class="lang-b" data-l="en">EN</button><button class="lang-b" data-l="uk">UK</button></span></div>
-<div class="wrap" id="app"><div class="info">Učitavam…</div></div>
+<div class="wrap" id="app"><div class="info">…</div></div>
 <script>
 // Mehaničarska stranica NIJE PWA — ako je na mobitelu zaostao service worker s portala,
 // on zna presresti ovu navigaciju i servirati SPA/offline ljusku → bijeli ekran. Zato
@@ -1236,7 +1244,7 @@ if ('serviceWorker' in navigator) {
 const TOKEN="__TOKEN__";
 function uredjaj(){let u=localStorage.getItem('bravel_uredjaj');if(!u){u=(crypto.randomUUID?crypto.randomUUID():String(Math.random())+Date.now());localStorage.setItem('bravel_uredjaj',u);}return u;}
 async function api(akcija,extra){
-  const r=await fetch('/api/dispecer/z/'+TOKEN+'/'+akcija,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({uredjaj:uredjaj()},extra||{}))});
+  const r=await fetch('/api/dispecer/z/'+TOKEN+'/'+akcija,{method:'POST',headers:{'Content-Type':'application/json','X-Jezik':L},body:JSON.stringify(Object.assign({uredjaj:uredjaj(),jezik:L},extra||{}))});
   let j={};try{j=await r.json()}catch(e){}
   return {status:r.status,j};
 }
@@ -1252,10 +1260,16 @@ var I18N={
  uk:{opci:"🏭 МАЙСТЕРНЯ – загальні роботи",opciOdaberi:"Обери роботу — таймер стартує одразу:",natrag:"Назад",zadatak:"робоче завдання",nemaVise:"Більше немає завдань.",javiPoslovodji:"Повідом майстра.",gotovDanas:"Готово на сьогодні.",spremljeno1:"Час збережено. До завтра!",zabiljezeno:"Записано — завдання <b>не завершено</b> (пауза).",spremljeno2:"Час збережено. До побачення!",noviZadatak:"🆕 Нове завдання!",mjeracRadi:"▶ таймер працює",uRedu:"ще {n} у черзі",poc:"Починаю",got:"Готово",dij:"Немає запчастин",ned:"Недоступний",nije:"Не завершено",nemaPregleda:"Немає відкритих оглядів.",sveGotovo:"Усе готово. 👍",tvojiPregledi:"Твої огляди:",rok:"Термін:",gotovoKv:"✓ Готово",oznaciGotovo:"Позначити як готово — GB {gb}?",nijeZaTebe:"Це посилання не для тебе",greska:"Помилка",kojiDio:"Якої запчастини бракує? (введи назву)",krajVremena:"Кінець робочого часу.",jeLiGotov:"Завдання виконано?",gotovIliOstajes:"Ти завершив на сьогодні чи залишаєшся довше?",ostajem:"Залишаюся довше",ostajemProba:"Залишаюся довше. (тест) Працюєш як завжди.",slikaDio:"Сфотографувати деталь",posalji:"Надіслати",odustani:"Скасувати",vNaslov:"Інструкції з відео",vKoraci:"Кроки",vDijelovi:"Запчастини",vAlat:"Інструмент",vMomenti:"Моменти затягування",vUpoz:"Увага:",vPogledaj:"Дивитися все відео"}
 };
 var L=localStorage.getItem('bravel_jezik')||'hr'; if(!I18N[L])L='hr';
+var OPCI_T={
+ en:{"Čišćenje radione":"Cleaning the workshop","Čišćenje parkinga i okoliša":"Cleaning the parking lot and grounds","Održavanje alata i opreme":"Tool and equipment maintenance","Preuzimanje i slaganje robe":"Receiving and stacking goods","Odlazak po dijelove / materijal":"Fetching parts / material","Prikopčavanje, otkopčavanje, dovažanje i odvažanje":"Coupling, uncoupling, bringing in and taking away","Pranje vozila":"Washing vehicles","Ostali radovi u radioni":"Other workshop work"},
+ uk:{"Čišćenje radione":"Прибирання майстерні","Čišćenje parkinga i okoliša":"Прибирання парковки та території","Održavanje alata i opreme":"Обслуговування інструменту та обладнання","Preuzimanje i slaganje robe":"Приймання та складання товару","Odlazak po dijelove / materijal":"Поїздка по запчастини / матеріал","Prikopčavanje, otkopčavanje, dovažanje i odvažanje":"Зчеплення, розчеплення, доставка та вивезення","Pranje vozila":"Миття транспорту","Ostali radovi u radioni":"Інші роботи в майстерні"}
+};
+// Naziv općeg posla na jeziku stranice (serveru se i dalje šalje hrvatski naziv).
+function opciNaziv(p){var m=OPCI_T[L];return (m&&m[p])||p;}
 function T(k,p){var s=(I18N[L]&&I18N[L][k])||I18N.hr[k]||k; if(p){for(var x in p){s=s.split('{'+x+'}').join(p[x]);}} return s;}
 var _lastD=null, _krajMode=false;
 function reRender(){ if(_krajMode){ krajPrompt(); } else if(_lastD){ render(_lastD); } else { ucitaj(); } }
-function updateChrome(){ var z=document.getElementById('zadnaslov'); if(z) z.textContent=T('zadatak');
+function updateChrome(){ var z=document.getElementById('zadnaslov'); if(z) z.textContent=T('zadatak'); document.documentElement.lang=L;
   document.querySelectorAll('.lang-b').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-l')===L); }); }
 function setLang(l){ if(!I18N[l])return; L=l; try{localStorage.setItem('bravel_jezik',l);}catch(_){ } updateChrome(); reRender(); }
 let busy=false, prevZid=null;
@@ -1304,7 +1318,7 @@ function vezOpci(d){ var b=document.querySelector('.b-opci'); if(b) b.onclick=fu
 function renderOpci(d){
   const app=document.getElementById('app');
   let h='<div class="kart"><div class="gb" style="font-size:24px">'+T('opci')+'</div><div class="meta">GB 400 · '+T('opciOdaberi')+'</div></div><div class="gumbi">';
-  (d.opci_radovi||[]).forEach(function(p,i){ h+='<button class="b-opci-p" data-i="'+i+'">'+esc(p)+'</button>'; });
+  (d.opci_radovi||[]).forEach(function(p,i){ h+='<button class="b-opci-p" data-i="'+i+'">'+esc(opciNaziv(p))+'</button>'; });
   h+='<button class="b-odustani b-opci-x">'+T('natrag')+'</button></div>';
   app.innerHTML=h;
   document.querySelectorAll('.b-opci-p').forEach(function(b){ b.onclick=function(){ pokreniOpci(d.opci_radovi[parseInt(b.getAttribute('data-i'),10)], b); }; });
@@ -1369,7 +1383,7 @@ async function gotovoStavka(zid, btn){
   if(btn){btn.disabled=true; btn.textContent='…';}
   const {status,j}=await api('gotovo-stavka',{zadatak_id:zid});
   busy=false;
-  if(status>=400){render({greska:(j.detail||'Greška')});return;}
+  if(status>=400){render({greska:(j.detail||T('greska'))});return;}
   render(j);
 }
 async function ucitaj(){const {status,j}=await api('stanje');if(status===403){render({greska:j.detail||T('nijeZaTebe')});return;}if(status>=400){render({greska:(j.detail||T('greska'))});return;}render(j);prevZid=(j&&j.zadatak_id)||null;var od=dijUcitaj();if(od){if(j&&j.zadatak_id&&j.zadatak_id===od.zid&&!j.pregledar&&!j.nema&&!j.gotov_za_danas&&!j.parkirano)dijelovi(od);else dijObrisi();}}
@@ -1396,7 +1410,7 @@ function smanjiSliku(file){
 }
 async function fotoUpload(file){
   const slika=await smanjiSliku(file);
-  var fd=new FormData(); fd.append('uredjaj',uredjaj()); fd.append('slika',slika,'dio.jpg');
+  var fd=new FormData(); fd.append('uredjaj',uredjaj()); fd.append('jezik',L); fd.append('slika',slika,'dio.jpg');
   const r=await fetch('/api/dispecer/z/'+TOKEN+'/dijelovi-foto',{method:'POST',body:fd});
   let j={}; try{j=await r.json()}catch(e){}
   if(r.status>=400||!j.url) throw new Error((j&&j.detail)||T('greska'));
@@ -1486,7 +1500,7 @@ async function smjena(odg){
   }
   busy=true;const {status,j}=await api('smjena',{odgovor:odg});busy=false;
   if(status===403){render({greska:j.detail});return;}
-  if(status>=400){render({greska:(j.detail||'Greška')});return;}
+  if(status>=400){render({greska:(j.detail||T('greska'))});return;}
   render(j);
 }
 const PARAMS=new URLSearchParams(location.search);

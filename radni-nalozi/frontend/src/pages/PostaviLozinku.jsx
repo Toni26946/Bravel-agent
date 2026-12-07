@@ -2,8 +2,10 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../api'
+import { useT } from '../i18n'
 
 export default function PostaviLozinku() {
+  const { t } = useT()
   const { oznaka } = useParams()
   const [podaci, setPodaci] = useState(null)
   const [greska, setGreska] = useState('')
@@ -19,8 +21,8 @@ export default function PostaviLozinku() {
   const posalji = async (e) => {
     e.preventDefault()
     setGreska('')
-    if (lozinka.length < 8) return setGreska('Lozinka mora imati barem 8 znakova.')
-    if (lozinka !== ponovo) return setGreska('Lozinke se ne podudaraju.')
+    if (lozinka.length < 8) return setGreska(t('PostaviLozinku.kratka'))
+    if (lozinka !== ponovo) return setGreska(t('PostaviLozinku.razlicite'))
     setRadi(true)
     try {
       await api.lozinkaPostavi(oznaka, lozinka)
@@ -36,27 +38,27 @@ export default function PostaviLozinku() {
     <div className="login-wrap">
       <div className="login-logo">
         <img src="/bravel-logo.png" alt="Bravel" className="login-logo-img" />
-        <h1>Radni nalozi</h1>
-        <p>Postavljanje lozinke</p>
+        <h1>{t('PostaviLozinku.app')}</h1>
+        <p>{t('PostaviLozinku.naslov')}</p>
       </div>
       {gotovo ? (
         <div>
-          <p>✓ Lozinka je postavljena.</p>
-          <p>Korisničko ime: <b>{podaci?.korisnicko_ime}</b></p>
-          <a className="btn" href="/prijava">Prijava</a>
+          <p>{t('PostaviLozinku.postavljena')}</p>
+          <p>{t('PostaviLozinku.korime')} <b>{podaci?.korisnicko_ime}</b></p>
+          <a className="btn" href="/prijava">{t('PostaviLozinku.prijava')}</a>
         </div>
       ) : !podaci ? (
-        greska ? <div className="greska">{greska}</div> : <p>Učitavam…</p>
+        greska ? <div className="greska">{greska}</div> : <p>{t('PostaviLozinku.ucitavam')}</p>
       ) : (
         <form onSubmit={posalji}>
-          <p>Pozdrav {podaci.ime}! Korisničko ime: <b>{podaci.korisnicko_ime}</b></p>
+          <p>{t('PostaviLozinku.pozdrav', { ime: podaci.ime })} {t('PostaviLozinku.korime')} <b>{podaci.korisnicko_ime}</b></p>
           {greska && <div className="greska">{greska}</div>}
           <input type="text" value={podaci.korisnicko_ime} autoComplete="username" readOnly hidden />
-          <label>Nova lozinka (barem 8 znakova)</label>
+          <label>{t('PostaviLozinku.nova')}</label>
           <input type="password" value={lozinka} onChange={(e) => setLozinka(e.target.value)} autoComplete="new-password" required />
-          <label>Ponovi lozinku</label>
+          <label>{t('PostaviLozinku.ponovi')}</label>
           <input type="password" value={ponovo} onChange={(e) => setPonovo(e.target.value)} autoComplete="new-password" required />
-          <button className="btn" disabled={radi}>{radi ? 'Spremam…' : 'Spremi lozinku'}</button>
+          <button className="btn" disabled={radi}>{radi ? t('PostaviLozinku.spremam') : t('PostaviLozinku.spremi')}</button>
         </form>
       )}
     </div>

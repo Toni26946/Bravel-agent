@@ -17,7 +17,7 @@ export default function Radiona3D() {
     let ziv = true
     api.radiona3dStranica()
       .then((h) => { if (ziv) setHtml(h) })
-      .catch((e) => { if (ziv) setGreska(e.message || 'Greška') })
+      .catch((e) => { if (ziv) setGreska(e.message || t('api.greska', { status: '' })) })
     return () => { ziv = false }
   }, [])
 

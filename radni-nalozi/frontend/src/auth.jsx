@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { api, setToken } from './api'
+import { useT } from './i18n'
 
 const AuthCtx = createContext(null)
 
@@ -15,6 +16,14 @@ export function AuthProvider({ children }) {
       .catch(() => setToken(null))
       .finally(() => setUcitavanje(false))
   }, [])
+
+  // Odabrani jezik pamti i server — na njemu korisnik dobiva push/WhatsApp (Toni 07.12.2026.).
+  const { jezik } = useT()
+  useEffect(() => {
+    if (korisnik && korisnik.id && (korisnik.jezik || 'hr') !== jezik) {
+      api.postaviJezik(jezik).then(() => setKorisnik((k) => (k ? { ...k, jezik } : k))).catch(() => {})
+    }
+  }, [korisnik, jezik])
 
   const prijava = async (korisnicko_ime, lozinka) => {
     const r = await api.login(korisnicko_ime, lozinka)

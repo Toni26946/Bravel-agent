@@ -24,6 +24,8 @@ from ..models import (
     Prioritet, RegistarVozila, StatusNaloga, Uloga, VrstaDogadaja, Zadatak, ZadatakRadnikVrijeme,
     je_prikljucno_vozilo,
 )
+from ..poruke import jezik_od
+from ..poruke import tekst as poruka_tekst
 from ..push import obavijesti_korisnika
 from .nalozi import (
     _aware, _pokreni_mjerac, _zaustavi_mjerac, _SERVISERI, _UREDNICI, _auto_status_naloga,
@@ -802,7 +804,7 @@ def _novi_prvi_posalji(db: Session, radnik: Korisnik, prije: set[int], novi_prvi
     z.razlog_prekida = None
     z.prekid_vrijeme = None
     tekst = opis_s_operacijom(op.kategorija, z.opis)
-    obavijesti_korisnika(db, radnik.id, "Potvrdi početak", f"{tekst} · GB {_gb(n)}", "/moja-radiona")
+    obavijesti_korisnika(db, radnik.id, poruka_tekst(jezik_od(radnik), "push_potvrdi_pocetak"), f"{tekst} · GB {_gb(n)}", "/moja-radiona")
     try:
         posalji_poveznicu(db, radnik, _gb(n), tekst, base_url)
     except Exception:  # noqa: BLE001 — slanje ne smije srušiti presloživanje
@@ -1241,7 +1243,7 @@ def posalji(zid: int, request: Request, korisnik: Korisnik = Depends(_samo_vlasn
     z.razlog_prekida = None
     from .dispecer import opis_s_operacijom
     tekst = opis_s_operacijom(z.operacija.kategorija, z.opis)   # s nazivom operacije (#298)
-    obavijesti_korisnika(db, m.id, "Potvrdi početak", f"{tekst} · GB {_gb(n)}", "/moja-radiona")
+    obavijesti_korisnika(db, m.id, poruka_tekst(jezik_od(m), "push_potvrdi_pocetak"), f"{tekst} · GB {_gb(n)}", "/moja-radiona")
     # Dispečer: pošalji login-less poveznicu mehaničaru na WhatsApp (GATED — ništa se
     # ne šalje dok se izričito ne upali i samo odobrenim brojevima). Ne ruši dodjelu.
     from .dispecer import posalji_poveznicu
@@ -1353,7 +1355,7 @@ def isplaniraj(nalog_id: int, request: Request,
         z.prekid_vrijeme = None
         nt = z.operacija.nalog
         tekst = opis_s_operacijom(z.operacija.kategorija, z.opis)   # s nazivom operacije (#298)
-        obavijesti_korisnika(db, m.id, "Potvrdi početak", f"{tekst} · GB {_gb(nt)}", "/moja-radiona")
+        obavijesti_korisnika(db, m.id, poruka_tekst(jezik_od(m), "push_potvrdi_pocetak"), f"{tekst} · GB {_gb(nt)}", "/moja-radiona")
         wa = posalji_poveznicu(db, m, _gb(nt), tekst, str(request.base_url))
         if wa.get("poslano"):
             poslano += 1
@@ -1405,7 +1407,7 @@ def posalji_sve_plan(db: Session, base_url: str) -> dict:
         z.prekid_vrijeme = None
         nt = z.operacija.nalog
         tekst = opis_s_operacijom(z.operacija.kategorija, z.opis)   # s nazivom operacije (#298)
-        obavijesti_korisnika(db, m.id, "Potvrdi početak", f"{tekst} · GB {_gb(nt)}", "/moja-radiona")
+        obavijesti_korisnika(db, m.id, poruka_tekst(jezik_od(m), "push_potvrdi_pocetak"), f"{tekst} · GB {_gb(nt)}", "/moja-radiona")
         wa = posalji_poveznicu(db, m, _gb(nt), tekst, base_url)
         if wa.get("poslano"):
             poslano += 1

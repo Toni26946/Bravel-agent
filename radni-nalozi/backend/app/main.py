@@ -170,6 +170,23 @@ app = FastAPI(title="Bravel Radni Nalozi", version="1.0.0", lifespan=lifespan,
               docs_url=None, redoc_url=None, openapi_url=None)
 
 
+# Poruke o greškama na jeziku korisnika (Toni 07.12.2026.): aplikacija šalje X-Jezik;
+# za svaki jezik osim hrvatskog poruka ide na engleskom (poruke_en.py).
+from fastapi.exception_handlers import http_exception_handler as _zadani_http_handler  # noqa: E402
+from starlette.exceptions import HTTPException as _StarletteHTTPException  # noqa: E402
+
+
+@app.exception_handler(_StarletteHTTPException)
+async def _greska_na_jeziku(request: Request, exc: _StarletteHTTPException):
+    jezik = request.headers.get("x-jezik")
+    if jezik and isinstance(exc.detail, str):
+        from .poruke_en import prevedi
+        prevedeno = prevedi(exc.detail, jezik)
+        if prevedeno != exc.detail:
+            exc = _StarletteHTTPException(status_code=exc.status_code, detail=prevedeno, headers=exc.headers)
+    return await _zadani_http_handler(request, exc)
+
+
 class SigurnosniZaglavlja:
     """Dodaje sigurnosna HTTP zaglavlja — ČISTI ASGI middleware (NE BaseHTTPMiddleware).
 

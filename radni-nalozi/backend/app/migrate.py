@@ -112,6 +112,8 @@ _STUPCI = [
     # Podsjetnik „vrati specijalni alat" 15 min prije kraja radnog vremena (Veljko #584)
     ("specijalni_alat_posudbe", "podsjetnik_poslan", "TIMESTAMP"),
     ("zaduzenja", "zaduzenje_id", "INTEGER"),
+    # Jezik korisnika — obavijesti mu idu na tom jeziku (07.12.2026.)
+    ("korisnici", "jezik", "VARCHAR(5)"),
 ]
 
 
