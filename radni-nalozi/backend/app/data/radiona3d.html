@@ -23,7 +23,7 @@
 }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);line-height:1.4}
-.wrap{max-width:1480px;margin:0 auto;padding-block:16px;
+.wrap{padding-block:16px;
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
   display:flex;flex-direction:column;gap:12px}
 header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 16px}
@@ -35,6 +35,17 @@ h1{font-family:var(--f-disp);font-size:clamp(20px,4vw,28px);margin:0;letter-spac
 .stage{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#9aa3a8;height:min(74vh,720px);min-height:380px}
 /* mobitel: 3D hvata dodir (okretanje), pa ispod mora ostati mjesta za prst kojim se stranica pomiče dalje */
 @media (max-width:560px){.stage{height:min(60vh,720px);min-height:340px}}
+/* veliki ekran (Toni 07.12.2026. „prilagodi veličini ekrana, a ne da je pol ekrana prazno“): stranica popuni CIJELI prozor,
+   bez najveće širine – 3D do dna prozora, stupac (stanje, kamere, događaji, mjesta) uz desni rub i pomiče se sam za sebe.
+   Uski ekran (mobitel): 3D gore preko cijele širine, stupac ispod, pomiče se cijela stranica. */
+@media (min-width:901px) and (min-height:460px){
+  body{overflow:hidden}
+  .wrap{height:100vh;height:100dvh;padding-block:10px;gap:8px}
+  header{flex:none;align-items:center}
+  .grid{flex:1 1 auto;min-height:0;grid-template-columns:minmax(0,1fr) clamp(300px,21vw,460px);grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .stage{height:auto;min-height:0}
+  aside{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:2px}
+}
 .stage canvas{display:block;width:100%;height:100%;touch-action:none;position:relative;z-index:1}
 .stage canvas.okolica{position:absolute;inset:0;z-index:0;pointer-events:none}
 .stage.puno{position:fixed;inset:0;height:auto;min-height:0;z-index:50;border-radius:0;border:0}
