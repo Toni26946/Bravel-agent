@@ -336,6 +336,36 @@ def parse_prikolica(tekst):
     return None
 
 
+def _je_tablica(tekst):
+    """Liči li tekst na registarsku tablicu (npr. „ZG 1234-AB", „DBL-AB 123")."""
+    t = "".join(ch for ch in str(tekst or "").upper() if ch not in " -.")
+    if not (5 <= len(t) <= 10) or not t.isalnum() or not t[0].isalpha():
+        return False
+    return any(ch.isdigit() for ch in t) and len(str(tekst).split()) <= 3
+
+
+def _paljenje_ceka(frm):
+    """Ima li vozač otvoreni upit o PALJENJU (tad „Da/Ne" pripada njemu, ne ovom upitu)."""
+    try:
+        import whatsapp_paljenje
+        return bool(whatsapp_paljenje._dohvati_upit(frm))
+    except Exception:
+        return False
+
+
+def lici_na_odgovor(frm, tekst):
+    """Upit o prikolici smije „pojesti" SAMO poruku koja liči na odgovor: garažni broj,
+    tablica ili „bez prikolice". Sve ostalo (potvrda paljenja, račun, pitanje…) ide
+    dalje normalno (tjedni pregled 07.12.2026.: prije je 12 h gutao SVE poruke)."""
+    low = " ".join(str(tekst or "").lower().split()).strip(" .!")
+    if parse_prikolica(tekst) or _je_tablica(tekst):
+        return True
+    if low in _BEZ:
+        # „ne" je i odgovor na upit o paljenju — tad ga prepusti paljenju.
+        return not (low == "ne" and _paljenje_ceka(frm))
+    return False
+
+
 def _tekst_poruke(msg):
     tip = msg.get("type")
     if tip == "button":
@@ -363,8 +393,8 @@ def obradi_odgovor(frm, ime, msg):
     if not upit:
         return False
     tekst = _tekst_poruke(msg)
-    if tekst is None:
-        return False
+    if tekst is None or not lici_na_odgovor(frm, tekst):
+        return False   # nije odgovor na upit — upit ostaje otvoren, poruka ide dalje
     try:
         _rijesi(frm, upit, tekst)
     except Exception as e:
@@ -374,7 +404,7 @@ def obradi_odgovor(frm, ime, msg):
 
 def _rijesi(frm, upit, tekst):
     gb, vozac, zona = upit["gb"], upit["vozac"], upit["zona"]
-    low = " ".join(str(tekst or "").lower().split())
+    low = " ".join(str(tekst or "").lower().split()).strip(" .!")
     prikolica = parse_prikolica(tekst)
 
     if prikolica and prikolica.lstrip("0") == str(gb).lstrip("0"):
