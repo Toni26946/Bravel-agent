@@ -1,0 +1,150 @@
+"""Brza narudžba skladištara (Toni 07.12.2026.): narudžba s dobavljačem/načinom/rokom,
+za GB ili skladište; djelomičan dolazak; prijedlog spajanja s otpremnicom; podsjetnik
+„kasni" samo skladištarima."""
+import os
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("DATABASE_URL", "sqlite://")
+
+import pytest
+from fastapi import HTTPException
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.database import Base
+from app.models import Korisnik, Nalog, NarudzbaDio, Uloga, Vozilo
+from app.routers import narudzbe as nr
+from app.schemas import PrimkaCreate
+
+
+def _db():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    return sessionmaker(bind=eng, autoflush=False)()
+
+
+def _osnova(db):
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    v = Vozilo(gb="174")
+    db.add_all([k, v]); db.commit()
+    n = Nalog(broj="RN-1", vozilo_id=v.id, naslov="Kočnice", kreirao_id=k.id)
+    db.add(n); db.commit()
+    return k, n
+
+
+def _brza(db, k, stavke, **kw):
+    p = nr.BrzaNarudzbaIn(dobavljac=kw.get("dobavljac", "CIAK TRUCK D.O.O."), dobavljac_sifra=kw.get("sifra", 1050),
+                          nacin=kw.get("nacin", "tel"), rok=kw.get("rok"), stavke=[nr.BrzaStavka(**s) for s in stavke])
+    return nr.brza_narudzba(p, korisnik=k, db=db)
+
+
+def test_brza_narudzba_gb_i_skladiste():
+    db = _db()
+    k, n = _osnova(db)
+    out = _brza(db, k, [
+        {"naziv": "Pločice prednje", "kataloski": "29087", "kolicina": 2, "gb": "174"},
+        {"naziv": "Filter zraka", "kolicina": 4, "skladiste": True},
+        {"naziv": "Žarulja H7", "kolicina": 1, "gb": "999"},          # GB bez otvorenog naloga
+    ], rok=date(2026, 12, 9))
+    assert [o["status"] for o in out] == ["naruceno"] * 3
+    assert out[0]["nalog_id"] == n.id and out[0]["vozilo_gb"] == "174" and out[0]["nacin"] == "tel"
+    assert out[0]["dobavljac"] == "CIAK TRUCK D.O.O." and out[0]["rok"] == "2026-12-09"
+    assert out[1]["za_skladiste"] and out[1]["nalog_id"] is None and out[1]["vozilo_gb"] == ""
+    assert out[2]["nalog_id"] is None and out[2]["vozilo_gb"] == "999"
+
+
+def test_brza_narudzba_trazi_gb_ili_skladiste():
+    db = _db()
+    k, _n = _osnova(db)
+    with pytest.raises(HTTPException) as e:
+        _brza(db, k, [{"naziv": "Pločice", "kolicina": 1}])
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException):
+        _brza(db, k, [{"naziv": "Pločice", "kolicina": 1, "gb": "174"}], nacin="golub")
+
+
+def test_djelomicno_pa_stiglo_kroz_dvije_primke():
+    from app.routers.primke import kreiraj, obrisi
+    db = _db()
+    k, _n = _osnova(db)
+    nar = _brza(db, k, [{"naziv": "Akumulator 240Ah", "kolicina": 4, "gb": "174"}])[0]
+    p1 = kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[{"artikl": "AKUM 240AH", "kolicina": 1,
+                 "za": [{"gb": "174", "kolicina": 1, "narudzba_id": nar["id"]}]}]), korisnik=k, db=db)
+    n = db.get(NarudzbaDio, nar["id"])
+    assert n.status == "djelomicno" and n.kolicina_stiglo == 1 and n.stiglo is None
+    kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[{"artikl": "AKUM 240AH", "kolicina": 3,
+            "za": [{"gb": "174", "kolicina": 3, "narudzba_id": nar["id"]}]}]), korisnik=k, db=db)
+    db.refresh(n)
+    assert n.status == "stiglo" and n.kolicina_stiglo == 4 and n.stiglo
+    obrisi(p1.id, _=None, db=db)            # prva primka obrisana → opet djelomično (3 od 4)
+    db.refresh(n)
+    assert n.status == "djelomicno" and n.kolicina_stiglo == 3
+
+
+def test_narudzba_za_skladiste_na_primci_ostaje_skladiste():
+    from app.routers.primke import kreiraj
+    db = _db()
+    k, _n = _osnova(db)
+    nar = _brza(db, k, [{"naziv": "Filter zraka", "kolicina": 2, "skladiste": True}])[0]
+    p = kreiraj(PrimkaCreate(dobavljac="FRENUM", stavke=[{"artikl": "Filter zraka (A140460)", "kolicina": 2,
+                "za": [{"gb": "174", "kolicina": 2, "narudzba_id": nar["id"]}]}]), korisnik=k, db=db)
+    z = p.stavke[0]["za"][0]
+    assert z["skladiste"] is True and z["gb"] is None
+    assert db.get(NarudzbaDio, nar["id"]).status == "stiglo"
+
+
+def test_prijedlog_spajanja():
+    db = _db()
+    k, _n = _osnova(db)
+    a = _brza(db, k, [{"naziv": "Disk pločice prednje", "kataloski": "13.0460-2796.2", "kolicina": 2, "gb": "174"}])[0]
+    b = _brza(db, k, [{"naziv": "Disk pločice prednje", "kataloski": "13.0460-2796.2", "kolicina": 2, "gb": "201"}])[0]
+    c = _brza(db, k, [{"naziv": "Filter zraka", "kolicina": 1, "skladiste": True, "sifra": 27569}],
+              dobavljac="FRENUM d.o.o.", sifra=75)[0]
+    _brza(db, k, [{"naziv": "Brisač 650 mm", "kolicina": 2, "gb": "174"}])
+    p = nr.SpajanjeIn(dobavljac="CIAK TRUCK D.O.O.", dobavljac_sifra=1050, stavke=[
+        nr.SpajanjeStavka(artikl="Disk pločice (13.0460-2796.2)", kolicina=4),
+        nr.SpajanjeStavka(artikl="Ulje Pantherol 20L", kolicina=1),
+    ])
+    out = nr.prijedlog_spajanja(p, _=None, db=db)
+    assert sorted((x["idx"], x["narudzba_id"], x["kolicina"], x["gb"]) for x in out) == [
+        (0, a["id"], 2, "174"), (0, b["id"], 2, "201")]
+    assert all(x["sigurno"] and "kataloški" in x["razlog"] for x in out)
+    # Druga otpremnica (FRENUM, ista šifra) → narudžba za skladište
+    out2 = nr.prijedlog_spajanja(nr.SpajanjeIn(dobavljac="FRENUM d.o.o.-poslovnica Vrbovec", dobavljac_sifra=75, stavke=[
+        nr.SpajanjeStavka(artikl="Filter zraka", kolicina=1, sifra=27569)]), _=None, db=db)
+    assert [(x["narudzba_id"], x["skladiste"]) for x in out2] == [(c["id"], True)]
+
+
+def test_podsjetnik_kasni_samo_skladistaru(monkeypatch):
+    from app import narudzbe_kasni as nk
+    db = _db()
+    k, _n = _osnova(db)
+    _brza(db, k, [{"naziv": "Pločice", "kolicina": 2, "gb": "174"}], rok=date(2026, 12, 4))
+    _brza(db, k, [{"naziv": "Filter", "kolicina": 1, "skladiste": True}], rok=date(2026, 12, 20))   # nije kasno
+    poslano = []
+    monkeypatch.setattr(nk, "obavijesti_ulogu", lambda db, uloga, naslov, tijelo, url="/": poslano.append((uloga, tijelo)))
+    pon = datetime(2026, 12, 7, 9, 0)
+    assert nk._tik(db, hr=pon) == 1
+    assert len(poslano) == 1 and poslano[0][0] == Uloga.skladistar
+    assert "Kasni: 2× Pločice (GB 174) od CIAK TRUCK D.O.O. — 3 dana" in poslano[0][1]
+    assert nk._tik(db, hr=pon) == 0                       # isti dan samo jednom
+    assert nk._tik(db, hr=datetime(2026, 12, 8, 7, 0)) == 0   # prije 8 h ništa
+    assert nk._tik(db, hr=datetime(2026, 12, 8, 8, 5)) == 1   # sutra opet
+    assert nk._tik(db, hr=datetime(2026, 12, 13, 9, 0)) == 0  # nedjelja ništa
+
+
+def test_prijedlozi_po_gb_i_povijesti():
+    from app.routers.primke import kreiraj
+    db = _db()
+    k, _n = _osnova(db)
+    kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[{"artikl": "SET ČELJUSTI (9524BFT)", "kolicina": 1, "sifra": 4458,
+            "za": [{"gb": "174", "kolicina": 1}]}]), korisnik=k, db=db)
+    for _ in range(2):
+        kreiraj(PrimkaCreate(dobavljac="FRENUM", stavke=[{"artikl": "Filter zraka (A140460)", "kolicina": 1, "sifra": 27569,
+                "za": [{"skladiste": True, "kolicina": 1}]}]), korisnik=k, db=db)
+    out = nr.prijedlozi(gb="174", _=None, db=db)
+    assert out[0]["naziv"] == "SET ČELJUSTI" and out[0]["za_gb"] and out[0]["kataloski"] == "9524BFT"
+    assert any(x["sifra"] == 27569 and not x["za_gb"] for x in out)

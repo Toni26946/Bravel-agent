@@ -1074,6 +1074,54 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .rv-predlog .btn { white-space: normal; text-align: left; }
 .rv-jed { align-self: center; white-space: nowrap; }
 
+/* Skladište → Naručeni dijelovi: brza narudžba, filteri, prijedlog spajanja (07.12.2026.) */
+.bn-alati { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.bn-alati .btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
+.bn-alati input { margin: 0; flex: 1 1 200px; min-width: 0; }
+.bn-filtri { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+.bn-popis { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 6px; }
+@media (min-width: 900px) { .bn-popis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1300px) { .bn-popis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.bn-popis .karta { margin: 0; padding: 10px; }
+.brza-nar label { margin-top: 8px; display: block; }
+.bn-ai { display: flex; gap: 6px; flex-wrap: wrap; }
+.bn-zaglavlje { display: flex; gap: 10px; flex-wrap: wrap; }
+.bn-zaglavlje input { margin-bottom: 4px; }
+.bn-cipovi { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bn-stavka { border: 1px solid var(--rub, #e5e7eb); border-radius: 10px; padding: 8px; margin: 6px 0; background: var(--kartica-pozadina, #f8fafc); }
+.bn-red { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.bn-red input, .bn-stavka input { margin: 0; }
+.bn-gb { flex: 0 0 76px; width: 76px; font-weight: 700; text-transform: uppercase; }
+.bn-skl { flex: 0 0 auto; }
+.bn-dio { flex: 1 1 200px; min-width: 160px; }
+.bn-kol { flex: 0 0 56px; width: 56px; text-align: right; }
+.bn-kat { margin-top: 6px !important; font-size: 13px; }
+.bn-red .btn { width: auto; }
+/* Mobitel: GB · 📦 · količina · jed · ✕ u jednom retku, dio ispod u punoj širini */
+@media (max-width: 640px) {
+  .bn-red { display: grid; grid-template-columns: 84px auto 1fr 56px auto auto; grid-template-areas: "gb skl . kol jmj x" "dio dio dio dio dio dio"; gap: 6px; }
+  .bn-red-skl { grid-template-areas: "gb gb . kol jmj x" "dio dio dio dio dio dio"; }
+  .bn-gb, .bn-skl { grid-area: gb; width: 100%; }
+  .bn-skl-gumb { grid-area: skl; }
+  .bn-dio { grid-area: dio; min-width: 0; }
+  .bn-kol { grid-area: kol; }
+  .bn-jmj { grid-area: jmj; align-self: center; }
+  .bn-x { grid-area: x; }
+}
+.bn-prijedlozi { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+.bn-prijedlozi .btn { white-space: normal; text-align: left; }
+.bn-znacka { display: inline-block; font-weight: 800; font-size: 12.5px; border-radius: 999px; padding: 2px 8px; margin-top: 4px; }
+.bn-mini { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px dashed var(--rub, #ccc); border-radius: 8px; }
+.sp-panel { border: 2px solid #7c3aed; background: #f7f2ff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
+.sp-panel h4 { margin: 0 0 6px; color: #5b21b6; }
+.sp-red { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #e4d8fb; font-size: 14px; }
+.sp-red:first-of-type { border-top: 0; }
+.sp-red input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: 0 0 auto; }
+.sp-red .sp-strelica { color: #7c3aed; font-weight: 800; }
+@media (prefers-color-scheme: dark) {
+  .sp-panel { background: #241a3a; border-color: #8b5cf6; } .sp-panel h4 { color: #c4b5fd; } .sp-red { border-color: #3b2d5c; }
+}
+
 /* Skladište → Inventura: 3D prikaz skladišta + brojanje po polici (04.12.2026.) */
 .skl3d { position: relative; height: min(58vh, 560px); min-height: 300px; border-radius: 12px; overflow: hidden;
   background: #dfe3e6; border: 1px solid var(--rub, #d5dade); }

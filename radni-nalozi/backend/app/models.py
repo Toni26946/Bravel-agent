@@ -531,8 +531,9 @@ class NarudzbaDio(Base):
     __tablename__ = "narudzbe_dijelovi"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nalog_id: Mapped[int] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True)
-    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga
+    # Brza narudžba (07.12.2026.): dio za SKLADIŠTE ili za GB bez otvorenog naloga nema nalog.
+    nalog_id: Mapped[int | None] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True, nullable=True)
+    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga ("" = skladište)
     naziv: Mapped[str] = mapped_column(String(200))                  # što treba naručiti
     kataloski: Mapped[str | None] = mapped_column(String(100), nullable=True)
     kolicina: Mapped[float] = mapped_column(Float, default=1)
@@ -550,6 +551,15 @@ class NarudzbaDio(Base):
     primka_idx: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Posao na nalogu koji stoji zbog ovog dijela (upisan s kartice „⏸ Posao čeka dio").
     zadatak_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Brza narudžba skladištara (Toni 07.12.2026.): kod koga, kako, do kada.
+    dobavljac: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    dobavljac_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)   # Apross partner
+    nacin: Mapped[str | None] = mapped_column(String(10), nullable=True)          # tel|mail|wa|web
+    rok: Mapped[date | None] = mapped_column(Date, nullable=True)                 # očekivana isporuka
+    sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)             # Apross šifra artikla
+    skladiste: Mapped[bool] = mapped_column(Boolean, default=False)               # za skladište, ne za vozilo
+    kolicina_stiglo: Mapped[float | None] = mapped_column(Float, nullable=True)   # djelomično stiglo
+    kasni_javljeno: Mapped[date | None] = mapped_column(Date, nullable=True)      # zadnji podsjetnik „kasni"
 
     nalog: Mapped["Nalog"] = relationship()
     trazio: Mapped["Korisnik"] = relationship(foreign_keys=[trazio_id])

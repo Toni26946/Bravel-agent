@@ -161,6 +161,12 @@ export const api = {
   narudzbaFoto: (fd) => zahtjev('/narudzbe/foto', { method: 'POST', form: fd }),
   narudzbe: (status) => zahtjev(`/narudzbe${status ? `?status=${status}` : ''}`),
   narudzbaStatus: (id, status) => zahtjev(`/narudzbe/${id}/status`, { method: 'POST', body: { status } }),
+  // Brza narudžba skladištara (07.12.2026.): dobavljač, način (tel/mail/wa/web), rok, stavke za GB/skladište
+  brzaNarudzba: (b) => zahtjev('/narudzbe/brza', { method: 'POST', body: b }),
+  narudzbaNaruceno: (id, b) => zahtjev(`/narudzbe/${id}/naruceno`, { method: 'POST', body: b }),
+  procitajNarudzbu: (b) => zahtjev('/narudzbe/procitaj', { method: 'POST', body: b }),   // { tekst, fotke } → AI stavke
+  prijedloziNarudzbe: (gb = '') => zahtjev(`/narudzbe/prijedlozi?gb=${encodeURIComponent(gb)}`),
+  prijedlogSpajanja: (b) => zahtjev('/narudzbe/prijedlog-spajanja', { method: 'POST', body: b }),
   kreirajNalog: (b) => zahtjev('/nalozi', { method: 'POST', body: b }),
   azurirajNalog: (id, b) => zahtjev(`/nalozi/${id}`, { method: 'PATCH', body: b }),
   obrisiNalog: (id) => zahtjev(`/nalozi/${id}`, { method: 'DELETE' }),
