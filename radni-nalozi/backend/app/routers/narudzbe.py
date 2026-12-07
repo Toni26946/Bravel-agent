@@ -664,7 +664,8 @@ def _rijeci_posla(tekst) -> set[str]:
     import unicodedata
     t = unicodedata.normalize("NFKD", str(tekst or "")).encode("ascii", "ignore").decode().lower()
     t = re.sub(r"\[[^\]]*\]", " ", t)   # „[naručen dio: …]” nije opis posla
-    return {w[:5] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
+    # korijen: bez završnih samoglasnika pa 5 slova („lampa”/„lampe” → „lamp”)
+    return {(w.rstrip("aeiou") or w)[:5] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
 
 
 def _kontekst(kat, tekst) -> tuple:
@@ -725,18 +726,16 @@ def _dogadjaji_poslova(db: Session) -> list[dict]:
                 ops[n.id] = [_kontekst(None, f"{n.naslov or ''} {n.opis or ''}")]
     for n in nar:
         z = zadaci.get(n.zadatak_id)
-        if z is not None and z.operacija is not None:
-            ctx = [_kontekst(z.operacija.kategorija, z.opis)]
-        else:
-            ctx = ops.get(n.nalog_id) or []
+        vezan = z is not None and z.operacija is not None
+        ctx = [_kontekst(z.operacija.kategorija, z.opis)] if vezan else (ops.get(n.nalog_id) or [])
         if ctx:
-            dog.append({"gb": _gb_kljuc(n.vozilo_gb), "ctx": ctx, "kol": n.kolicina,
-                        "art": (n.sifra, n.kataloski, n.naziv, n.jmj)})
+            dog.append({"gb": _gb_kljuc(n.vozilo_gb), "ctx": ctx, "kol": n.kolicina, "vezan": vezan,
+                        "nalog": n.nalog_id, "art": (n.sifra, n.kataloski, n.naziv, n.jmj)})
     for i in izd:
         ctx = ops.get(i.nalog_id) or []
         if ctx:
-            dog.append({"gb": _gb_kljuc(i.vozilo_gb), "ctx": ctx, "kol": i.kolicina,
-                        "art": (i.artikl_sifra, i.kataloski, i.artikl_naziv, i.jmj)})
+            dog.append({"gb": _gb_kljuc(i.vozilo_gb), "ctx": ctx, "kol": i.kolicina, "vezan": False,
+                        "nalog": i.nalog_id, "art": (i.artikl_sifra, i.kataloski, i.artikl_naziv, i.jmj)})
     return dog
 
 
@@ -745,13 +744,15 @@ def _slicnost_dogadjaja(cilj: tuple, d: dict) -> float:
     dio = _rijeci_posla(d["art"][2])
     ctx = d["ctx"]
     faktor = 1.0
-    if len(ctx) > 1:
-        # nalog s više operacija, dio nije vezan na zadatak → operacija kojoj odgovara naziv dijela
+    if not d.get("vezan"):
+        # Dio nije vezan na zadatak (izdatnica / dio s naloga): broji se samo uz operaciju kojoj
+        # odgovara po nazivu ili ako se naziv dijela spominje u traženom poslu. Inače je to
+        # vjerojatno dio s drugog, neupisanog posla (npr. lambda sonda uz „ELEKTRIKA”).
         po_dijelu = [c for c in ctx if c[2] & dio]
         if po_dijelu:
             ctx = po_dijelu
-        else:
-            faktor = 0.5
+        elif not (dio & cilj[2]):
+            faktor = 0.3
     sl = max(_slicnost_posla(cilj, c) for c in ctx) * faktor
     if sl and dio & cilj[2]:      # naziv dijela se spominje u poslu („pločice” uz „zamjena pločica”)
         sl += 0.3
@@ -830,6 +831,8 @@ def prijedlozi_za_posao(db: Session, gb: str | None, zadatak_id=None, operacija_
     puta: Counter = Counter()
     rang = {"gb": 3, "model": 2, "slicno": 1}
     for d in _dogadjaji_poslova(db):
+        if nalog is not None and d.get("nalog") == nalog.id:
+            continue
         sl = _slicnost_dogadjaja(cilj, d)
         if sl < 0.45:
             continue
