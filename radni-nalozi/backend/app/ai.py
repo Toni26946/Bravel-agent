@@ -362,6 +362,53 @@ def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
     return out
 
 
+# --- Narudžba dijelova iz poruke / maila / slike (skladištar, 07.12.2026.) ----
+SUSTAV_NARUDZBA = (
+    "Ti si asistent skladištara u servisu teretnih vozila. Dobit ćeš tekst poruke, maila ili "
+    "slike (snimka ekrana web trgovine, WhatsApp poruke, ponude) kojom je NARUČEN rezervni dio. "
+    "Izvuci što je naručeno. Vrati ISKLJUČIVO valjani JSON, bez teksta okolo:\n"
+    '{"dobavljac": string|null, "rok": string|null, "stavke": [{"naziv": string, "kataloski": string|null, '
+    '"kolicina": number, "jmj": string, "gb": string|null}]}\n'
+    "Pravila:\n"
+    "- dobavljac: tvrtka KOD KOJE se naručuje (prodavatelj/trgovina), NE Bravel. Ako ne piše → null.\n"
+    "- rok: očekivani datum isporuke ako je naveden (DD.MM.GGGG); inače null.\n"
+    "- naziv: opis dijela kako piše (bez cijene). kataloski: kataloški/OE broj ili šifra dijela ako postoji.\n"
+    "- kolicina: broj komada (zadano 1). jmj: kom, l, kg, m, set… (zadano \"kom\").\n"
+    "- gb: garažni broj vozila ako je spomenut uz dio (npr. \"za 438\", \"GB 438\", \"kamion 438\"); inače null. "
+    "NIKAD ne pretvaraj registarsku oznaku u GB.\n"
+    "- Preskoči pozdrave, adrese, cijene, dostavu i zbrojeve. NE izmišljaj dijelove.\n"
+    "- U nazivima ne koristi znak dvostrukog navodnika."
+)
+
+
+def parsiraj_narudzbu(tekst: str | None, slike: list[tuple[bytes, str]] | None = None) -> dict:
+    """Tekst (zalijepljena poruka/mail) i/ili slike → {dobavljac, rok, stavke:[…]}."""
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    sadrzaj: list[dict] = []
+    for bajtovi, mt in (slike or []):
+        sadrzaj.append({"type": "image", "source": {
+            "type": "base64", "media_type": mt, "data": base64.standard_b64encode(bajtovi).decode()}})
+    if (tekst or "").strip():
+        sadrzaj.append({"type": "text", "text": f"PORUKA / MAIL:\n{tekst.strip()[:12000]}"})
+    sadrzaj.append({"type": "text", "text": "Izvuci naručene dijelove i vrati JSON."})
+    zadnja: Exception | None = None
+    for model in _modeli_otpremnica():
+        kw = dict(model=model, max_tokens=4000, system=SUSTAV_NARUDZBA,
+                  messages=[{"role": "user", "content": sadrzaj}])
+        try:
+            try:
+                poruka = client.messages.create(temperature=0, **kw)
+            except Exception as e:  # noqa: BLE001 — noviji modeli odbijaju temperature
+                if "temperature" not in str(e).lower():
+                    raise
+                poruka = client.messages.create(**kw)
+            return _izvuci_json_otpremnica(_tekst_odgovora(poruka))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Čitanje narudžbe modelom %s nije uspjelo: %s", model, e)
+            zadnja = e
+    raise zadnja or RuntimeError("Nema dostupnog modela")
+
+
 def procijeni_stetu(opis: str, vozilo_opis: str | None = None) -> dict:
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
     korisnicki = f"OŠTEĆENJE:\n{opis}"

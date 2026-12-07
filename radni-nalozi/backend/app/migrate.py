@@ -112,6 +112,15 @@ _STUPCI = [
     # Podsjetnik „vrati specijalni alat" 15 min prije kraja radnog vremena (Veljko #584)
     ("specijalni_alat_posudbe", "podsjetnik_poslan", "TIMESTAMP"),
     ("zaduzenja", "zaduzenje_id", "INTEGER"),
+    # Brza narudžba dijelova (skladištar, 07.12.2026.)
+    ("narudzbe_dijelovi", "dobavljac", "VARCHAR(200)"),
+    ("narudzbe_dijelovi", "dobavljac_sifra", "INTEGER"),
+    ("narudzbe_dijelovi", "nacin", "VARCHAR(10)"),
+    ("narudzbe_dijelovi", "rok", "DATE"),
+    ("narudzbe_dijelovi", "sifra", "INTEGER"),
+    ("narudzbe_dijelovi", "skladiste", "BOOLEAN DEFAULT FALSE"),
+    ("narudzbe_dijelovi", "kolicina_stiglo", "FLOAT"),
+    ("narudzbe_dijelovi", "kasni_javljeno", "DATE"),
     # Jezik korisnika — obavijesti mu idu na tom jeziku (07.12.2026.)
     ("korisnici", "jezik", "VARCHAR(5)"),
 ]
@@ -154,6 +163,9 @@ def migrate(engine: Engine) -> None:
                     conn.exec_driver_sql(_NAKON_DODAVANJA[(tablica, stupac)])
     if dialect == "postgresql":
         _dodaj_enum_vrijednosti(engine)
+        # Narudžba dijela za skladište nema radni nalog (brza narudžba, 07.12.2026.).
+        with engine.begin() as conn:
+            conn.exec_driver_sql("ALTER TABLE narudzbe_dijelovi ALTER COLUMN nalog_id DROP NOT NULL")
 
 
 def _dodaj_enum_vrijednosti(engine: Engine) -> None:

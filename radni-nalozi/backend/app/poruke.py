@@ -68,6 +68,16 @@ PORUKE: dict[str, dict[str, str]] = {
     },
     # --- push obavijesti mehaničaru ---
     "push_potvrdi_pocetak": {"hr": "Potvrdi početak", "en": "Confirm start", "uk": "Підтверди початок"},
+    # --- podsjetnik skladištaru: naručeni dio kasni (narudzbe_kasni.py) ---
+    "push_kasni_naslov": {"hr": "Narudžba kasni", "en": "Order is late", "uk": "Замовлення запізнюється"},
+    "kasni_red_dan": {"hr": "{sto} ({za}) od {dob} — {d} dan", "en": "{sto} ({za}) from {dob} — {d} day",
+                      "uk": "{sto} ({za}) від {dob} — {d} дн."},
+    "kasni_red_dana": {"hr": "{sto} ({za}) od {dob} — {d} dana", "en": "{sto} ({za}) from {dob} — {d} days",
+                       "uk": "{sto} ({za}) від {dob} — {d} дн."},
+    "kasni_poruka": {"hr": "Kasni: {redovi}. Zovi dobavljača.", "en": "Late: {redovi}. Call the supplier.",
+                     "uk": "Запізнюється: {redovi}. Зателефонуй постачальнику."},
+    "kasni_skladiste": {"hr": "skladište", "en": "warehouse", "uk": "склад"},
+    "kasni_dobavljac": {"hr": "dobavljača", "en": "the supplier", "uk": "постачальника"},
     "push_dodijeljen_nalog": {"hr": "Dodijeljen vam je nalog", "en": "A work order was assigned to you",
                               "uk": "Вам призначено наряд"},
     "push_dio_stigao": {"hr": "Dio je stigao", "en": "The part has arrived", "uk": "Деталь надійшла"},

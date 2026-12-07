@@ -184,6 +184,7 @@ EN: dict[str, str] = {
     "Za svaki dio upiši GB vozila ili odaberi 📦 skladište.": "For each part enter the vehicle GB or choose 📦 warehouse.",
     "Nepoznat način narudžbe.": "Unknown order method.",
     "Zalijepi tekst poruke ili dodaj sliku.": "Paste the message text or add a photo.",
+    "Nemaš ovlasti": "You are not allowed",
     "Sesija je istekla": "The session has expired",
 }
 
