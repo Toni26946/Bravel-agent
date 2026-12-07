@@ -367,6 +367,7 @@ class BrzaStavka(BaseModel):
     gb: str | None = None               # vozilo; prazno + skladiste=True → za skladište
     skladiste: bool = False
     napomena: str | None = None
+    zadatak_id: int | None = None       # posao na nalogu za koji je dio (Toni 07.12.2026.)
 
 
 class BrzaNarudzbaIn(BaseModel):
@@ -399,10 +400,20 @@ def brza_narudzba(p: BrzaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
         if (s.kolicina or 0) <= 0:
             raise HTTPException(status_code=400, detail="Količina mora biti veća od 0.")
         gb = (s.gb or "").strip().upper()
+        zadatak = None
+        if s.zadatak_id:
+            from ..models import Zadatak
+            zadatak = db.get(Zadatak, s.zadatak_id)
+            if zadatak is None or zadatak.operacija is None:
+                raise HTTPException(status_code=404, detail="Posao ne postoji.")
+            zgb = zadatak.operacija.nalog.vozilo.gb if zadatak.operacija.nalog.vozilo else ""
+            if gb and _gb_kljuc(gb) != _gb_kljuc(zgb):
+                raise HTTPException(status_code=400, detail="Odabrani posao nije za taj GB.")
+            gb = gb or (zgb or "").upper()
         if not gb and not s.skladiste:
             raise HTTPException(status_code=400, detail="Za svaki dio upiši GB vozila ili odaberi 📦 skladište.")
-        nalog = None
-        if gb:
+        nalog = zadatak.operacija.nalog if zadatak is not None else None
+        if gb and nalog is None:
             nalog = nalog_za_gb(db, gb)
             if nalog is not None and nalog.status == StatusNaloga.zatvoren:
                 nalog = None
@@ -417,6 +428,7 @@ def brza_narudzba(p: BrzaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
             dobavljac=(p.dobavljac or "").strip() or None, dobavljac_sifra=p.dobavljac_sifra,
             nacin=p.nacin, rok=p.rok,
             status="naruceno", naruceno=sad, trazio_id=korisnik.id, obradio_id=korisnik.id,
+            zadatak_id=zadatak.id if zadatak is not None else None,
         )
         db.add(n)
         novi.append(n)
@@ -502,16 +514,25 @@ def procitaj_narudzbu(p: ProcitajNarudzbuIn, _: Korisnik = Depends(skladiste)):
 # Povijest = primke (što je stiglo, od koga, po kojoj cijeni, za koji GB) + narudžbe
 # + izdatnice (što je ugrađeno na koji GB). Isti artikl se spaja po šifri, kataloškom
 # broju ili nazivu. Za svaki: koliko puta, zadnji dobavljač, zadnja cijena, uobičajena količina.
-def _povijest_artikala(db: Session) -> list[dict]:
+def _aliasi_artikla(sifra, kat, naziv) -> list[str]:
+    """Ključevi po kojima se isti artikl prepoznaje: šifra, kataloški, naziv."""
+    try:
+        sifra = int(sifra) if sifra not in (None, "") else None
+    except (TypeError, ValueError):
+        sifra = None
+    k = [f"s{sifra}" if sifra else None, f"k{_norm(kat)}" if _norm(kat) else None,
+         f"n{_norm(naziv)}" if _norm(naziv) else None]
+    return [x for x in k if x]
+
+
+def _povijest_artikala(db: Session, aliasi: dict | None = None) -> list[dict]:
     from collections import Counter
     from ..models import Izdatnica, Primka
     artikli: list[dict] = []
-    po_aliasu: dict[str, int] = {}
+    po_aliasu: dict[str, int] = aliasi if aliasi is not None else {}
 
     def nadji(sifra, kat, naziv) -> dict | None:
-        kljucevi = [f"s{sifra}" if sifra else None, f"k{_norm(kat)}" if _norm(kat) else None,
-                    f"n{_norm(naziv)}" if _norm(naziv) else None]
-        kljucevi = [k for k in kljucevi if k]
+        kljucevi = _aliasi_artikla(sifra, kat, naziv)
         if not kljucevi:
             return None
         idx = next((po_aliasu[k] for k in kljucevi if k in po_aliasu), None)
@@ -620,31 +641,235 @@ def _model_vozila(db: Session, gb: str) -> tuple[str | None, set[str]]:
     return None, set()
 
 
-@router.get("/prijedlozi")
-def prijedlozi(gb: str | None = None, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Prijedlozi dijelova za brzu narudžbu (Toni 07.12.2026.):
-    s GB-om → prvo što je već naručivano/primano/ugrađeno ZA TAJ GB, pa za vozila istog
-    modela, pa najčešće općenito; bez GB-a (skladište) → 30 najčešćih artikala.
-    Svaki prijedlog nosi zadnjeg dobavljača, šifru, zadnju cijenu i uobičajenu količinu."""
-    povijest = _povijest_artikala(db)
-    kljuc_gb = _gb_kljuc(gb)
-    if not kljuc_gb:
-        redom = sorted(povijest, key=lambda a: (-(a["puta"] + 2 * a["skladiste"]), a["naziv"].lower()))
-        return [_prijedlog_van(a, a["puta"], "skladiste") for a in redom if a["puta"] > 1 or a["skladiste"]][:30]
-    out, vec = [], set()
-    za_gb = sorted((a for a in povijest if a["gbovi"][kljuc_gb]),
-                   key=lambda a: (-a["gbovi"][kljuc_gb], -(a["zadnje"].toordinal() if a["zadnje"] else 0)))
-    for a in za_gb[:12]:
-        out.append(_prijedlog_van(a, a["gbovi"][kljuc_gb], "gb")); vec.add(id(a))
-    model, isti = _model_vozila(db, kljuc_gb)
-    if isti:
-        mod = sorted((a for a in povijest if id(a) not in vec and sum(a["gbovi"][g] for g in isti)),
-                     key=lambda a: -sum(a["gbovi"][g] for g in isti))
-        for a in mod[:8]:
-            out.append({**_prijedlog_van(a, sum(a["gbovi"][g] for g in isti), "model"), "model": model}); vec.add(id(a))
-    for a in sorted((a for a in povijest if id(a) not in vec and a["puta"] > 1), key=lambda a: -a["puta"])[:6]:
-        out.append(_prijedlog_van(a, a["puta"], "opce"))
+# --- Prijedlozi PO OPERACIJI (Toni 07.12.2026., ispravak) ------------------------
+# Ne nudi se sve što je za GB ikad kupljeno, nego dijelovi koji su se kupovali/izdavali uz
+# ISTU ili SLIČNU operaciju (skupina poslova + opis zadatka) na istom GB-u, istom modelu ili
+# drugdje. Nema li povijesti, AI iz naziva operacije, vozila i šifrarnika predloži dijelove.
+_STOP_POSAO = {
+    "zamjena", "zamijeniti", "zamijenit", "promjena", "promijeniti", "popravak", "popraviti",
+    "provjera", "provjeriti", "ugradnja", "ugraditi", "montaza", "demontaza", "skidanje",
+    "novi", "nova", "nove", "novo", "stari", "stara", "lijevi", "lijeva", "lijevo", "desni", "desna",
+    "desno", "prednji", "prednja", "prednje", "straznji", "straznja", "straznje", "osovina", "osovine",
+    "osovini", "strana", "strane", "kom", "komplet", "the", "and", "kod", "sve", "svi", "nije", "treba",
+    "jos", "ima", "naruceno", "narucen", "dio", "dijelovi", "dijela", "nemam", "dijelova",
+}
+
+
+def _rijeci_posla(tekst) -> set[str]:
+    """Bitne riječi opisa posla, skraćene na korijen (5 slova): „pločica”/„pločice” → „ploci”."""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", str(tekst or "")).encode("ascii", "ignore").decode().lower()
+    t = re.sub(r"\[[^\]]*\]", " ", t)   # „[naručen dio: …]” nije opis posla
+    return {w[:5] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
+
+
+def _slicnost_posla(kat_a, r_a: set, kat_b, r_b: set) -> float:
+    ista = bool(_norm(kat_a)) and _norm(kat_a) == _norm(kat_b)
+    zaj = r_a & r_b
+    if not zaj:
+        return 0.4 if ista else 0.0
+    return min(1.0, len(zaj) / max(1, min(len(r_a), len(r_b)))) * 0.8 + (0.4 if ista else 0.0)
+
+
+def _cilj_posla(db: Session, zadatak_id=None, operacija_id=None, opis=None):
+    """(kategorija, tekst posla, nalog) za koji se traže dijelovi."""
+    from ..models import Operacija, Zadatak
+    if zadatak_id:
+        z = db.get(Zadatak, zadatak_id)
+        if z is None:
+            raise HTTPException(status_code=404, detail="Posao ne postoji.")
+        o = z.operacija
+        return o.kategorija, f"{o.kategorija} {z.opis}", o.nalog
+    if operacija_id:
+        o = db.get(Operacija, operacija_id)
+        if o is None:
+            raise HTTPException(status_code=404, detail="Operacija ne postoji.")
+        return o.kategorija, " ".join([o.kategorija] + [z.opis for z in o.zadaci if not z.gotovo]), o.nalog
+    return None, (opis or "").strip(), None
+
+
+def _dogadjaji_poslova(db: Session) -> list[dict]:
+    """Svaki naručeni/izdani dio s poslom uz koji je išao: zadatak (točno) ili operacije
+    naloga (manje točno, ako dio nije vezan na zadatak)."""
+    from sqlalchemy.orm import selectinload
+    from ..models import Izdatnica, Nalog, Operacija, Zadatak
+    dog = []
+    nar = [n for n in db.query(NarudzbaDio).order_by(NarudzbaDio.id.desc()).limit(1500).all() if not n.skladiste]
+    izd = db.query(Izdatnica).order_by(Izdatnica.id.desc()).limit(3000).all()
+    zad_id = {n.zadatak_id for n in nar if n.zadatak_id}
+    zadaci = {z.id: z for z in db.query(Zadatak).filter(Zadatak.id.in_(zad_id)).all()} if zad_id else {}
+    nal_id = {n.nalog_id for n in nar if n.nalog_id} | {i.nalog_id for i in izd if i.nalog_id}
+    ops: dict[int, list] = {}
+    if nal_id:
+        for o in (db.query(Operacija).options(selectinload(Operacija.zadaci))
+                  .filter(Operacija.nalog_id.in_(nal_id)).all()):
+            tekst = " ".join([o.kategorija] + [z.opis for z in o.zadaci])
+            ops.setdefault(o.nalog_id, []).append((o.kategorija, _rijeci_posla(tekst)))
+        for n in db.query(Nalog).filter(Nalog.id.in_(nal_id)).all():   # nalog bez operacija → naslov
+            if n.id not in ops and (n.naslov or n.opis):
+                ops[n.id] = [(None, _rijeci_posla(f"{n.naslov or ''} {n.opis or ''}"))]
+    for n in nar:
+        z = zadaci.get(n.zadatak_id)
+        if z is not None and z.operacija is not None:
+            ctx = [(z.operacija.kategorija, _rijeci_posla(f"{z.operacija.kategorija} {z.opis}"))]
+        else:
+            ctx = ops.get(n.nalog_id) or []
+        if ctx:
+            dog.append({"gb": _gb_kljuc(n.vozilo_gb), "ctx": ctx, "kol": n.kolicina,
+                        "art": (n.sifra, n.kataloski, n.naziv, n.jmj)})
+    for i in izd:
+        ctx = ops.get(i.nalog_id) or []
+        if ctx:
+            dog.append({"gb": _gb_kljuc(i.vozilo_gb), "ctx": ctx, "kol": i.kolicina,
+                        "art": (i.artikl_sifra, i.kataloski, i.artikl_naziv, i.jmj)})
+    return dog
+
+
+def _opis_vozila(db: Session, gb: str) -> str:
+    from ..models import RegistarVozila
+    r = next((x for x in db.query(RegistarVozila).all() if _gb_kljuc(x.gb) == _gb_kljuc(gb)), None)
+    return " ".join(x for x in ((r.vozilo or ""), (r.vrsta or ""), (r.tip or "")) if x).strip() if r else ""
+
+
+_AI_KES: dict[str, list] = {}
+
+
+def _ai_dijelovi(db: Session, posao: str, vozilo: str, povijest: list[dict], aliasi: dict) -> list[dict]:
+    """AI: koji dijelovi trebaju za posao → povezani s artiklom iz povijesti ili Aprossa."""
+    from .. import ai
+    if not ai.ai_dostupan() or not _rijeci_posla(posao):
+        return []
+    kljuc = _norm(posao) + "|" + _norm(vozilo)
+    if kljuc not in _AI_KES:
+        try:
+            _AI_KES[kljuc] = ai.predlozi_dijelove(posao, vozilo) or []
+        except Exception:  # noqa: BLE001 — bez AI-a samo nema prijedloga
+            return []
+    try:
+        from .. import aross
+        from .integracije import _artikli_mapa
+        apross = list(_artikli_mapa(db).values()) if aross.konfigurirano(db) else []
+    except Exception:  # noqa: BLE001
+        apross = []
+    out = []
+    for d in _AI_KES[kljuc][:8]:
+        if not isinstance(d, dict) or not (d.get("naziv") or "").strip():
+            continue
+        rijeci = [_norm(w) for w in (d.get("trazi") or [d.get("naziv")]) if _norm(w)]
+        # najprije artikl iz naše povijesti (najčešći), pa Apross šifrarnik
+        nadjen = max((a for a in povijest if any(w in _norm(a["naziv"]) for w in rijeci)),
+                     key=lambda a: a["puta"], default=None)
+        try:
+            kol = float(d.get("kolicina") or 1)
+        except (TypeError, ValueError):
+            kol = 1
+        if nadjen is not None:
+            x = _prijedlog_van(nadjen, nadjen["puta"], "ai")
+        else:
+            ap = next((a for a in apross if any(w in _norm(a.get("naziv")) for w in rijeci)), None)
+            x = {"naziv": (ap or {}).get("naziv") or d["naziv"].strip(), "kataloski": (ap or {}).get("kataloskiBroj"),
+                 "sifra": (ap or {}).get("sifra"), "jmj": ((ap or {}).get("jmj") or "kom").lower(),
+                 "dobavljac": None, "dobavljac_sifra": None, "cijena": None, "puta": 0, "zadnje": None,
+                 "izvor": "ai", "za_gb": False}
+        x["kolicina"] = kol if kol > 0 else 1
+        x["ai_naziv"] = d["naziv"].strip()
+        if not any(_norm(y["naziv"]) == _norm(x["naziv"]) for y in out):
+            out.append(x)
     return out
+
+
+def prijedlozi_za_posao(db: Session, gb: str | None, zadatak_id=None, operacija_id=None, opis=None,
+                        s_ai: bool = True, najvise: int = 8) -> list[dict]:
+    from collections import Counter, defaultdict
+    kat, tekst, nalog = _cilj_posla(db, zadatak_id, operacija_id, opis)
+    if not gb and nalog is not None and nalog.vozilo is not None:
+        gb = nalog.vozilo.gb
+    kljuc_gb = _gb_kljuc(gb)
+    cilj = _rijeci_posla(tekst)
+    if not cilj:
+        return []
+    aliasi: dict[str, int] = {}
+    povijest = _povijest_artikala(db, aliasi)
+    model, isti = _model_vozila(db, kljuc_gb) if kljuc_gb else (None, set())
+    bodovi: dict[int, float] = defaultdict(float)
+    izvor: dict[int, str] = {}
+    kolicine: dict[int, Counter] = defaultdict(Counter)
+    puta: Counter = Counter()
+    rang = {"gb": 3, "model": 2, "slicno": 1}
+    for d in _dogadjaji_poslova(db):
+        sl = max(_slicnost_posla(kat, cilj, k, r) for k, r in d["ctx"]) * (1 if len(d["ctx"]) == 1 else 0.6)
+        if sl < 0.35:
+            continue
+        sifra, katal, naziv, _jmj = d["art"]
+        idx = next((aliasi[k] for k in _aliasi_artikla(sifra, katal, naziv) if k in aliasi), None)
+        if idx is None:
+            continue
+        gdje = "gb" if kljuc_gb and d["gb"] == kljuc_gb else ("model" if d["gb"] in isti else "slicno")
+        bodovi[idx] += sl * rang[gdje]
+        puta[idx] += 1
+        if rang[gdje] > rang.get(izvor.get(idx), 0):
+            izvor[idx] = gdje
+        if d["kol"] and d["kol"] > 0:
+            kolicine[idx][round(float(d["kol"]), 2)] += 1
+    out = []
+    for idx in sorted(bodovi, key=lambda i: -bodovi[i])[:najvise]:
+        x = _prijedlog_van(povijest[idx], puta[idx], izvor[idx])
+        if kolicine[idx]:
+            x["kolicina"] = kolicine[idx].most_common(1)[0][0]
+        if izvor[idx] == "model":
+            x["model"] = model
+        out.append(x)
+    if len(out) < 3 and s_ai:
+        for x in _ai_dijelovi(db, tekst, _opis_vozila(db, kljuc_gb) if kljuc_gb else "", povijest, aliasi):
+            if len(out) >= najvise:
+                break
+            if not any(_norm(y["naziv"]) == _norm(x["naziv"]) for y in out):
+                out.append(x)
+    return out
+
+
+@router.get("/operacije")
+def otvorene_operacije(gb: str, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Otvoreni poslovi vozila (zadaci na nalozima koji nisu gotovi) — za odabir u brzoj narudžbi."""
+    from ..models import Nalog, StatusNaloga, Vozilo
+    k = _gb_kljuc(gb)
+    vozila = [v.id for v in db.query(Vozilo).all() if _gb_kljuc(v.gb) == k] if k else []
+    if not vozila:
+        return []
+    nalozi = (db.query(Nalog).filter(Nalog.vozilo_id.in_(vozila),
+                                     Nalog.status.notin_([StatusNaloga.gotov, StatusNaloga.zatvoren]))
+              .order_by(Nalog.kreiran.desc(), Nalog.id.desc()).all())
+    out = []
+    for n in nalozi:
+        for o in n.operacije:
+            if not o.zadaci:
+                out.append({"zadatak_id": None, "operacija_id": o.id, "nalog_id": n.id, "nalog_broj": n.broj,
+                            "kategorija": o.kategorija, "opis": ""})
+            for z in o.zadaci:
+                if not z.gotovo:
+                    out.append({"zadatak_id": z.id, "operacija_id": o.id, "nalog_id": n.id, "nalog_broj": n.broj,
+                                "kategorija": o.kategorija,
+                                "opis": re.sub(r"\s*\[naručen dio:[^\]]*\]\s*", " ", z.opis or "", flags=re.I).strip()})
+    return out[:20]
+
+
+@router.get("/prijedlozi")
+def prijedlozi(gb: str | None = None, zadatak_id: int | None = None, operacija_id: int | None = None,
+               opis: str | None = None, ai: int = 1,
+               _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Prijedlozi dijelova za brzu narudžbu (Toni 07.12.2026.):
+    - za POSAO (zadatak / operacija / upisani opis) → najviše 8 dijelova koji su išli uz isti ili
+      sličan posao (isti GB > isti model > drugdje); nema li povijesti → AI („prijedlog”);
+    - bez GB-a i posla (skladište) → 30 najčešćih artikala;
+    - GB bez odabranog posla → ništa (prvo se bira posao).
+    Svaki prijedlog nosi zadnjeg dobavljača, šifru, zadnju cijenu i uobičajenu količinu."""
+    if zadatak_id or operacija_id or (opis or "").strip():
+        return prijedlozi_za_posao(db, gb, zadatak_id, operacija_id, opis, s_ai=bool(ai))
+    if _gb_kljuc(gb):
+        return []
+    povijest = _povijest_artikala(db)
+    redom = sorted(povijest, key=lambda a: (-(a["puta"] + 2 * a["skladiste"]), a["naziv"].lower()))
+    return [_prijedlog_van(a, a["puta"], "skladiste") for a in redom if a["puta"] > 1 or a["skladiste"]][:30]
 
 
 @router.get("/artikli")

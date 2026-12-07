@@ -409,6 +409,47 @@ def parsiraj_narudzbu(tekst: str | None, slike: list[tuple[bytes, str]] | None =
     raise zadnja or RuntimeError("Nema dostupnog modela")
 
 
+# --- Dijelovi potrebni za posao (kad nema povijesti; Toni 07.12.2026.) ---------
+SUSTAV_DIJELOVI_POSLA = (
+    "Ti si iskusni skladištar u servisu teretnih vozila (kamioni, tegljači, dizalice za trupce, "
+    "prikolice i poluprikolice). Za zadani POSAO na vozilu nabroji rezervne dijelove i potrošni "
+    "materijal koje tipično treba NARUČITI. Vrati ISKLJUČIVO valjani JSON, bez teksta okolo:\n"
+    '{"dijelovi": [{"naziv": string, "trazi": [string], "kolicina": number}]}\n'
+    "Pravila:\n"
+    "- Najviše 6 dijelova, najvažniji prvi. Samo ono što se stvarno mijenja/troši za TAJ posao.\n"
+    "- naziv: kratko, hrvatski, kako se dio zove u skladištu (npr. \"Disk pločice\", \"Kočioni disk\", "
+    "\"Senzor istrošenosti pločica\").\n"
+    "- trazi: 1–3 kratke ključne riječi za pretragu šifrarnika (npr. [\"pločice\", \"ploc\"]).\n"
+    "- kolicina: uobičajena količina za jedan takav posao (npr. pločice za jednu osovinu = 1 set).\n"
+    "- Bez alata, rada i usluga. U nazivima ne koristi znak dvostrukog navodnika."
+)
+
+
+def predlozi_dijelove(posao: str, vozilo: str | None = None) -> list[dict]:
+    """Opis posla (+ vozilo) → [{naziv, trazi:[…], kolicina}] — tek prijedlog za skladištara."""
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    tekst = f"POSAO: {posao.strip()[:600]}"
+    if (vozilo or "").strip():
+        tekst += f"\nVOZILO: {vozilo.strip()[:120]}"
+    zadnja: Exception | None = None
+    for model in [m for m in (settings.anthropic_model, settings.anthropic_vision_model) if m]:
+        kw = dict(model=model, max_tokens=1200, system=SUSTAV_DIJELOVI_POSLA,
+                  messages=[{"role": "user", "content": tekst}])
+        try:
+            try:
+                poruka = client.messages.create(temperature=0, **kw)
+            except Exception as e:  # noqa: BLE001 — noviji modeli odbijaju temperature
+                if "temperature" not in str(e).lower():
+                    raise
+                poruka = client.messages.create(**kw)
+            d = _izvuci_json_otpremnica(_tekst_odgovora(poruka))
+            return [x for x in (d.get("dijelovi") or []) if isinstance(x, dict)][:8]
+        except Exception as e:  # noqa: BLE001
+            log.warning("Prijedlog dijelova modelom %s nije uspio: %s", model, e)
+            zadnja = e
+    raise zadnja or RuntimeError("Nema dostupnog modela")
+
+
 def procijeni_stetu(opis: str, vozilo_opis: str | None = None) -> dict:
     client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
     korisnicki = f"OŠTEĆENJE:\n{opis}"

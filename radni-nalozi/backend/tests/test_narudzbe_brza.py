@@ -143,46 +143,98 @@ def test_podsjetnik_kasni_samo_skladistaru(monkeypatch):
     assert nk._tik(db, hr=datetime(2026, 12, 13, 9, 0)) == 0  # nedjelja ništa
 
 
-def test_prijedlozi_po_gb_i_povijesti():
-    from app.routers.primke import kreiraj
-    db = _db()
-    k, _n = _osnova(db)
-    kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[{"artikl": "SET ČELJUSTI (9524BFT)", "kolicina": 1, "sifra": 4458,
-            "za": [{"gb": "174", "kolicina": 1}]}]), korisnik=k, db=db)
-    for _ in range(2):
-        kreiraj(PrimkaCreate(dobavljac="FRENUM", stavke=[{"artikl": "Filter zraka (A140460)", "kolicina": 1, "sifra": 27569,
-                "za": [{"skladiste": True, "kolicina": 1}]}]), korisnik=k, db=db)
-    out = nr.prijedlozi(gb="174", _=None, db=db)
-    assert out[0]["naziv"] == "SET ČELJUSTI" and out[0]["za_gb"] and out[0]["kataloski"] == "9524BFT"
-    assert any(x["sifra"] == 27569 and not x["za_gb"] for x in out)
+def _posao(db, vozilo, kat, opis, k, status=None):
+    from app.models import Operacija, StatusNaloga, Zadatak
+    n = Nalog(broj=f"RN-{vozilo.gb}-{db.query(Nalog).count() + 1}", vozilo_id=vozilo.id, naslov=kat, kreirao_id=k.id,
+              status=status or StatusNaloga.u_radu)
+    db.add(n); db.commit()
+    o = Operacija(nalog_id=n.id, kategorija=kat)
+    db.add(o); db.commit()
+    z = Zadatak(operacija_id=o.id, opis=opis)
+    db.add(z); db.commit()
+    return n, z
 
 
-def test_prijedlozi_dobavljac_cijena_kolicina_i_isti_model():
-    from app.models import RegistarVozila
+def _dio(db, k, n, z, naziv, kol=1, sifra=None):
+    d = NarudzbaDio(nalog_id=n.id, zadatak_id=z.id if z else None, vozilo_gb=n.vozilo.gb, naziv=naziv, kolicina=kol,
+                    sifra=sifra, status="stiglo", trazio_id=k.id)
+    db.add(d); db.commit()
+
+
+def _kocnice(db):
+    from app.models import RegistarVozila, StatusNaloga
     from app.routers.primke import kreiraj
-    db = _db()
     k, _n = _osnova(db)
-    db.add_all([RegistarVozila(gb="174", vozilo="VOLVO FH 460"), RegistarVozila(gb="438", vozilo="VOLVO FH 460"),
+    v174 = db.query(Vozilo).filter_by(gb="174").one()
+    v438, v500 = Vozilo(gb="438"), Vozilo(gb="500")
+    db.add_all([v438, v500, RegistarVozila(gb="174", vozilo="VOLVO FH 460"), RegistarVozila(gb="438", vozilo="VOLVO FH 460"),
                 RegistarVozila(gb="500", vozilo="MAN TGX")])
     db.commit()
-    # Za 174: dvaput pločice (stari dobavljač pa novi, nova cijena), uobičajeno 2 kom
-    kreiraj(PrimkaCreate(dobavljac="CIAK", dobavljac_sifra=1050, datum=date(2026, 10, 1), stavke=[
-        {"artikl": "Pločice prednje (29087)", "kolicina": 2, "cijena": 80, "sifra": 111, "za": [{"gb": "174", "kolicina": 2}]}]),
+    # prije na 174: kočnice 1. osovina → pločice + 2 diska; motor → filter ulja
+    n1, z1 = _posao(db, v174, "KOČNICE", "1. osovina zamjena pločica i diskova", k, StatusNaloga.zatvoren)
+    _dio(db, k, n1, z1, "Disk pločice", 1, 1105)
+    _dio(db, k, n1, z1, "Kočioni disk", 2)
+    n2, z2 = _posao(db, v174, "MOTOR", "zamjena filtera ulja i ulja", k, StatusNaloga.zatvoren)
+    _dio(db, k, n2, z2, "Filter ulja", 1)
+    # isti model (438): pločice + senzor istrošenosti
+    n3, z3 = _posao(db, v438, "KOČNICE", "zamjena pločica 2. osovina", k, StatusNaloga.zatvoren)
+    _dio(db, k, n3, z3, "Senzor istrošenosti pločica", 2)
+    # primka: dobavljač i cijena pločica
+    kreiraj(PrimkaCreate(dobavljac="CIAK TRUCK D.O.O.", dobavljac_sifra=1050, stavke=[
+        {"artikl": "Disk pločice (GDB1583)", "kolicina": 1, "cijena": 60.57, "sifra": 1105, "za": [{"gb": "174", "kolicina": 1}]}]),
         korisnik=k, db=db)
-    kreiraj(PrimkaCreate(dobavljac="FRENUM", dobavljac_sifra=2000, datum=date(2026, 11, 20), stavke=[
-        {"artikl": "Pločice prednje (29087)", "kolicina": 2, "cijena": 85.5, "sifra": 111, "za": [{"gb": "174", "kolicina": 2}]}]),
-        korisnik=k, db=db)
-    # Za 438 (isti model): remen; za 500 (drugi model): žarulja
-    kreiraj(PrimkaCreate(dobavljac="CIAK", stavke=[
-        {"artikl": "Remen (8PK1200)", "kolicina": 1, "cijena": 30, "za": [{"gb": "438", "kolicina": 1}]},
-        {"artikl": "Žarulja H7", "kolicina": 1, "za": [{"gb": "500", "kolicina": 1}]}]), korisnik=k, db=db)
-    out = nr.prijedlozi(gb="0174", _=None, db=db)
-    p = out[0]
-    assert p["izvor"] == "gb" and p["sifra"] == 111 and p["puta"] == 2
-    assert p["dobavljac"] == "FRENUM" and p["dobavljac_sifra"] == 2000 and p["cijena"] == 85.5 and p["kolicina"] == 2
-    model = [x for x in out if x["izvor"] == "model"]
-    assert [x["naziv"] for x in model] == ["Remen"] and model[0]["model"] == "VOLVO FH 460"
-    assert not any(x["naziv"] == "Žarulja H7" and x["izvor"] == "model" for x in out)
+    # sad otvoreno na 174
+    n4, z4 = _posao(db, v174, "KOČNICE", "KOČNICE 1. OSOVINA zamjena pločica i diskova", k)
+    return k, n4, z4
+
+
+def test_prijedlozi_po_operaciji_ne_sve_za_gb():
+    db = _db()
+    k, n4, z4 = _kocnice(db)
+    assert nr.prijedlozi(gb="174", _=None, db=db) == []           # bez posla → ništa (prvo posao)
+    out = nr.prijedlozi(gb="174", zadatak_id=z4.id, ai=0, _=None, db=db)
+    nazivi = [x["naziv"] for x in out]
+    assert "Filter ulja" not in nazivi                              # drugi posao na istom GB-u
+    assert nazivi[:2] == ["Disk pločice", "Kočioni disk"] or set(nazivi[:2]) == {"Disk pločice", "Kočioni disk"}
+    pl = next(x for x in out if x["naziv"] == "Disk pločice")
+    assert pl["izvor"] == "gb" and pl["dobavljac"] == "CIAK TRUCK D.O.O." and pl["cijena"] == 60.57
+    assert next(x for x in out if x["naziv"] == "Kočioni disk")["kolicina"] == 2
+    sen = next(x for x in out if x["naziv"] == "Senzor istrošenosti pločica")
+    assert sen["izvor"] == "model" and sen["model"] == "VOLVO FH 460"
+    assert len(out) <= 8
+    # upisan opis posla (bez naloga) radi isto
+    assert "Disk pločice" in [x["naziv"] for x in nr.prijedlozi(gb="174", opis="pločice prednje", ai=0, _=None, db=db)]
+
+
+def test_prijedlozi_ai_kad_nema_povijesti(monkeypatch):
+    from app import ai
+    db = _db()
+    k, _n4, _z4 = _kocnice(db)
+    v = db.query(Vozilo).filter_by(gb="500").one()
+    _n, z = _posao(db, v, "OVJES", "zamjena zračnog jastuka straga", k)
+    nr._AI_KES.clear()
+    pozvano = []
+    monkeypatch.setattr(ai, "ai_dostupan", lambda: True)
+    monkeypatch.setattr(ai, "predlozi_dijelove", lambda posao, vozilo=None: pozvano.append((posao, vozilo)) or [
+        {"naziv": "Zračni jastuk", "trazi": ["jastuk"], "kolicina": 2}, {"naziv": "Disk pločice", "trazi": ["ploc"]}])
+    out = nr.prijedlozi(zadatak_id=z.id, _=None, db=db)
+    assert pozvano and "jastuk" in pozvano[0][0].lower() and pozvano[0][1] == "MAN TGX"
+    assert out[0]["naziv"] == "Zračni jastuk" and out[0]["izvor"] == "ai" and out[0]["kolicina"] == 2
+    assert out[1]["sifra"] == 1105 and out[1]["izvor"] == "ai"     # povezano s artiklom iz povijesti
+    nr.prijedlozi(zadatak_id=z.id, _=None, db=db)
+    assert len(pozvano) == 1                                        # isti posao → iz keša
+
+
+def test_otvorene_operacije_i_brza_za_posao():
+    db = _db()
+    k, n4, z4 = _kocnice(db)
+    ops = nr.otvorene_operacije(gb="0174", _=None, db=db)
+    assert [o["zadatak_id"] for o in ops if o["kategorija"] == "KOČNICE"] == [z4.id]   # zatvoreni nalozi ne
+    out = _brza(db, k, [{"naziv": "Disk pločice", "sifra": 1105, "kolicina": 1, "zadatak_id": z4.id}])
+    d = db.get(NarudzbaDio, out[0]["id"])
+    assert d.zadatak_id == z4.id and d.nalog_id == n4.id and d.vozilo_gb == "174"
+    with pytest.raises(HTTPException):
+        _brza(db, k, [{"naziv": "X", "gb": "438", "zadatak_id": z4.id}])
 
 
 def test_prijedlozi_skladiste_top30_i_trazilica():

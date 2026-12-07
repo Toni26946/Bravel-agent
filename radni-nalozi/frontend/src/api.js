@@ -174,7 +174,10 @@ export const api = {
   brzaNarudzba: (b) => zahtjev('/narudzbe/brza', { method: 'POST', body: b }),
   narudzbaNaruceno: (id, b) => zahtjev(`/narudzbe/${id}/naruceno`, { method: 'POST', body: b }),
   procitajNarudzbu: (b) => zahtjev('/narudzbe/procitaj', { method: 'POST', body: b }),   // { tekst, fotke } → AI stavke
-  prijedloziNarudzbe: (gb = '') => zahtjev(`/narudzbe/prijedlozi?gb=${encodeURIComponent(gb)}`),
+  // {gb, zadatak_id, operacija_id, opis} — bez posla i GB-a = najčešće za skladište
+  prijedloziNarudzbe: (p = {}) => zahtjev('/narudzbe/prijedlozi?' + new URLSearchParams(
+    Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
+  operacijeVozila: (gb) => zahtjev(`/narudzbe/operacije?gb=${encodeURIComponent(gb)}`),
   artikliZaNarudzbu: (q = '') => zahtjev(`/narudzbe/artikli?q=${encodeURIComponent(q)}`),
   prijedlogSpajanja: (b) => zahtjev('/narudzbe/prijedlog-spajanja', { method: 'POST', body: b }),
   kreirajNalog: (b) => zahtjev('/nalozi', { method: 'POST', body: b }),
