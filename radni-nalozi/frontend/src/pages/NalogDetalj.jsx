@@ -789,10 +789,29 @@ function VideoUpute({ z, jeVoditelj }) {
   )
 }
 
-// Popis radnika na zadatku — SAMO prikaz. Dodjela/skidanje radnika (prijava) radi
-// se isključivo u Planu (dispečer), ne na nalogu.
-function RadniciZadatka({ z }) {
+// Popis radnika na zadatku. Skidanje/promjena radnika ide u Planu (dispečer), ali zadatku
+// BEZ radnika se ovdje može odmah dodijeliti radnik (WhatsApp #601, Veljko — kao kod
+// novog naloga #513): ista dodjela kao u Planu, mjerač kreće tek kad radnik potvrdi.
+// Samo za one koji imaju Plan radione (backend to i provjerava).
+function RadniciZadatka({ z, radnici, wrap }) {
+  const { korisnik } = useAuth()
+  const { t } = useT()
   const dodijeljeni = z.radnici && z.radnici.length ? z.radnici : (z.zaduzeni ? [z.zaduzeni] : [])
+  const planPristup = !!(korisnik?.ai_poslovodja
+    || (Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/plan')))
+  if (!dodijeljeni.length && !z.gotovo && planPristup && radnici && radnici.length) {
+    return (
+      <select
+        className="rad-select"
+        value=""
+        title={t('NalogDetalj.dodijeliTitle')}
+        onChange={(e) => { const rid = Number(e.target.value); if (rid) wrap(api.planDodijeli(z.id, [rid])) }}
+      >
+        <option value="">{t('NalogDetalj.dodijeliRadnika')}</option>
+        {radnici.map((r) => <option key={r.id} value={r.id}>{r.ime}</option>)}
+      </select>
+    )
+  }
   return <span className="rad-tekst">{dodijeljeni.map((r) => r.ime).join(', ') || '—'}</span>
 }
 
