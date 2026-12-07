@@ -40,6 +40,7 @@ import Imenik from './pages/Imenik'
 import Samostalno from './pages/Samostalno'
 import SlobodniVozaci from './pages/SlobodniVozaci'
 import AlatRadnika from './pages/AlatRadnika'
+import Radiona3D from './pages/Radiona3D'
 
 function pocetna(korisnik) {
   const uloga = korisnik?.uloga
@@ -124,6 +125,9 @@ export default function App() {
 
       {/* Plan radione — vlasnik (ai_poslovodja) ILI tko ima modul '/plan' */}
       <Route path="/plan" element={<Zasticeno uloge={['voditelj', 'poslovodja']}>{(korisnik?.ai_poslovodja || (Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/plan'))) ? <Plan /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
+
+      {/* 3D radiona s kamerama — vlasnik, voditelj i poslovođa (uz vlastiti popis kartica: samo ako je dodijeljena) */}
+      <Route path="/radiona-3d" element={<Zasticeno uloge={['voditelj', 'poslovodja']}>{(korisnik?.ai_poslovodja || !Array.isArray(korisnik?.moduli) || korisnik.moduli.includes('/radiona-3d')) ? <Radiona3D /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
 
       {/* Imenik telefona (samo čitanje, iz Flota OS-a) — vlasnik ILI tko ima modul '/imenik' */}
       <Route path="/imenik" element={<Zasticeno>{korisnik?.imenik ? <Imenik /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />

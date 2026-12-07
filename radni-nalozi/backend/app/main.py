@@ -36,6 +36,7 @@ from .routers import inventura as inventura_router
 from .routers import poveznica_lozinke as poveznica_lozinke_router
 from .routers import nocni_test as nocni_test_router
 from .routers import specijalni_alat as specijalni_alat_router
+from .routers import radiona3d as radiona3d_router
 from .seed import (
     backfill_povijest_gotovih,
     jednokratna_reaktivacija_roka,
@@ -266,6 +267,7 @@ app.include_router(inventura_router.router, prefix="/api")
 app.include_router(poveznica_lozinke_router.router, prefix="/api")
 app.include_router(nocni_test_router.router, prefix="/api")
 app.include_router(specijalni_alat_router.router, prefix="/api")
+app.include_router(radiona3d_router.router, prefix="/api")
 # Login-less stranica mehaničara /z/<token> — registrirana PRIJE SPA catch-alla.
 app.include_router(dispecer.page_router)
 

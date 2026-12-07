@@ -4,6 +4,8 @@
 // pa nije u ovom katalogu.
 export const MODULI = [
   { key: '/plan', ikona: '📋', txt: 'tab.plan' },
+  // 3D radiona s kamerama (07.12.2026.) — voditelj/poslovođa po zadanom; uz vlastiti popis kartica treba je dodijeliti.
+  { key: '/radiona-3d', ikona: '🏭', txt: 'tab.radiona3d' },
   { key: '/izbornik', ikona: '🗂️', txt: 'tab.izbornik' },
   { key: '/vozila-u-radu', ikona: '🚚', txt: 'tab.vozilaURadu' },
   { key: '/nalozi', ikona: '🔧', txt: 'tab.nalozi' },
@@ -33,8 +35,8 @@ export const MODULI = [
 
 // Koji moduli su relevantni (vidljivi po zadanom) za koju ulogu — za prikaz u uređivaču.
 export const MODULI_ULOGA = {
-  voditelj: ['/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/radnici', '/pregledi', '/steta'],
-  poslovodja: ['/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/pregledi'],
+  voditelj: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/radnici', '/pregledi', '/steta'],
+  poslovodja: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/pregledi'],
   skladistar: ['/skladiste', '/skladiste/dashboard'],
   radnik: ['/moja-radiona', '/moj-ucinak', '/nalozi', '/samostalno'],
   vozac: ['/prijave'],
