@@ -853,6 +853,14 @@
   // „Daleko" = GPS POUZDANO kaže da je >200 m. Nepoznato (prikolice/šlepe bez GPS-a,
   // zastarjela pozicija) se NE smatra dalekim → ostaje vidljivo kad je filter uključen.
   function daleko(n){ return n.udaljenostM!=null && n.udaljenostM>BLIZU_M; }
+  // Isto, ali za ODREĐENOG radnika: radniku sa statusom 🏭 Bad Soden (#573) vozilo je
+  // „u radioni" kad je do 50 km od Bad Sodena (WhatsApp #585, GB 445 kod Elsona).
+  var BS_M = 50000;
+  function jeBs(rid){ for(var i=0;i<MEH.length;i++){ if(MEH[i].id===rid) return MEH[i].odsutnost==='bad_soden'; } return false; }
+  function dalekoZa(n, rid){
+    if(jeBs(rid)) return n.udaljenostBsM!=null && n.udaljenostBsM>BS_M;
+    return daleko(n);
+  }
   // Udaljenost od radione + naziv mjesta (📍), za GB redak. Prazno ako nema GPS-a.
   function udaljChip(n){
     var b=[];
@@ -1035,7 +1043,7 @@
     }
     Object.keys(map).forEach(function(id){
       var rid=+id;
-      function faza(x){ return (x.o.radiIds||[]).indexOf(rid)>=0?0:(x.n.hitno?1:(daleko(x.n)?3:2)); }
+      function faza(x){ return (x.o.radiIds||[]).indexOf(rid)>=0?0:(x.n.hitno?1:(dalekoZa(x.n, rid)?3:2)); }
       var l=map[id].slice().sort(function(a,b){
         var ga=faza(a), gb=faza(b); if(ga!==gb) return ga-gb;
         var ka=kljucReda(a), kb=kljucReda(b); if(ka!==kb) return ka-kb;
@@ -1160,7 +1168,7 @@
           var uTijeku=(st==="radu");
           // Faza kao na serveru (dispecer.faza_zadatka): strelica ne može prebaciti karticu
           // u drugu fazu (npr. vozilo izvan radione ispred onih u radioni) — WhatsApp #335.
-          var fz=uTijeku?0:((st==="dijelovi"||st==="nedostupan")?4:(x.n.hitno?1:(daleko(x.n)?3:2)));
+          var fz=uTijeku?0:((st==="dijelovi"||st==="nedostupan")?4:(x.n.hitno?1:(dalekoZa(x.n, r.m.id)?3:2)));
           h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-faza="'+fz+'" onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni (>200 m)':'')+'">'+
              (uTijeku?'':'<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
              '<span class="rc-poz">'+(i+1)+'</span>'+
