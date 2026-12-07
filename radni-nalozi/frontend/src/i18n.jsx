@@ -1094,6 +1094,14 @@ function prevedi(jezik, kljuc, vars) {
   return s
 }
 
+// Izvan Reacta (npr. api.js): trenutni jezik iz localStorage i prijevod ključa.
+export function trenutniJezik() {
+  try { return localStorage.getItem('jezik') || 'hr' } catch { return 'hr' }
+}
+export function tBez(kljuc, vars) {
+  return prevedi(trenutniJezik(), kljuc, vars)
+}
+
 const JezikContext = createContext({ jezik: 'hr', t: (k) => k, postaviJezik: () => {} })
 
 export function JezikProvider({ children }) {

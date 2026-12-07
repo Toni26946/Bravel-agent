@@ -798,8 +798,9 @@ def azuriraj_dodjele(
     db.commit()
     db.refresh(nalog)
     for rid in set(podaci.radnici_ids) - stari:
+        from ..poruke import jezik_od, tekst as poruka_tekst
         obavijesti_korisnika(
-            db, rid, "Dodijeljen vam je nalog",
+            db, rid, poruka_tekst(jezik_od(db.get(Korisnik, rid)), "push_dodijeljen_nalog"),
             f"{nalog.broj}: {nalog.naslov}", url=f"/nalozi/{nalog.id}",
         )
     return nalog

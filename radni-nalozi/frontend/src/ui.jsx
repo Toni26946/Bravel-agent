@@ -55,35 +55,8 @@ export function MikrofonGumb({ onTekst, naslov }) {
   )
 }
 
-export const STATUS_NALOG = {
-  otvoren: 'Otvoren',
-  u_radu: 'U radu',
-  ceka_dijelove: 'Čeka dijelove',
-  gotov: 'Gotov',
-  zatvoren: 'Zatvoren',
-}
-export const STATUS_PRIJAVA = {
-  nova: 'Nova',
-  u_obradi: 'U obradi',
-  zatvorena: 'Zatvorena',
-}
-export const PRIORITET = {
-  nizak: 'Nizak',
-  srednji: 'Srednji',
-  visok: 'Visok',
-  hitan: 'Hitan',
-}
-export const HITNOST = {
-  niska: 'Niska',
-  srednja: 'Srednja',
-  visoka: 'Visoka',
-}
-export const ULOGA = {
-  vozac: 'Vozač',
-  voditelj: 'Voditelj',
-  poslovodja: 'Poslovođa',
-  radnik: 'Radnik',
-}
+// Razine hitnosti prijave — prikazuju se kroz t('hitnost.<ključ>'), ovdje su samo ključevi.
+export const HITNOST = { niska: 1, srednja: 2, visoka: 3 }
 
 // Predefinirane kategorije operacija (može se utipkati i vlastita)
 export const KATEGORIJE = [

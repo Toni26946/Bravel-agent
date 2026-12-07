@@ -1,5 +1,8 @@
 // Tanki HTTP klijent oko fetch-a — dodaje JWT i baznu adresu.
+import { tBez, trenutniJezik as jezikAplikacije } from './i18n'
+
 const BASE = import.meta.env.VITE_API_URL || ''
+const trenutniJezikHr = () => jezikAplikacije() === 'hr'
 
 export function getToken() {
   return localStorage.getItem('token')
@@ -19,6 +22,7 @@ async function zahtjev(putanja, { method = 'GET', body, form } = {}) {
   const headers = {}
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
+  headers['X-Jezik'] = jezikAplikacije()   // poruke o greškama na jeziku korisnika (07.12.2026.)
 
   let telo
   if (form) {
@@ -35,10 +39,10 @@ async function zahtjev(putanja, { method = 'GET', body, form } = {}) {
     // Aplikacija Valjci ima svoju prijavu — ostaje na /valjci.
     if (location.pathname.startsWith('/valjci')) location.reload()
     else if (!location.pathname.startsWith('/prijava')) location.href = '/prijava'
-    throw new Error('Sesija je istekla')
+    throw new Error(tBez('api.sesijaIstekla'))
   }
   if (!res.ok) {
-    let poruka = `Greška ${res.status}`
+    let poruka = tBez('api.greska', { status: res.status })
     try {
       const j = await res.json()
       if (j.detail) poruka = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
@@ -56,17 +60,19 @@ export const api = {
     fd.append('password', lozinka)
     const res = await fetch(BASE + '/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-Jezik': jezikAplikacije() },
       body: fd,
     })
     if (!res.ok) {
-      let poruka = 'Prijava neuspješna'
+      let poruka = tBez('api.prijavaNeuspjesna')
       try { const j = await res.json(); if (j.detail) poruka = j.detail } catch (e) {}
       throw new Error(poruka)
     }
     return res.json()
   },
   me: () => zahtjev('/auth/me'),
+  // Jezik aplikacije → server (na njemu idu i push/WhatsApp obavijesti, 07.12.2026.)
+  postaviJezik: (jezik) => zahtjev('/auth/jezik', { method: 'POST', body: { jezik } }),
   promijeniLozinku: (stara_lozinka, nova_lozinka) =>
     zahtjev('/auth/promijeni-lozinku', { method: 'POST', body: { stara_lozinka, nova_lozinka } }),
 
@@ -352,9 +358,9 @@ export const api = {
       }
       greskeMreze = 0
       if (p.status === 'gotovo') return p.rezultat
-      if (p.status === 'greska') throw new Error(p.greska || 'AI nije uspio pročitati otpremnicu.')
+      if (p.status === 'greska') throw new Error(trenutniJezikHr() ? (p.greska || tBez('api.otpremnicaGreska')) : tBez('api.otpremnicaGreska'))
     }
-    throw new Error('Čitanje traje predugo (više od 6 min) — pokušaj ponovno s manje stranica.')
+    throw new Error(tBez('api.citanjePredugo'))
   },
   kreirajPrimku: (b) => zahtjev('/primke', { method: 'POST', body: b }),
   azurirajPrimku: (id, b) => zahtjev(`/primke/${id}`, { method: 'PATCH', body: b }),
@@ -400,9 +406,9 @@ export const api = {
     const res = await fetch(BASE + '/api/radiona3d/stranica', {
       headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
     })
-    if (res.status === 401) { setToken(null); location.href = '/prijava'; throw new Error('Sesija je istekla') }
-    if (res.status === 403) throw new Error('Nemate pristup 3D radioni')
-    if (!res.ok) throw new Error(`3D radiona se nije učitala (${res.status})`)
+    if (res.status === 401) { setToken(null); location.href = '/prijava'; throw new Error(tBez('api.sesijaIstekla')) }
+    if (res.status === 403) throw new Error(tBez('api.nema3d'))
+    if (!res.ok) throw new Error(tBez('api.greska3d', { status: res.status }))
     return res.text()
   },
 

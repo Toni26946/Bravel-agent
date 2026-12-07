@@ -1,6 +1,7 @@
 """Prijava i podaci o trenutnom korisniku."""
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordRequestForm
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ..auth import hash_lozinka, kreiraj_token, provjeri_lozinku, trenutni_korisnik
@@ -46,6 +47,24 @@ def login(
 @router.get("/me", response_model=KorisnikOut)
 def me(korisnik: Korisnik = Depends(trenutni_korisnik)):
     return korisnik
+
+
+class JezikIn(BaseModel):
+    jezik: str
+
+
+@router.post("/jezik", status_code=204)
+def postavi_jezik(p: JezikIn, korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
+    """Jezik odabran u aplikaciji — na njemu korisnik dobiva i push/WhatsApp obavijesti
+    (Toni 07.12.2026.: na odabranom jeziku mora biti SVE)."""
+    from ..poruke import SVI_JEZICI
+    j = (p.jezik or "").strip().lower()
+    if j not in SVI_JEZICI:
+        raise HTTPException(status_code=400, detail="Nepoznat jezik")
+    if korisnik.id and korisnik.jezik != j:
+        korisnik.jezik = j
+        db.add(korisnik)
+        db.commit()
 
 
 @router.post("/promijeni-lozinku", status_code=204)

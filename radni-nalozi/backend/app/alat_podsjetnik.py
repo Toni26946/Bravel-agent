@@ -28,7 +28,6 @@ log = logging.getLogger("alat_podsjetnik")
 _INTERVAL = 60          # provjera svake minute
 PRIJE_MIN = 15          # koliko minuta prije kraja radnog vremena
 _URL = "/alat-radnika"
-_NASLOV = "Vrati specijalni alat"
 
 
 def _hr_now() -> datetime:
@@ -60,9 +59,9 @@ def _whatsapp_radniku(db, radnik: Korisnik, nazivi: list[str]) -> None:
     if not settings.alat_podsjetnik_wa_on or radnik is None:
         return
     from .routers.dispecer import posalji_poveznicu
+    from .poruke import jezik_od, tekst
     popis = ", ".join(nazivi).replace("{", "(").replace("}", ")")   # ide kroz .format(url=)
-    poruka = (f"Za {PRIJE_MIN} min je kraj radnog vremena. Vrati specijalni alat u "
-              f"radionu: {popis}. {{url}}")
+    poruka = tekst(jezik_od(radnik), "wa_vrati_alat", min=PRIJE_MIN, popis=popis) + " {url}"
     rez = posalji_poveznicu(db, radnik, "", "", settings.javni_url, poruka_override=poruka)
     if not rez.get("poslano"):
         log.info("Podsjetnik za alat: WhatsApp nije poslan (%s)", rez.get("razlog") or "greška")
@@ -97,9 +96,11 @@ def _tik(db, now: datetime | None = None, hr: datetime | None = None) -> int:
     for radnik, _ime, nazivi in po_radniku.values():
         if radnik is None or not radnik.aktivan:
             continue
-        obavijesti_korisnika(db, radnik.id, _NASLOV,
-                             f"Za {PRIJE_MIN} min je kraj radnog vremena. Vrati u radionu: "
-                             f"{', '.join(nazivi)}.", url="/")  # /alat-radnika radnik ne smije otvoriti
+        from .poruke import jezik_od, tekst
+        jez = jezik_od(radnik)   # na jeziku radnika (07.12.2026.)
+        obavijesti_korisnika(db, radnik.id, tekst(jez, "push_vrati_alat_naslov"),
+                             tekst(jez, "push_vrati_alat", min=PRIJE_MIN, popis=", ".join(nazivi)),
+                             url="/")  # /alat-radnika radnik ne smije otvoriti
         _whatsapp_radniku(db, radnik, nazivi)
 
     # 2) Skladištari — jedan push sa svim alatom koji još nije vraćen.

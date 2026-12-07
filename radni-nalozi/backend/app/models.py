@@ -145,6 +145,9 @@ class Korisnik(Base):
     odsutnost_od: Mapped[date | None] = mapped_column(Date, nullable=True)
     odsutnost_do: Mapped[date | None] = mapped_column(Date, nullable=True)
     push_subscription: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Jezik koji je korisnik odabrao (aplikacija / mehaničarska poveznica) — na njemu mu idu
+    # i push/WhatsApp obavijesti (Toni 07.12.2026.). None = hrvatski.
+    jezik: Mapped[str | None] = mapped_column(String(5), nullable=True)
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
