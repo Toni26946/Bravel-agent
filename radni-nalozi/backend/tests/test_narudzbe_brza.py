@@ -298,3 +298,9 @@ def test_nevezan_dio_na_nalogu_s_jednom_operacijom_ne_ide_tudjem_poslu():
     db.add(Izdatnica(nalog_id=n2.id, vozilo_gb="97", artikl_naziv="Lampa stop", kolicina=1, kreirao_id=k.id))
     db.commit()
     assert "Lampa stop" not in [x["naziv"] for x in nr.prijedlozi(zadatak_id=z2.id, ai=0, _=None, db=db)]
+
+
+def test_korijen_rijeci_padezi():
+    """„lampa”, „lampe” i „lampama” su ista riječ; „pločice”/„pločica” isto."""
+    assert nr._rijeci_posla("zadnjim lampama") & nr._rijeci_posla("Lampa gabaritna LED")
+    assert nr._rijeci_posla("zamjena pločica") & nr._rijeci_posla("Pločice kočnice")
