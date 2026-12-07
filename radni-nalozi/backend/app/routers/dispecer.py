@@ -235,7 +235,7 @@ BLIZU_M = 200   # isto kao kartica Radnici: vozilo dalje od 200 m (GPS) = nije u
 
 def faza_zadatka(n: Nalog, z: Zadatak, radnik_id: int) -> int:
     """0 = on radi (uvijek prvi), 1 = HITNO, 2 = ostalo, 3 = vozilo daleko od radione
-    (GPS > 200 m), 4 = odgođeno (nema dijelova / nedostupan) → na kraj, ali OSTAJE u
+    (GPS > 200 m; radniku u Bad Sodenu > 50 km od Bad Sodena), 4 = odgođeno (nema dijelova / nedostupan) → na kraj, ali OSTAJE u
     planu. Isto kao kartica Radnici. Mehaničar ne vidi da je hitno."""
     if radi_na(z, radnik_id):
         return 0
@@ -243,6 +243,16 @@ def faza_zadatka(n: Nalog, z: Zadatak, radnik_id: int) -> int:
         return 4
     if n.plan_hitno:
         return 1
+    # Radnik sa statusom 🏭 Bad Soden (#573) radi u radioni Bad Soden: za njega je vozilo
+    # „u radioni" kad je do 50 km od Bad Sodena, ne od Vrbovca (WhatsApp #585, GB 445).
+    from ..auto_popuni import BAD_SODEN, BAD_SODEN_M, VRSTA_BAD_SODEN
+    r = next((x for x in z.radnici if x.id == radnik_id), None)
+    if r is not None and r.odsutnost_vrsta == VRSTA_BAD_SODEN:
+        try:
+            d = flota.udaljenost_od_tocke(_gb(n), *BAD_SODEN)
+        except Exception:  # noqa: BLE001
+            d = None
+        return 3 if (d is not None and d > BAD_SODEN_M) else 2
     try:
         d = flota.udaljenost_od_radione(_gb(n))
     except Exception:  # noqa: BLE001

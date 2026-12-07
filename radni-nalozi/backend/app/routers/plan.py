@@ -16,6 +16,7 @@ from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from .. import flota, skupine, zadnji_vozaci
+from ..auto_popuni import BAD_SODEN
 from ..auth import ima_plan_pristup, trenutni_korisnik, zahtijevaj_plan_pristup
 from ..database import get_db
 from ..models import (
@@ -362,6 +363,8 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             "cekaDijelove": n.status == StatusNaloga.ceka_dijelove,
             "usaoTs": _ms(n.kreiran),
             "udaljenostM": flota.udaljenost_od_radione(_gb(n)),   # metri od radione (None ako nema GPS-a)
+            # metri od radione Bad Soden — za radnike sa statusom Bad Soden (#585)
+            "udaljenostBsM": flota.udaljenost_od_tocke(_gb(n), *BAD_SODEN),
             "mjesto": flota.mjesto_vozila(_gb(n)),                 # naziv mjesta iz GPS-a (None ako nema)
             "ops": ops,
         })

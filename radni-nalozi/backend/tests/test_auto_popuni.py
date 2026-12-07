@@ -438,3 +438,26 @@ def test_bad_soden_nije_odsutan():
     postavi_odsutnost(elson.id, OdsutnostUpdate(vrsta="bad_soden"), ana, db)
     assert elson.odsutnost_vrsta == "bad_soden"
     assert not _je_odsutan(elson)
+
+
+def test_bad_soden_vozilo_u_krugu_nije_vani(monkeypatch):
+    """#585 (07.12.2026.): Elson (🏭 Bad Soden) nije mogao staviti GB 445 na prvo mjesto —
+    vozilo je u krugu radione Bad Soden, ali se „vani" računalo od Vrbovca. Radniku u Bad
+    Sodenu vozilo je „u radioni" do 50 km od Bad Sodena; ostalima i dalje od Vrbovca."""
+    from app.routers import dispecer as dp
+    db = _session()
+    ana = _meh(db, "Ana")
+    elson = _meh(db, "Elson", odsutnost_vrsta="bad_soden")
+    n_445 = _nalog(db, "445", ana)
+    n_375 = _nalog(db, "375", ana)
+    z_445 = _zad(db, n_445, "GUME", "kuka", radnici=[elson, ana])
+    z_375 = _zad(db, n_375, "GUME", "teren", radnici=[elson])
+    db.commit()
+    do_vrbovca = {"445": 900_000, "375": 900_000}
+    do_bs = {"445": 300, "375": 120_000}
+    monkeypatch.setattr(dp.flota, "udaljenost_od_radione", lambda gb: do_vrbovca.get(gb))
+    monkeypatch.setattr(dp.flota, "udaljenost_od_tocke", lambda gb, lat, lon: do_bs.get(gb))
+    assert dp.faza_zadatka(n_445, z_445, elson.id) == 2, "u krugu Bad Sodena → nije vani"
+    assert dp.faza_zadatka(n_375, z_375, elson.id) == 3, "120 km od Bad Sodena → vani"
+    assert dp.faza_zadatka(n_445, z_445, ana.id) == 3, "Ani (Vrbovec) je isto vozilo vani"
+    assert [z.id for (_n, _o, z) in _red(db, elson)][0] == z_445.id
