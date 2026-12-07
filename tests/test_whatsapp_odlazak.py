@@ -118,6 +118,40 @@ class TestOdlazak(unittest.TestCase):
         wo.obradi_ciklus(self._poz("363", VANI))
         self.assertFalse(wo.obradi_odgovor("385911111111", "Ivan", {"type": "image"}))
 
+    def test_upit_ne_guta_ostale_poruke(self):
+        """Otvoreni upit hvata SAMO odgovor nalik prikolici; ostale poruke idu dalje,
+        a upit ostaje otvoren (tjedni pregled 07.12.2026.)."""
+        wo.obradi_ciklus(self._poz("363", RADIONA))
+        wo.obradi_ciklus(self._poz("363", VANI))
+        for tekst in ("Da", "šaljem račun", "ok hvala", "gdje da parkiram?"):
+            self.assertFalse(wo.obradi_odgovor("385911111111", "Ivan",
+                                               {"type": "text", "text": {"body": tekst}}), tekst)
+        self.assertEqual(self.tekstovi, [])                  # vozaču ništa nije odgovoreno
+        # tablica = pokušaj odgovora → potrošena, traži garažni broj
+        self.assertTrue(wo.obradi_odgovor("385911111111", "Ivan",
+                                          {"type": "text", "text": {"body": "ZG 1234-AB"}}))
+        self.assertIn("garažni broj", self.tekstovi[-1])
+        # pravi odgovor i dalje radi
+        self.assertTrue(wo.obradi_odgovor("385911111111", "Ivan",
+                                          {"type": "text", "text": {"body": "81"}}))
+        self.assertEqual(self.postovi[-1][1]["prikolica_gb"], "81")
+
+    def test_ne_pripada_paljenju_kad_ono_ceka(self):
+        wo.obradi_ciklus(self._poz("363", RADIONA))
+        wo.obradi_ciklus(self._poz("363", VANI))
+        with mock.patch.object(wo, "_paljenje_ceka", return_value=True):
+            self.assertFalse(wo.obradi_odgovor("385911111111", "Ivan",
+                                               {"type": "button", "button": {"text": "Ne"}}))
+        with mock.patch.object(wo, "_paljenje_ceka", return_value=False):
+            self.assertTrue(wo.obradi_odgovor("385911111111", "Ivan",
+                                              {"type": "button", "button": {"text": "Ne"}}))
+
+    def test_je_tablica(self):
+        for t in ("ZG 1234-AB", "ZG1234AB", "VŽ 123 AB", "DBL-AB 123"):
+            self.assertTrue(wo._je_tablica(t), t)
+        for t in ("81", "ok", "šaljem račun", "gdje da parkiram?", "Da"):
+            self.assertFalse(wo._je_tablica(t), t)
+
     def test_dodatna_zona_iz_env(self):
         os.environ["WHATSAPP_ODLAZAK_ZONE"] = "Parking Apital=45.90,16.40,300; los"
         nazivi = [z["naziv"] for z in wo.zone()]
