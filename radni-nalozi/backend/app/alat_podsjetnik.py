@@ -99,7 +99,7 @@ def _tik(db, now: datetime | None = None, hr: datetime | None = None) -> int:
             continue
         obavijesti_korisnika(db, radnik.id, _NASLOV,
                              f"Za {PRIJE_MIN} min je kraj radnog vremena. Vrati u radionu: "
-                             f"{', '.join(nazivi)}.", url=_URL)
+                             f"{', '.join(nazivi)}.", url="/")  # /alat-radnika radnik ne smije otvoriti
         _whatsapp_radniku(db, radnik, nazivi)
 
     # 2) Skladištari — jedan push sa svim alatom koji još nije vraćen.
