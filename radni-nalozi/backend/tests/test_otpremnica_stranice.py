@@ -66,15 +66,69 @@ def test_devet_stranica_sve_stavke_redom(monkeypatch):
     assert primke._upozorenje_stranica(d) is None
 
 
-def test_odrezan_odgovor_ponovi_s_vecim_limitom(monkeypatch):
-    def ponasanje(br, kw):
-        if br == 7 and kw["max_tokens"] == ai.OTPREMNICA_MAX_TOKENS[0]:
-            return _odgovor({"stavke": []}, stop="max_tokens")
-        return _odgovor(_stranica(br))
-    k = _postavi(monkeypatch, ponasanje)
+def test_prvi_pokusaj_odmah_16000_tokena(monkeypatch):
+    """07.12.2026.: 8000 je bilo premalo pa je svaka stranica išla dvaput → predugo."""
+    k = _postavi(monkeypatch, lambda br, kw: _odgovor(_stranica(br)))
     d = ai.parsiraj_otpremnicu(_slike(8))
-    assert [p for p in k.pozivi if p[0] == 7] == [(7, 8000, True), (7, 16000, True)]
+    assert sorted(k.pozivi) == [(b, 16000, True) for b in range(1, 9)]
     assert len(d["stavke"]) == 24 and d["stranice_nepotpune"] == []
+
+
+def _postavi_sonnet55(monkeypatch, ponasanje):
+    k = _Klijent(ponasanje)
+    monkeypatch.setattr(ai, "anthropic", SimpleNamespace(Anthropic=lambda api_key: k))
+    monkeypatch.setattr(ai.settings, "anthropic_vision_model", "claude-sonnet-5-5", raising=False)
+    monkeypatch.setattr(ai.settings, "anthropic_model", "claude-haiku-4-5-20251001", raising=False)
+    return k
+
+
+def test_sonnet55_napor_low_bez_temperature(monkeypatch):
+    """Sonnet 5.5: napor „low", BEZ temperature, bez gašenja razmišljanja i bez tool_choice."""
+    vidjeno = []
+
+    def ponasanje(br, kw):
+        vidjeno.append(kw)
+        return _odgovor(_stranica(br), s_razmisljanjem=True)
+    _postavi_sonnet55(monkeypatch, ponasanje)
+    d = ai.parsiraj_otpremnicu(_slike(3))
+    assert len(d["stavke"]) == 9 and len(vidjeno) == 3
+    for kw in vidjeno:
+        assert kw["model"] == "claude-sonnet-5-5"
+        assert kw["extra_body"] == {"output_config": {"effort": "low"}}
+        assert kw["max_tokens"] == 16000
+        assert "temperature" not in kw and "thinking" not in kw and "tool_choice" not in kw
+
+
+def test_haiku_rezerva_bez_napora(monkeypatch):
+    """Kad Sonnet padne, Haiku 4.5 radi kao prije: temperature=0, bez output_config."""
+    def ponasanje(br, kw):
+        if kw["model"] == "claude-sonnet-5-5":
+            raise RuntimeError("overloaded")
+        assert "extra_body" not in kw and kw["temperature"] == 0
+        return _odgovor(_stranica(br))
+    _postavi_sonnet55(monkeypatch, ponasanje)
+    d = ai.parsiraj_otpremnicu(_slike(2))
+    assert len(d["stavke"]) == 6
+
+
+def test_narudzba_sonnet55_napor_low(monkeypatch):
+    vidjeno = []
+
+    class K:
+        def __init__(self):
+            self.messages = self
+
+        def create(self, **kw):
+            vidjeno.append(kw)
+            return _odgovor({"dobavljac": "X", "rok": None, "stavke": [{"naziv": "Filter", "kolicina": 1}]})
+    k = K()
+    monkeypatch.setattr(ai, "anthropic", SimpleNamespace(Anthropic=lambda api_key: k))
+    monkeypatch.setattr(ai.settings, "anthropic_vision_model", "claude-sonnet-5-5", raising=False)
+    d = ai.parsiraj_narudzbu("Naručen filter za 438")
+    assert d["stavke"][0]["naziv"] == "Filter" and len(vidjeno) == 1
+    kw = vidjeno[0]
+    assert kw["extra_body"] == {"output_config": {"effort": "low"}} and kw["max_tokens"] == 16000
+    assert "temperature" not in kw and "thinking" not in kw
 
 
 def test_stranica_koja_padne_daje_upozorenje(monkeypatch):
@@ -112,7 +166,7 @@ def test_model_koji_odbija_temperature(monkeypatch):
         return _odgovor(_stranica(br))
     k = _postavi(monkeypatch, ponasanje)
     d = ai.parsiraj_otpremnicu(_slike(1))
-    assert len(d["stavke"]) == 3 and k.pozivi == [(1, 8000, True), (1, 8000, False)]
+    assert len(d["stavke"]) == 3 and k.pozivi == [(1, 16000, True), (1, 16000, False)]
 
 
 def test_sve_stranice_padnu_baci_gresku(monkeypatch):

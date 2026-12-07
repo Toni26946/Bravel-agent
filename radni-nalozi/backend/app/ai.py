@@ -251,8 +251,36 @@ def _izvuci_json_otpremnica(sirovo: str) -> dict:
 # JEDNOM pozivu daju odgovor dulji od max_tokens → JSON se odreže, a spašavanje odrezanog JSON-a
 # je TIHO bacilo stavke sa zadnjih stranica. Sad se svaka stranica čita ZASEBNO (paralelno),
 # odrezan odgovor se ponovi s većim limitom, a nepročitane stranice se javljaju korisniku.
-OTPREMNICA_MAX_TOKENS = (8000, 16000)   # 1. pokušaj, pa ponovno s većim limitom ako je odrezano
-OTPREMNICA_PARALELNO = 4
+# 07.12.2026. (skladištar: „ne prolaze primke"): Sonnet 5.5 po zadanome razmišlja na naporu
+# high, pa je stranica s 8000 tokena često bila odrezana → ponovni poziv s 16000 → čitanje
+# je trajalo dulje od 6 min koliko ekran čeka. Sad: napor „low" i odmah 16000 tokena.
+# Više od ~21000 tokena stari SDK (bez streama) odbija, pa drugog, većeg pokušaja nema.
+OTPREMNICA_MAX_TOKENS = (16000,)
+OTPREMNICA_PARALELNO = 3
+NAPOR_CITANJA = "low"
+
+
+def _novi_model(model: str) -> bool:
+    """Modeli 5. generacije (Sonnet/Opus 5.x, Fable) — odbijaju `temperature`, a primaju
+    napor razmišljanja (`output_config.effort`). Haiku 4.5 i stariji ostaju na temperature=0."""
+    m = (model or "").lower()
+    return any(k in m for k in ("sonnet-5", "opus-5", "fable"))
+
+
+def _poziv_modela(client, model: str, **kw):
+    """Poziv prilagođen modelu: novi modeli dobiju napor „low" (razmišljanje ostaje
+    adaptivno, BEZ temperature i bez gašenja razmišljanja); stari temperature=0, a ako je
+    odbiju (400) — ponovi bez nje, istim modelom."""
+    kw["model"] = model
+    if _novi_model(model):
+        # SDK 0.40 ne zna parametar output_config → šalje se kroz extra_body
+        return client.messages.create(extra_body={"output_config": {"effort": NAPOR_CITANJA}}, **kw)
+    try:
+        return client.messages.create(temperature=0, **kw)
+    except Exception as e:  # noqa: BLE001
+        if "temperature" not in str(e).lower():
+            raise
+        return client.messages.create(**kw)
 
 
 def _modeli_otpremnica() -> list[str]:
@@ -278,16 +306,9 @@ def _tekst_odgovora(poruka) -> str:
 
 
 def _poziv_otpremnica(client, model: str, sadrzaj: list[dict], max_tokens: int):
-    """Jedan poziv modela. Noviji modeli (npr. Sonnet 5.5) odbijaju `temperature` (400) —
-    tad se poziv ponovi bez njega (prije je zbog toga UVIJEK tiho radio slabiji model)."""
-    kw = dict(model=model, max_tokens=max_tokens, system=SUSTAV_OTPREMNICA,
-              messages=[{"role": "user", "content": sadrzaj}])
-    try:
-        return client.messages.create(temperature=0, **kw)
-    except Exception as e:  # noqa: BLE001
-        if "temperature" not in str(e).lower():
-            raise
-        return client.messages.create(**kw)
+    """Jedan poziv modela za stranicu otpremnice (vidi `_poziv_modela`)."""
+    return _poziv_modela(client, model, max_tokens=max_tokens, system=SUSTAV_OTPREMNICA,
+                         messages=[{"role": "user", "content": sadrzaj}])
 
 
 def _procitaj_stranicu(client, slika: tuple[bytes, str], br: int, ukupno: int) -> tuple[dict, bool]:
@@ -393,15 +414,9 @@ def parsiraj_narudzbu(tekst: str | None, slike: list[tuple[bytes, str]] | None =
     sadrzaj.append({"type": "text", "text": "Izvuci naručene dijelove i vrati JSON."})
     zadnja: Exception | None = None
     for model in _modeli_otpremnica():
-        kw = dict(model=model, max_tokens=4000, system=SUSTAV_NARUDZBA,
-                  messages=[{"role": "user", "content": sadrzaj}])
         try:
-            try:
-                poruka = client.messages.create(temperature=0, **kw)
-            except Exception as e:  # noqa: BLE001 — noviji modeli odbijaju temperature
-                if "temperature" not in str(e).lower():
-                    raise
-                poruka = client.messages.create(**kw)
+            poruka = _poziv_modela(client, model, max_tokens=16000, system=SUSTAV_NARUDZBA,
+                                   messages=[{"role": "user", "content": sadrzaj}])
             return _izvuci_json_otpremnica(_tekst_odgovora(poruka))
         except Exception as e:  # noqa: BLE001
             log.warning("Čitanje narudžbe modelom %s nije uspjelo: %s", model, e)

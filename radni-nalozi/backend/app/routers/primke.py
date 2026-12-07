@@ -182,7 +182,10 @@ def _radi_posao(posao_id: str, slike: list) -> None:
         rez = _procitano(parsiraj_otpremnicu(slike))
         stanje = {"status": "gotovo", "rezultat": rez.model_dump(mode="json")}
     except Exception as e:  # noqa: BLE001
-        stanje = {"status": "greska", "greska": f"AI nije uspio pročitati otpremnicu: {e}"}
+        # `detalj` = izvorna poruka greške (bez hrvatskog uvoda) — ekran je prikazuje i
+        # korisnicima na drugim jezicima, uz preveden uvod (07.12.2026.)
+        stanje = {"status": "greska", "greska": f"AI nije uspio pročitati otpremnicu: {e}",
+                  "detalj": str(e)[:500]}
     with _POSLOVI_LOCK:
         if posao_id in _POSLOVI:
             _POSLOVI[posao_id].update(stanje, ts=time.time())

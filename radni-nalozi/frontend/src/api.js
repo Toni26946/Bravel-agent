@@ -358,7 +358,7 @@ export const api = {
   procitajOtpremnicu: async (fotke) => {
     const s = await zahtjev('/primke/procitaj/start', { method: 'POST', body: { fotke } })
     if (!s.ai) return { ai: false }
-    const kraj = Date.now() + 6 * 60 * 1000
+    const kraj = Date.now() + 10 * 60 * 1000
     let greskeMreze = 0
     while (Date.now() < kraj) {
       await new Promise((r) => setTimeout(r, 2500))
@@ -371,7 +371,11 @@ export const api = {
       }
       greskeMreze = 0
       if (p.status === 'gotovo') return p.rezultat
-      if (p.status === 'greska') throw new Error(trenutniJezikHr() ? (p.greska || tBez('api.otpremnicaGreska')) : tBez('api.otpremnicaGreska'))
+      // Prava poruka greške na SVIM jezicima: preveden uvod + izvorni razlog (07.12.2026.)
+      if (p.status === 'greska') {
+        if (trenutniJezikHr() && p.greska) throw new Error(p.greska)
+        throw new Error(p.detalj ? tBez('api.otpremnicaGreskaDetalj', { detalj: p.detalj }) : tBez('api.otpremnicaGreska'))
+      }
     }
     throw new Error(tBez('api.citanjePredugo'))
   },
