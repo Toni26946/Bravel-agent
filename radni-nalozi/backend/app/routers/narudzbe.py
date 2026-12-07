@@ -660,12 +660,12 @@ _STOP_POSAO = {
 
 
 def _rijeci_posla(tekst) -> set[str]:
-    """Bitne riječi opisa posla, skraćene na korijen (5 slova): „pločica”/„pločice” → „ploci”."""
+    """Bitne riječi opisa posla, skraćene na korijen od 4 slova
+    („lampa”/„lampe”/„lampama” → „lamp”, „pločica”/„pločice” → „ploc”)."""
     import unicodedata
     t = unicodedata.normalize("NFKD", str(tekst or "")).encode("ascii", "ignore").decode().lower()
     t = re.sub(r"\[[^\]]*\]", " ", t)   # „[naručen dio: …]” nije opis posla
-    # korijen: bez završnih samoglasnika pa 5 slova („lampa”/„lampe” → „lamp”)
-    return {(w.rstrip("aeiou") or w)[:5] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
+    return {w[:4] for w in re.findall(r"[a-z]{3,}", t) if w not in _STOP_POSAO}
 
 
 def _kontekst(kat, tekst) -> tuple:
