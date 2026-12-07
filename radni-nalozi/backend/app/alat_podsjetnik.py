@@ -116,13 +116,19 @@ def _tik(db, now: datetime | None = None, hr: datetime | None = None) -> int:
     return len(nove)
 
 
+def _krug() -> int:
+    with SessionLocal() as db:
+        return _tik(db)
+
+
 async def petlja() -> None:
     log.info("Podsjetnik za specijalni alat pokrenut (interval %ss, %s min prije kraja).",
              _INTERVAL, PRIJE_MIN)
     while True:
         try:
-            with SessionLocal() as db:
-                _tik(db)
+            # Baza + push + WhatsApp su sinkroni i znaju trajati sekundama — u zasebnoj niti,
+            # da ne koče aplikaciju (event loop) dok se šalje (tjedni pregled 07.12.2026.).
+            await asyncio.to_thread(_krug)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # ne ruši petlju

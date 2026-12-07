@@ -8,6 +8,7 @@ BACKEND = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND))
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -98,3 +99,20 @@ def test_whatsapp_samo_kad_je_upaljen(monkeypatch):
     assert len(poslano["wa"]) == 1
     assert "Magnet i ogledalo" in poslano["wa"][0]["poruka_override"]
     assert "{url}" in poslano["wa"][0]["poruka_override"]
+
+
+def test_petlja_salje_u_zasebnoj_niti(monkeypatch):
+    """Slanje (push/WhatsApp) ne smije kočiti aplikaciju: krug ide u zasebnoj niti."""
+    import asyncio
+    import threading
+    from app import alat_podsjetnik as ap
+    niti = []
+
+    def krug():
+        niti.append(threading.current_thread())
+        raise asyncio.CancelledError()   # prekini petlju nakon prvog kruga
+
+    monkeypatch.setattr(ap, "_krug", krug)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(ap.petlja())
+    assert niti and niti[0] is not threading.main_thread()
