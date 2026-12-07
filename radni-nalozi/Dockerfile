@@ -4,7 +4,9 @@ WORKDIR /fe
 COPY frontend/package.json frontend/package-lock.json* ./
 RUN npm ci || npm install
 COPY frontend/ ./
-RUN npm run build
+# Živi portal: build. DEMO instanca (fly.demo.toml): build:demo — neutralan naziv i logo.
+ARG FRONTEND_BUILD=build
+RUN npm run ${FRONTEND_BUILD}
 
 # --- 2. Backend + posluživanje frontenda ---
 FROM python:3.11-slim

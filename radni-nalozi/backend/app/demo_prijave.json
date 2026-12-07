@@ -1,0 +1,11 @@
+{
+  "_napomena": "Prijave SAMO za DEMO instancu (radni-nalozi-demo). Javne lozinke, nikad ih ne koristiti na živom portalu.",
+  "korisnici": [
+    {"ime": "Vesna Kralj", "korisnicko_ime": "voditelj", "lozinka": "Demo-voditelj-2026", "uloga": "voditelj", "funkcija": "voditeljica radione"},
+    {"ime": "Davor Šimunović", "korisnicko_ime": "poslovodja", "lozinka": "Demo-poslovodja-2026", "uloga": "poslovodja", "funkcija": "poslovođa"},
+    {"ime": "Ivana Tomljenović", "korisnicko_ime": "skladiste", "lozinka": "Demo-skladiste-2026", "uloga": "skladistar", "funkcija": "skladištarka"},
+    {"ime": "Ivan Horvat", "korisnicko_ime": "mehanicar", "lozinka": "Demo-mehanicar-2026", "uloga": "radnik", "skupine": "motor,servis,dijagnostika"},
+    {"ime": "Tomislav Knežević", "korisnicko_ime": "vozac", "lozinka": "Demo-vozac-2026", "uloga": "vozac"}
+  ],
+  "lozinka_ostalih_mehanicara": "Demo-mehanicar-2026"
+}

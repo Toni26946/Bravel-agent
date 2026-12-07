@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:demo": "vite build --mode demo && node demo/zavrsi.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
