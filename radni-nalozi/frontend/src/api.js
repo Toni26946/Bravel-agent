@@ -175,6 +175,7 @@ export const api = {
   narudzbaNaruceno: (id, b) => zahtjev(`/narudzbe/${id}/naruceno`, { method: 'POST', body: b }),
   procitajNarudzbu: (b) => zahtjev('/narudzbe/procitaj', { method: 'POST', body: b }),   // { tekst, fotke } → AI stavke
   prijedloziNarudzbe: (gb = '') => zahtjev(`/narudzbe/prijedlozi?gb=${encodeURIComponent(gb)}`),
+  artikliZaNarudzbu: (q = '') => zahtjev(`/narudzbe/artikli?q=${encodeURIComponent(q)}`),
   prijedlogSpajanja: (b) => zahtjev('/narudzbe/prijedlog-spajanja', { method: 'POST', body: b }),
   kreirajNalog: (b) => zahtjev('/nalozi', { method: 'POST', body: b }),
   azurirajNalog: (id, b) => zahtjev(`/nalozi/${id}`, { method: 'PATCH', body: b }),

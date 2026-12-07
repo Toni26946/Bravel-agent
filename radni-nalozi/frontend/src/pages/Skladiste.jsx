@@ -245,6 +245,47 @@ export const NACINI = [
 const isoZaDana = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 const praznaBrzaStavka = (gb = '') => ({ gb, skladiste: false, naziv: '', kataloski: '', sifra: null, kolicina: '1', jmj: 'kom', kljuc: Math.random() })
 
+const kolTxt = (v) => String(v ?? '').replace('.', ',')
+// Jedan redak u tražilici: naziv · kataloški · šifra · zadnji dobavljač · zadnja cijena
+function opisArtikla(x, t) {
+  const d = [x.naziv || x.kataloski, x.naziv && x.kataloski ? x.kataloski : null, x.sifra ? `#${x.sifra}` : null,
+    x.dobavljac, x.cijena != null ? eur(x.cijena) : null, x.puta ? t('Skladiste.bnPuta', { n: x.puta }) : null]
+  return d.filter(Boolean).join(' · ')
+}
+
+// Prijedlozi dijelova iz povijesti (primke, narudžbe, ugrađeno) — klik dodaje stavku.
+function PrijedloziDijelova({ lista, gb, onUzmi }) {
+  const { t } = useT()
+  const skupine = gb
+    ? [['gb', t('Skladiste.bnPrijeZaGb', { gb }), 8], ['model', null, 6], ['opce', t('Skladiste.bnCesto'), 4]]
+    : [['skladiste', t('Skladiste.bnNajcesceSkl'), 30]]
+  return (
+    <div className={'bn-prijedlozi' + (gb ? '' : ' bn-pr-skl')}>
+      {skupine.map(([izvor, naslov, max]) => {
+        const l = lista.filter((x) => x.izvor === izvor).slice(0, max)
+        if (!l.length) return null
+        return (
+          <div key={izvor} className="bn-pr-skupina">
+            <div className="meta bn-pr-naslov">{naslov || t('Skladiste.bnIstiModel', { model: l[0].model || '' })}</div>
+            <div className="bn-pr-lista">
+              {l.map((x, j) => (
+                <button key={j} type="button" className={'bn-pr' + (izvor === 'gb' ? ' bn-pr-gb' : '')} onClick={() => onUzmi(x)}
+                  title={opisArtikla(x, t)}>
+                  <span className="bn-pr-naziv">+ {x.naziv || x.kataloski}</span>
+                  <span className="bn-pr-meta">
+                    {[x.sifra ? `#${x.sifra}` : x.kataloski, x.dobavljac, x.cijena != null ? eur(x.cijena) : null,
+                      `${kolTxt(x.kolicina)} ${x.jmj || 'kom'}`].filter(Boolean).join(' · ')}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 function BrzaNarudzba({ onSpremljeno, onOdustani }) {
   const { t } = useT()
   const [dob, setDob] = useState({ naziv: '', sifra: null })
@@ -265,6 +306,12 @@ function BrzaNarudzba({ onSpremljeno, onOdustani }) {
   useEffect(() => { if (ref.current) ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
 
   const postavi = (i, polje, v) => setStavke((s) => s.map((x, j) => (j === i ? { ...x, [polje]: v } : x)))
+  const gbTimer = useRef(null)
+  const gbTipka = (i, v) => {
+    postavi(i, 'gb', v)
+    clearTimeout(gbTimer.current)
+    if (v.trim()) gbTimer.current = setTimeout(() => ucitajPrijedloge(v), 450)
+  }
   const ucitajPrijedloge = (gb) => {
     const k = (gb || '').trim().toUpperCase()
     if (prijedlozi[k] !== undefined) return
@@ -272,9 +319,20 @@ function BrzaNarudzba({ onSpremljeno, onOdustani }) {
     api.prijedloziNarudzbe(k).then((l) => setPrijedlozi((p) => ({ ...p, [k]: Array.isArray(l) ? l : [] }))).catch(() => {})
   }
   useEffect(() => { ucitajPrijedloge('') }, [])
-  const uzmiPrijedlog = (i, x) => {
-    setStavke((s) => s.map((st, j) => (j === i ? { ...st, naziv: x.naziv || '', kataloski: x.kataloski || '', sifra: x.sifra || null, jmj: (x.jmj || 'kom').toLowerCase(), v: (st.v || 0) + 1 } : st)))
+  // Odabrani artikl (prijedlog ili tražilica) → popuni stavku: naziv, šifra, kataloški, jmj,
+  // uobičajena količina; dobavljač iz povijesti ako još nije upisan.
+  const popuniStavku = (st, x) => ({ ...st, naziv: x.naziv || '', kataloski: x.kataloski || '', sifra: x.sifra || null,
+    jmj: (x.jmj || 'kom').toLowerCase(), kolicina: x.kolicina ? String(x.kolicina).replace('.', ',') : st.kolicina, v: (st.v || 0) + 1 })
+  const predloziDobavljaca = (x) => {
     if (!dob.naziv && x.dobavljac) { setDob({ naziv: x.dobavljac, sifra: x.dobavljac_sifra || null }); setDobKljuc((k) => k + 1) }
+  }
+  // Jedan klik = stavka dodana; ispod se odmah otvara nova prazna (isti GB) za sljedeći prijedlog.
+  const uzmiPrijedlog = (i, x) => {
+    setStavke((s) => {
+      const novo = s.map((st, j) => (j === i ? popuniStavku(st, x) : st))
+      return i === s.length - 1 ? [...novo, { ...praznaBrzaStavka(s[i].gb), skladiste: s[i].skladiste }] : novo
+    })
+    predloziDobavljaca(x)
   }
 
   const dodajSliku = async (e) => {
@@ -372,13 +430,14 @@ function BrzaNarudzba({ onSpremljeno, onOdustani }) {
               {s.skladiste
                 ? <button type="button" className="btn sekund mali bn-skl" onClick={() => postavi(i, 'skladiste', false)} title={t('Skladiste.bnNaVozilo')}>📦 {t('Skladiste.skladiste')}</button>
                 : <input className="bn-gb" value={s.gb} placeholder="GB" maxLength={20}
-                    onChange={(e) => postavi(i, 'gb', e.target.value.toUpperCase())} onBlur={() => ucitajPrijedloge(s.gb)} />}
+                    onChange={(e) => gbTipka(i, e.target.value.toUpperCase())} onBlur={() => ucitajPrijedloge(s.gb)} />}
               {!s.skladiste && <button type="button" className="btn sekund mali bn-skl-gumb" onClick={() => { postavi(i, 'skladiste', true); postavi(i, 'gb', '') }} title={t('Skladiste.bnZaSkladiste')}>📦</button>}
               <div className="bn-dio">
                 <Trazilica key={'a' + s.kljuc + '-' + (s.v || 0)} placeholder={t('Skladiste.bnPhDio')} pocetni={s.naziv}
-                  trazi={(q) => api.arossArtikliTrazi(q)}
-                  opis={(x) => `${x.naziv}${x.kataloskiBroj ? ' · ' + x.kataloskiBroj : ''} · ${x.sifra}`}
-                  onPick={(x) => setStavke((st) => st.map((y, j) => (j === i ? { ...y, naziv: x.naziv || '', kataloski: x.kataloskiBroj || '', sifra: x.sifra, jmj: (x.jmj || 'kom').toLowerCase() } : y)))}
+                  trazi={(q) => api.artikliZaNarudzbu(q)}
+                  opis={(x) => opisArtikla(x, t)}
+                  oznaka={(x) => x.naziv || x.kataloski || ''}
+                  onPick={(x) => { setStavke((st) => st.map((y, j) => (j === i ? popuniStavku(y, x) : y))); predloziDobavljaca(x) }}
                   onTipka={(v) => setStavke((st) => st.map((y, j) => (j === i ? { ...y, naziv: v, sifra: null } : y)))} />
               </div>
               <input className="bn-kol" value={s.kolicina} inputMode="decimal" onChange={(e) => postavi(i, 'kolicina', e.target.value.replace(/[^0-9.,]/g, ''))} aria-label={t('skl.kolicina')} />
@@ -386,15 +445,11 @@ function BrzaNarudzba({ onSpremljeno, onOdustani }) {
               {stavke.length > 1 && <button type="button" className="btn sekund mali bn-x" onClick={() => setStavke((st) => st.filter((_, j) => j !== i))}>✕</button>}
             </div>
             <input className="bn-kat" value={s.kataloski} placeholder={t('Skladiste.ndKataloski')} onChange={(e) => postavi(i, 'kataloski', e.target.value)} />
+            {pr === null && !s.naziv && <div className="meta bn-pr-ucitavam">{t('Skladiste.trazim')}</div>}
             {Array.isArray(pr) && pr.length > 0 && !s.naziv && (
-              <div className="bn-prijedlozi">
-                <span className="meta">{s.gb && !s.skladiste ? t('Skladiste.bnPrijeZaGb', { gb: s.gb }) : t('Skladiste.bnCesto')}</span>
-                {pr.slice(0, 6).map((x, j) => (
-                  <button key={j} type="button" className={'btn mali' + (x.za_gb ? '' : ' sekund')} onClick={() => uzmiPrijedlog(i, x)}>
-                    {x.naziv || x.kataloski}{x.kataloski && x.naziv ? <span className="meta"> · {x.kataloski}</span> : null}
-                  </button>
-                ))}
-              </div>
+              <PrijedloziDijelova lista={pr.filter((x) => !stavke.some((y) => y !== s && y.naziv && (y.sifra ? y.sifra === x.sifra : y.naziv === x.naziv)
+                && (y.skladiste ? s.skladiste : y.gb.trim().toUpperCase() === s.gb.trim().toUpperCase())))}
+                gb={s.skladiste ? '' : s.gb.trim()} onUzmi={(x) => uzmiPrijedlog(i, x)} />
             )}
           </div>
         )
@@ -880,7 +935,7 @@ function TrosakPoVozilu() {
 
 // Generička tražilica s padajućim rezultatima (artikl / dobavljač iz Aprossa).
 // onKreiraj(q) — opcionalno: ponudi kreiranje novog zapisa (vrati kreirani objekt).
-function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka }) {
+function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka, oznaka }) {
   const { t } = useT()
   const [q, setQ] = useState(pocetni)
   const [rez, setRez] = useState([])
@@ -912,7 +967,7 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, 
           {radi && <div className="meta" style={{ padding: 8 }}>{t('Skladiste.trazim')}</div>}
           {!radi && rez.length === 0 && <div className="meta" style={{ padding: 8 }}>{t('Skladiste.nemaRezultata')}</div>}
           {rez.map((it, i) => (
-            <div key={i} onClick={() => { onPick(it); setQ(opis(it)); setOpen(false) }}
+            <div key={i} onClick={() => { onPick(it); setQ((oznaka || opis)(it)); setOpen(false) }}
               style={{ padding: '6px 8px', cursor: 'pointer', borderTop: i ? '1px solid var(--line, #eee)' : 'none', fontSize: 13 }}>
               {opis(it)}
             </div>
