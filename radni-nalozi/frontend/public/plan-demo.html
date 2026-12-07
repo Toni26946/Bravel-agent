@@ -319,6 +319,14 @@
   .rad-trazi-x{position:absolute;right:6px;border:0;background:none;color:var(--muted);cursor:pointer;font-size:15px;padding:4px 6px}
   .rad-trazi-n{font-size:12.5px;font-weight:700;color:var(--muted);white-space:nowrap}
   .rad-trazi-n.nema{color:var(--crveno)}
+  /* Polje u plavoj traci (WhatsApp #605): bijelo na plavom, broj pogodaka bijelim slovima */
+  .tabs .rad-trazi.tr-traka{flex:0 1 240px;min-width:170px}
+  .tabs .rad-trazi.tr-traka input{background:#fff;border-color:#fff;color:#1f2937;padding:7px 30px 7px 12px;font-size:13.5px}
+  .tabs .rad-trazi.tr-traka input:focus{border-color:#ffd23f;box-shadow:0 0 0 2px #ffd23f}
+  .tabs .rad-trazi.tr-traka .rad-trazi-x{color:#475569}
+  .tabs .rad-trazi-n{color:#fff}
+  .tabs .rad-trazi-n:empty{display:none}
+  .tabs .rad-trazi-n.nema{color:#ffd23f}
   .rad-row.tr-skriven{display:none}
   .rad-cell.tr-van{opacity:.25}
   .rad-cell.tr-pogodak{outline:3px solid #f59e0b;outline-offset:1px}
@@ -401,6 +409,10 @@
   <button class="tab" data-v="bonus">💶 Klik-bonus</button>
   <button class="tab" data-v="povijest">🕑 Povijest klikanja</button>
   <button type="button" class="tab-dodaj" id="tab-dodaj" onclick="PLAN.dodajIzTrake()" title="Dodaj vozilo (garažni broj) u plan">➕ Dodaj vozilo</button>
+  <!-- 🔎 Pretraga GB/vozača gore u plavoj traci (WhatsApp #605, Veljko): traka ne skrola,
+       pa je polje uvijek pri ruci; upis s druge kartice prebaci na „Radnici". -->
+  <span class="rad-trazi tr-traka"><input id="rad-trazi" type="text" inputmode="search" placeholder="🔎 Traži GB ili vozača" oninput="PLAN.radTrazi(this.value)" autocomplete="off" enterkeyhint="search" aria-label="Traži GB ili vozača"><button type="button" class="rad-trazi-x" id="rad-trazi-x" onclick="PLAN.radTrazi('',true)" title="Makni pretragu" aria-label="Makni pretragu" hidden>✕</button></span>
+  <span class="rad-trazi-n" id="rad-trazi-n"></span>
   <button type="button" class="drzi" id="drzi" title="Drži prstom lijeve ruke, a desnom pomiči zadatak" aria-label="Drži za pomicanje zadataka">✋ Drži</button>
   <button class="tab" data-v="prioritet">🎯 Prioriteti</button>
   <span class="datum" id="datum"></span>
@@ -1153,6 +1165,15 @@
   }
   function postaviRadTrazi(val, fokus){
     _radTrazi=String(val||"");
+    if(_radTrazi.trim() && pogled!=="dash"){
+      var _td=document.querySelector('.tab[data-v="dash"]');
+      if(_td){
+        pogled="dash";
+        try{ sessionStorage.setItem("plan_tab", pogled); }catch(_){}
+        document.querySelectorAll(".tab").forEach(function(t){ t.classList.toggle("akt", t===_td); });
+        render();
+      }
+    }
     if(fokus){ var i=document.getElementById("rad-trazi"); if(i){ i.value=_radTrazi; i.focus(); } }
     primijeniTrazi(true);
   }
@@ -1203,9 +1224,6 @@
       h+='<div class="card" style="color:var(--muted)">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>';
     } else {
       h+='<div class="rad-alati">'+
-         '<span class="rad-trazi"><input id="rad-trazi" type="text" inputmode="search" placeholder="🔎 Traži GB ili vozača" value="'+esc(_radTrazi)+'" oninput="PLAN.radTrazi(this.value)" autocomplete="off" enterkeyhint="search">'+
-           '<button type="button" class="rad-trazi-x" id="rad-trazi-x" onclick="PLAN.radTrazi(\'\',true)" title="Makni pretragu" aria-label="Makni pretragu"'+(_radTrazi?'':' hidden')+'>✕</button></span>'+
-         '<span class="rad-trazi-n" id="rad-trazi-n"></span>'+
          '<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">'+Math.round(_radZoom*100)+'%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>'+
          '</div>';
       // Zadani zadaci lijevo, 💡 prijedlozi desno, između okomita crta (Toni 30.11.2026.).
