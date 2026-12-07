@@ -247,44 +247,119 @@ def _izvuci_json_otpremnica(sirovo: str) -> dict:
         raise
 
 
-def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
-    """Pročitaj jednu ili više stranica otpremnice preko Claude vision.
+# Duga otpremnica (07.12.2026., Laura: 9 stranica, zadnje 2-3 nisu učitane): sve stranice u
+# JEDNOM pozivu daju odgovor dulji od max_tokens → JSON se odreže, a spašavanje odrezanog JSON-a
+# je TIHO bacilo stavke sa zadnjih stranica. Sad se svaka stranica čita ZASEBNO (paralelno),
+# odrezan odgovor se ponovi s većim limitom, a nepročitane stranice se javljaju korisniku.
+OTPREMNICA_MAX_TOKENS = (8000, 16000)   # 1. pokušaj, pa ponovno s većim limitom ako je odrezano
+OTPREMNICA_PARALELNO = 4
 
-    slike: lista (bajtovi, media_type). Više slika = uzastopne stranice istog dokumenta.
-    Koristi jači vizualni model (ANTHROPIC_VISION_MODEL); ako padne, pokuša osnovnim modelom.
-    """
-    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-    sadrzaj: list[dict] = []
-    vise = len(slike) > 1
-    for i, (bajtovi, mt) in enumerate(slike, 1):
-        if vise:
-            sadrzaj.append({"type": "text", "text": f"Stranica {i} od {len(slike)}:"})
-        sadrzaj.append({"type": "image", "source": {
-            "type": "base64", "media_type": mt, "data": base64.standard_b64encode(bajtovi).decode()}})
-    sadrzaj.append({"type": "text", "text": (
-        "Pročitaj cijelu otpremnicu (sve stranice) i vrati tražene podatke kao JSON." if vise
-        else "Pročitaj ovu otpremnicu i vrati tražene podatke kao JSON.")})
 
+def _modeli_otpremnica() -> list[str]:
     modeli: list[str] = []
     if settings.anthropic_vision_model:
         modeli.append(settings.anthropic_vision_model)
     if settings.anthropic_model and settings.anthropic_model not in modeli:
         modeli.append(settings.anthropic_model)  # fallback ako vizualni model nije dostupan
+    return modeli
+
+
+def _tekst_odgovora(poruka) -> str:
+    """Samo tekstualni blokovi odgovora — noviji modeli prije teksta vrate i blok
+    razmišljanja (bez `text`), na kojem je stari `"".join(...)` pucao."""
+    dijelovi = []
+    for b in poruka.content:
+        if getattr(b, "type", "text") != "text":
+            continue
+        t = getattr(b, "text", None)
+        if isinstance(t, str):
+            dijelovi.append(t)
+    return "".join(dijelovi).strip()
+
+
+def _poziv_otpremnica(client, model: str, sadrzaj: list[dict], max_tokens: int):
+    """Jedan poziv modela. Noviji modeli (npr. Sonnet 5.5) odbijaju `temperature` (400) —
+    tad se poziv ponovi bez njega (prije je zbog toga UVIJEK tiho radio slabiji model)."""
+    kw = dict(model=model, max_tokens=max_tokens, system=SUSTAV_OTPREMNICA,
+              messages=[{"role": "user", "content": sadrzaj}])
+    try:
+        return client.messages.create(temperature=0, **kw)
+    except Exception as e:  # noqa: BLE001
+        if "temperature" not in str(e).lower():
+            raise
+        return client.messages.create(**kw)
+
+
+def _procitaj_stranicu(client, slika: tuple[bytes, str], br: int, ukupno: int) -> tuple[dict, bool]:
+    """Pročitaj JEDNU stranicu. Vrati (podaci, potpuno) — potpuno=False ako je odgovor i
+    s većim limitom odrezan (tad su stavke samo do mjesta reza)."""
+    bajtovi, mt = slika
+    sadrzaj: list[dict] = []
+    if ukupno > 1:
+        sadrzaj.append({"type": "text", "text": (
+            f"Ovo je STRANICA {br} od {ukupno} iste otpremnice. Vrati SVE stavke s OVE stranice. "
+            "Zaglavlje (dobavljač, OIB, broj, datum) često piše samo na prvoj stranici — ako ga "
+            "na ovoj nema, vrati null.")})
+    sadrzaj.append({"type": "image", "source": {
+        "type": "base64", "media_type": mt, "data": base64.standard_b64encode(bajtovi).decode()}})
+    sadrzaj.append({"type": "text", "text": "Pročitaj ovu stranicu otpremnice i vrati tražene podatke kao JSON."})
 
     zadnja_greska: Exception | None = None
-    for model in modeli:
+    for model in _modeli_otpremnica():
         try:
-            poruka = client.messages.create(
-                model=model, max_tokens=8000, temperature=0,
-                system=SUSTAV_OTPREMNICA,
-                messages=[{"role": "user", "content": sadrzaj}],
-            )
-            sirovo = "".join(getattr(b, "text", "") for b in poruka.content).strip()
-            return _izvuci_json_otpremnica(sirovo)
+            for max_tok in OTPREMNICA_MAX_TOKENS:
+                poruka = _poziv_otpremnica(client, model, sadrzaj, max_tok)
+                sirovo = _tekst_odgovora(poruka)
+                if getattr(poruka, "stop_reason", None) != "max_tokens":
+                    return _izvuci_json_otpremnica(sirovo), True
+                log.warning("Otpremnica str. %s/%s: odgovor odrezan na %s tokena (%s)", br, ukupno, max_tok, model)
+            return _izvuci_json_otpremnica(sirovo), False
         except Exception as e:  # noqa: BLE001 — probaj sljedeći model
-            log.warning("Čitanje otpremnice modelom %s nije uspjelo: %s", model, e)
+            log.warning("Čitanje otpremnice str. %s/%s modelom %s nije uspjelo: %s", br, ukupno, model, e)
             zadnja_greska = e
     raise zadnja_greska or RuntimeError("Nema dostupnog modela za čitanje otpremnice")
+
+
+def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
+    """Pročitaj jednu ili više stranica otpremnice preko Claude vision.
+
+    slike: lista (bajtovi, media_type). Više slika = uzastopne stranice istog dokumenta.
+    Svaka stranica se čita zasebno (paralelno), pa se spoji: zaglavlje s prve stranice koja ga
+    ima, stavke redom stranica. Uz podatke vraća `stranica_ukupno`, `stranica_procitano` i
+    `stranice_nepotpune` / `stranice_neprocitane` (brojevi stranica) za upozorenje korisniku.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    n = len(slike)
+
+    def jedna(i: int):
+        try:
+            return _procitaj_stranicu(client, slike[i], i + 1, n), None
+        except Exception as e:  # noqa: BLE001
+            return None, e
+
+    with ThreadPoolExecutor(max_workers=max(1, min(OTPREMNICA_PARALELNO, n))) as ex:
+        rezultati = list(ex.map(jedna, range(n)))
+
+    if n and all(r is None for r, _ in rezultati):
+        raise rezultati[-1][1] or RuntimeError("Nijedna stranica nije pročitana")
+
+    out: dict = {"dobavljac": None, "dobavljac_oib": None, "broj_otpremnice": None, "datum": None,
+                 "stavke": [], "stranica_ukupno": n, "stranice_nepotpune": [], "stranice_neprocitane": []}
+    for i, (r, _) in enumerate(rezultati, 1):
+        if r is None:
+            out["stranice_neprocitane"].append(i)
+            continue
+        podaci, potpuno = r
+        if not potpuno:
+            out["stranice_nepotpune"].append(i)
+        for k in ("dobavljac", "dobavljac_oib", "broj_otpremnice", "datum"):
+            if not out[k] and podaci.get(k):
+                out[k] = podaci.get(k)
+        out["stavke"].extend(s for s in (podaci.get("stavke") or []) if isinstance(s, dict))
+    out["stranica_procitano"] = n - len(out["stranice_neprocitane"]) - len(out["stranice_nepotpune"])
+    return out
 
 
 def procijeni_stetu(opis: str, vozilo_opis: str | None = None) -> dict:

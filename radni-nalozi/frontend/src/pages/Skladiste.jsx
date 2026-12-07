@@ -950,6 +950,13 @@ export function SkladistePrimke() {
           sifra: p.stavke[i]?.sifra ?? '',
         })),
       }))
+      // Duga otpremnica: reci koliko je stranica pročitano; ako neka fali — jasno upozorenje.
+      if (r.upozorenje) setGreska(r.upozorenje)
+      else if (r.stranica_ukupno > 1) {
+        setPoruka(t('Skladiste.procitanoStranica', {
+          p: r.stranica_procitano ?? r.stranica_ukupno, u: r.stranica_ukupno, n: (r.stavke || []).length,
+        }))
+      }
     } catch (err) {
       setGreska(err.message)
     } finally {

@@ -130,6 +130,7 @@ export default {
     'Skladiste.saljem': '⏳ Šaljem…',
     'Skladiste.aprossDodjeljuje': 'Apross dodjeljuje broj primke i vraća ga.',
     // Primke
+    'Skladiste.procitanoStranica': '✓ Pročitano {p} od {u} stranica — {n} stavki. Provjeri ih prije spremanja.',
     'Skladiste.premalaRezolucija': 'Slika je premale rezolucije ({dim}) — AI tablicu neće dobro pročitati. Makni tu stranicu (✕), slikaj otpremnicu običnom kamerom mobitela pa je dodaj gumbom „🖼️ Iz galerije".',
     'Skladiste.izGalerije': '🖼️ Iz galerije',
     'Skladiste.duplaOtpremnica': 'Otpremnica {broj} je već upisana ({podaci}).\n\nSpremiti je ipak još jednom?',
@@ -257,6 +258,7 @@ export default {
     'Skladiste.nepovezanaVise': '➕ {n} items are not in Apross — they will be created as new parts when sending (name and catalogue number from the delivery note).',
     'Skladiste.saljem': '⏳ Sending…',
     'Skladiste.aprossDodjeljuje': 'Apross assigns the receipt number and returns it.',
+    'Skladiste.procitanoStranica': '✓ Read {p} of {u} pages — {n} items. Check them before saving.',
     'Skladiste.premalaRezolucija': 'The image resolution is too low ({dim}) — AI will not read the table well. Remove this page (✕), photograph the delivery note with the phone\'s regular camera and add it with the "🖼️ From gallery" button.',
     'Skladiste.izGalerije': '🖼️ From gallery',
     'Skladiste.duplaOtpremnica': 'Delivery note {broj} has already been entered ({podaci}).\n\nSave it once more anyway?',

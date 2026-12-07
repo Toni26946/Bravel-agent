@@ -744,6 +744,9 @@ class OtpremnicaProcitana(BaseModel):
     datum: date | None = None
     stavke: list[PrimkaStavka] = []
     ai: bool = False  # je li AI stvarno obradio slike (False = AI nije dostupan)
+    stranica_ukupno: int | None = None      # koliko je stranica poslano na čitanje
+    stranica_procitano: int | None = None   # koliko ih je pročitano CIJELO
+    upozorenje: str | None = None           # „Pročitano X od Y stranica…" kad nešto fali
 
 
 class PrimkaCreate(BaseModel):

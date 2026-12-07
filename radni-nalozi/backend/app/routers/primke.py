@@ -137,7 +137,27 @@ def _procitano(podaci: dict) -> OtpremnicaProcitana:
         datum=_parse_datum(podaci.get("datum")),
         stavke=_stavke(podaci.get("stavke")),
         ai=True,
+        stranica_ukupno=podaci.get("stranica_ukupno"),
+        stranica_procitano=podaci.get("stranica_procitano"),
+        upozorenje=_upozorenje_stranica(podaci),
     )
+
+
+def _upozorenje_stranica(podaci: dict) -> str | None:
+    """Jasno upozorenje kad neka stranica nije (cijela) pročitana — umjesto tiho izgubljenih stavki."""
+    ukupno = podaci.get("stranica_ukupno")
+    neprocitane = podaci.get("stranice_neprocitane") or []
+    nepotpune = podaci.get("stranice_nepotpune") or []
+    if not ukupno or not (neprocitane or nepotpune):
+        return None
+    dijelovi = []
+    if neprocitane:
+        dijelovi.append("nije pročitana str. " + ", ".join(map(str, neprocitane)))
+    if nepotpune:
+        dijelovi.append("samo djelomično str. " + ", ".join(map(str, nepotpune)))
+    return (f"⚠ Pročitano {podaci.get('stranica_procitano', 0)} od {ukupno} stranica — "
+            + "; ".join(dijelovi) + ". Provjeri stavke s tih stranica ili ih dopiši ručno / "
+            "pročitaj ponovno.")
 
 
 # --- Čitanje u POZADINI ------------------------------------------------------
