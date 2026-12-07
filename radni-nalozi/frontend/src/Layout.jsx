@@ -7,7 +7,7 @@ import { MODULI } from './moduli'
 
 // Jedinstven redoslijed kartica u izborniku — isti za SVE korisnike.
 const NAV_RED = [
-  '/plan', 'grupa:plan',
+  '/plan', '/radiona-3d', 'grupa:plan',
   '/izbornik', '/vozila-u-radu', '/nalozi', '/izasli',
   '/samostalno', '/moja-radiona', '/moj-ucinak', '/prijave',
   'grupa:vozila', 'grupa:skladiste', '/skladiste', '/skladiste/dashboard', '/evidencija',
@@ -158,6 +158,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'voditelj') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
+    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(true))
     tabovi.push(grupaSkladiste())
@@ -171,6 +172,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'poslovodja') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
+    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(false))
     tabovi.push(grupaSkladiste())
@@ -220,7 +222,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
     // '/imenik' isto — odlučuje korisnik.imenik (vlasnik ILI modul).
     // '/slobodni-vozaci' i '/alat-radnika' voditelj/poslovođa vide uvijek (nova kartica — ne skriva se starim popisima modula).
     const uvijekSlobodni = korisnik?.uloga === 'voditelj' || korisnik?.uloga === 'poslovodja'
-    vidljiviTabovi = tabovi.filter((x) => x.do === '/plan' || x.do === '/imenik' || (uvijekSlobodni && (x.do === '/slobodni-vozaci' || x.do === '/alat-radnika')) || !(x.do && kataloskiKljucevi.has(x.do) && !dopusteni.has(x.do)))
+    vidljiviTabovi = tabovi.filter((x) => x.do === '/plan' || x.do === '/imenik' || (x.do === '/radiona-3d' && korisnik?.ai_poslovodja) || (uvijekSlobodni && (x.do === '/slobodni-vozaci' || x.do === '/alat-radnika')) || !(x.do && kataloskiKljucevi.has(x.do) && !dopusteni.has(x.do)))
     // Prisutni = i top-level i djeca grupa (da se modul ne doda duplo kao zasebna kartica).
     const prisutni = new Set()
     vidljiviTabovi.forEach((x) => { if (x.do) prisutni.add(x.do); if (x.djeca) x.djeca.forEach((d) => prisutni.add(d.do)) })

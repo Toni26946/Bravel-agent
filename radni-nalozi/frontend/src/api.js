@@ -395,6 +395,17 @@ export const api = {
     return res.blob()
   },
 
+  // 3D radiona s kamerama — stranica dolazi kao tekst (samo uz prijavu) i ide u okvir
+  radiona3dStranica: async () => {
+    const res = await fetch(BASE + '/api/radiona3d/stranica', {
+      headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+    })
+    if (res.status === 401) { setToken(null); location.href = '/prijava'; throw new Error('Sesija je istekla') }
+    if (res.status === 403) throw new Error('Nemate pristup 3D radioni')
+    if (!res.ok) throw new Error(`3D radiona se nije učitala (${res.status})`)
+    return res.text()
+  },
+
   // Flota OS (GPS) dijagnostika
   flotaStatus: () => zahtjev('/flota/status'),
   flotaProvjeri: () => zahtjev('/flota/provjeri', { method: 'POST' }),
