@@ -40,18 +40,24 @@ export default function SkladisteInventura() {
   const [trazi, setTrazi] = useState('')
   const [sprema, setSprema] = useState(false)
   const sifraRef = useRef(null)
+  // premještanje artikla na drugu policu (Toni 08.12.2026.): „⇄" uz artikl → dodir nove police → „Premjesti"
+  const [premjesta, setPremjesta] = useState(null)       // stavka koja se seli
+  const [zadnjiPomak, setZadnjiPomak] = useState(null)   // za „Poništi premještanje"
+  const izLinka = useRef(false)
   // regali
   const [nacrt, setNacrt] = useState(null)         // regal koji se uređuje (lokalno, prije spremanja)
   const [povijest, setPovijest] = useState([])     // za „Poništi": {v:'nacrt'|'spremljeno'|'obrisano', …}
   const nacrtRef = useRef(null)
   nacrtRef.current = nacrt
+  const premjestaRef = useRef(null)
+  premjestaRef.current = premjesta
 
   const ucitaj = () => api.inventura().then(setPodaci).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [])
   // Raspored je zajednički: tko gleda, sam dobije tuđe izmjene (svake minute i kad se vrati na karticu).
   useEffect(() => {
     const osvjezi = () => {
-      if (document.hidden || nacrtRef.current) return
+      if (document.hidden || nacrtRef.current || premjestaRef.current) return
       api.inventura().then((n) => setPodaci((p) => (JSON.stringify(p) === JSON.stringify(n) ? p : n))).catch(() => {})
     }
     const tmr = setInterval(osvjezi, 60000)
@@ -113,7 +119,50 @@ export default function SkladisteInventura() {
     }
     setPoruka('')
     setOdabrano({ regal_id: o.regal_id, polica: o.polica || 1, leti })
-    setTimeout(() => sifraRef.current?.focus(), 50)
+    if (!premjesta) setTimeout(() => sifraRef.current?.focus(), 50)   // dok se artikl seli, dodir police bira cilj
+  }
+
+  // Poveznice: ?lok=R9-P5 odmah odabere tu policu, ?stavka=<id> odmah započne premještanje tog artikla.
+  useEffect(() => {
+    if (!podaci || izLinka.current) return
+    izLinka.current = true
+    const u = new URLSearchParams(window.location.search)
+    const st = (podaci.stavke || []).find((s) => String(s.id) === u.get('stavka'))
+    if (st) { setPremjesta(st); setOdabrano({ regal_id: st.regal_id, polica: st.polica, leti: true }); return }
+    const m = /^(.+)-P(\d+)$/i.exec(u.get('lok') || '')
+    const r = m && (podaci.regali || []).find((x) => String(x.oznaka).toUpperCase() === m[1].toUpperCase())
+    if (r && +m[2] >= 1 && +m[2] <= r.police) setOdabrano({ regal_id: r.id, polica: +m[2], leti: true })
+  }, [podaci])
+
+  const zapocniPremjestanje = (s) => {
+    setGreska(''); setPoruka(''); setZadnjiPomak(null)
+    setPremjesta(s); setOdabrano({ regal_id: s.regal_id, polica: s.polica, leti: false })
+    setPogled({ vrsta: 'pocetno', t: Date.now() })   // pogled na cijelo skladište, da se vidi kamo
+  }
+  const ciljDrugi = !!premjesta && !!odabrano?.polica
+    && (odabrano.regal_id !== premjesta.regal_id || odabrano.polica !== premjesta.polica)
+  const premjesti = async () => {
+    if (!ciljDrugi || sprema) return
+    setGreska(''); setSprema(true)
+    try {
+      const o = await api.inventuraPremjesti(premjesta.id, { regal_id: odabrano.regal_id, polica: odabrano.polica })
+      setZadnjiPomak({ id: o.stavka.id, prije: o.prije, kol: o.premjesteno, spojeno: o.spojeno, stavka: o.stavka })
+      setPremjesta(null)
+      await ucitaj()
+    } catch (er) { setGreska(er.message) } finally { setSprema(false) }
+  }
+  const ponistiPomak = async () => {
+    const z = zadnjiPomak
+    if (!z || sprema) return
+    setGreska(''); setSprema(true)
+    try {
+      // zbrojeno s postojećim → natrag ide samo premještena količina
+      await api.inventuraPremjesti(z.id, { regal_id: z.prije.regal_id, polica: z.prije.polica, ...(z.spojeno ? { kolicina: z.kol } : {}) })
+      setZadnjiPomak(null)
+      setPoruka(t('Inventura.vraceno', { naziv: z.stavka.naziv, lok: z.prije.lokacija }))
+      setOdabrano({ regal_id: z.prije.regal_id, polica: z.prije.polica, leti: false })
+      await ucitaj()
+    } catch (er) { setGreska(er.message) } finally { setSprema(false) }
   }
 
   const spremi = async (e) => {
@@ -127,7 +176,7 @@ export default function SkladisteInventura() {
       const s = o.stavka
       setPoruka(t('Inventura.spremljeno', { naziv: s.naziv, kol: broj(s.kolicina), jmj: s.jmj, lok: s.lokacija })
         + (o.bilo != null && o.bilo !== s.kolicina ? t('Inventura.bilo', { n: broj(o.bilo) }) : ''))
-      setSifra(''); setKol(''); setArtikl(null)
+      setSifra(''); setKol(''); setArtikl(null); setZadnjiPomak(null)
       await ucitaj()
       sifraRef.current?.focus()
     } catch (er) { setGreska(er.message) } finally { setSprema(false) }
@@ -135,7 +184,11 @@ export default function SkladisteInventura() {
 
   const obrisiStavku = async (s) => {
     if (!window.confirm(t('Inventura.obrisiPitanje', { naziv: s.naziv, lok: s.lokacija }))) return
-    try { await api.inventuraObrisi(s.id); ucitaj() } catch (er) { setGreska(er.message) }
+    try {
+      await api.inventuraObrisi(s.id)
+      setZadnjiPomak(null); if (premjesta?.id === s.id) setPremjesta(null)
+      ucitaj()
+    } catch (er) { setGreska(er.message) }
   }
 
   // --- regali ---
@@ -224,7 +277,7 @@ export default function SkladisteInventura() {
     if (n === nacin) return
     if (prljav) { if (!(await spremiRegal())) return } else setPoruka('')
     setPovijest(bezNacrta)
-    setNacin(n); setNacrt(null); setOdabrano(null); setGreska('')
+    setNacin(n); setNacrt(null); setOdabrano(null); setGreska(''); setPremjesta(null); setZadnjiPomak(null)
     if (n === 'regali') setPogled({ vrsta: 'odozgo', t: Date.now() })   // tlocrt: tako se regali najlakše vuku
   }
 
@@ -247,7 +300,8 @@ export default function SkladisteInventura() {
         <Suspense fallback={<Spinner />}>
           <SkladisteGL soba={podaci.soba} regali={regali3d} brojPoMjestu={brojPoMjestu} odabrano={odabrano}
             nacin={nacin} onOdaberi={(o) => odaberi(o, false)} pogled={pogled}
-            uredi={nacin === 'regali' && nacrt ? (nacrt.id ?? -1) : null} onPomakni={povuceno} />
+            uredi={nacin === 'regali' && nacrt ? (nacrt.id ?? -1) : null} onPomakni={povuceno}
+            izvor={premjesta ? { regal_id: premjesta.regal_id, polica: premjesta.polica } : null} />
         </Suspense>
         <div className="skl3d-gumbi">
           <button className="btn sekund mali" onClick={() => setPogled({ vrsta: 'odozgo', t: Date.now() })}>{t('Inventura.odozgo')}</button>
@@ -261,14 +315,35 @@ export default function SkladisteInventura() {
             {nacrt && <button className="btn mali" disabled={!imaIzmjena} onClick={spremiRegal}>{t('Inventura.spremi')}</button>}
           </div>
         )}
+        {nacin === 'brojanje' && premjesta && (
+          <div className="skl3d-alat">
+            <span className="skl3d-koji">{premjesta.sifra} · {premjesta.lokacija} → {ciljDrugi ? lok(odabrano.regal_id, odabrano.polica) : t('Inventura.dodirniNovu')}</span>
+            <button className="btn mali" disabled={!ciljDrugi || sprema} onClick={premjesti}>{t('Inventura.premjesti')}</button>
+            <button className="btn sekund mali" onClick={() => setPremjesta(null)}>{t('Inventura.odustani')}</button>
+          </div>
+        )}
       </div>
 
       {greska && <div className="greska">{greska}</div>}
       {poruka && <div className="uspjeh" style={{ margin: '8px 0' }}>{poruka}</div>}
+      {nacin === 'brojanje' && zadnjiPomak && !premjesta && (
+        <div className="uspjeh inv-pomak" style={{ margin: '8px 0' }}>
+          <span>
+            {t('Inventura.premjesteno', { naziv: zadnjiPomak.stavka.naziv, od: zadnjiPomak.prije.lokacija, na: zadnjiPomak.stavka.lokacija })}
+            {zadnjiPomak.spojeno ? t('Inventura.premjestenoZbroj', { kol: broj(zadnjiPomak.stavka.kolicina), jmj: zadnjiPomak.stavka.jmj }) : ''}
+          </span>
+          <button className="btn sekund mali" disabled={sprema} onClick={ponistiPomak}>{t('Inventura.ponisti')}</button>
+        </div>
+      )}
 
       {nacin === 'brojanje' ? (
         <>
           <div className="karta" style={{ marginTop: 8 }}>
+            {premjesta && (
+              <p style={{ margin: '0 0 8px' }}>
+                {t('Inventura.premjestas', { naziv: premjesta.naziv, sifra: premjesta.sifra, kol: broj(premjesta.kolicina), jmj: premjesta.jmj, lok: premjesta.lokacija })}
+              </p>
+            )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
               <div style={{ flex: '1 1 140px' }}>
                 <label style={{ marginTop: 0 }}>{t('Inventura.regal')}</label>
@@ -293,6 +368,14 @@ export default function SkladisteInventura() {
               )}
             </div>
 
+            {premjesta ? (
+              <div className="btn-red" style={{ marginTop: 10 }}>
+                <button className="btn" disabled={!ciljDrugi || sprema} onClick={premjesti}>
+                  {t('Inventura.premjesti')}{ciljDrugi ? ` → ${lok(odabrano.regal_id, odabrano.polica)}` : ''}
+                </button>
+                <button className="btn sekund" onClick={() => setPremjesta(null)}>{t('Inventura.odustani')}</button>
+              </div>
+            ) : (<>
             <form onSubmit={spremi} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
               <div style={{ flex: '1 1 140px' }}>
                 <label style={{ marginTop: 0 }}>{t('Inventura.sifra')}</label>
@@ -314,13 +397,14 @@ export default function SkladisteInventura() {
                 : artikl === 'nema' ? <span style={{ color: 'var(--crvena, #c0392b)' }}>{t('Inventura.nemaSifre')}</span>
                 : artikl ? <strong>{artikl.naziv}{artikl.kataloskiBroj ? ` (${artikl.kataloskiBroj})` : ''}</strong> : ''}
             </div>
+            </>)}
           </div>
 
           {odabrano?.polica && (
             <div className="karta" style={{ marginTop: 8 }}>
               <h3 style={{ marginTop: 0 }}>{t('Inventura.naPolici', { lok: lok(odabrano.regal_id, odabrano.polica) })}</h3>
               {naPolici.length === 0 ? <p className="meta">{t('Inventura.praznaPolica')}</p> : naPolici.map((s) => (
-                <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku} />
+                <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku} onPremjesti={zapocniPremjestanje} seli={premjesta?.id === s.id} />
               ))}
             </div>
           )}
@@ -329,7 +413,7 @@ export default function SkladisteInventura() {
             <h3 style={{ marginTop: 0 }}>{t('Inventura.svePrebrojano', { n: stavke.length })}</h3>
             <input style={{ width: '100%', marginBottom: 6 }} value={trazi} onChange={(e) => setTrazi(e.target.value)} placeholder={t('Inventura.trazi')} />
             {filtrirane.slice(0, 300).map((s) => (
-              <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku}
+              <RedStavke key={s.id} s={s} t={t} onObrisi={obrisiStavku} onPremjesti={zapocniPremjestanje} seli={premjesta?.id === s.id}
                 onKlik={() => odaberi({ regal_id: s.regal_id, polica: s.polica }, true)} />
             ))}
           </div>
@@ -411,15 +495,17 @@ export default function SkladisteInventura() {
   )
 }
 
-function RedStavke({ s, t, onObrisi, onKlik }) {
+function RedStavke({ s, t, onObrisi, onKlik, onPremjesti, seli }) {
   return (
-    <div className="inv-red" onClick={onKlik} style={onKlik ? { cursor: 'pointer' } : undefined}>
+    <div className={'inv-red' + (seli ? ' seli' : '')} onClick={onKlik} style={onKlik ? { cursor: 'pointer' } : undefined}>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div><span className="sdr-sifra">{s.sifra}</span> {s.naziv}</div>
         <div className="meta">{s.kataloski ? `${s.kataloski} · ` : ''}{s.upisao || ''}</div>
       </div>
       <span className="inv-lok">{s.lokacija}</span>
       <strong style={{ whiteSpace: 'nowrap' }}>{broj(s.kolicina)} {s.jmj}</strong>
+      <button className="btn sekund mali" title={t('Inventura.premjestiNaslov')} aria-label={t('Inventura.premjestiNaslov')}
+        onClick={(e) => { e.stopPropagation(); onPremjesti(s) }}>⇄</button>
       <button className="btn sekund mali" title={t('Inventura.obrisi')} onClick={(e) => { e.stopPropagation(); onObrisi(s) }}>✕</button>
     </div>
   )

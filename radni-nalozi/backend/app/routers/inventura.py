@@ -130,6 +130,54 @@ def upisi(p: StavkaIn, db: Session = Depends(get_db), korisnik: Korisnik = Depen
     return {"stavka": _stavka_out(s), "bilo": bilo}
 
 
+class PremjestiIn(BaseModel):
+    regal_id: int
+    polica: int = Field(ge=1, le=20)
+    kolicina: float | None = Field(default=None, ge=0, le=1_000_000)   # None = sve što je na polici
+
+
+@router.put("/stavke/{sid}/premjesti")
+def premjesti(sid: int, p: PremjestiIn, db: Session = Depends(get_db), korisnik: Korisnik = Depends(skladiste)):
+    """Premjesti prebrojani artikl na drugu policu (Toni 08.12.2026.). Ako je isti artikl već
+    na toj polici, količine se zbroje. Uz `kolicina` seli se samo dio (ostatak ostaje gdje je
+    bio) — time aplikacija i poništava premještanje koje je zbrojeno s postojećim."""
+    s = db.get(InventuraStavka, sid)
+    if not s:
+        raise HTTPException(status_code=404, detail="Stavka ne postoji.")
+    r = db.get(SkladisteRegal, p.regal_id)
+    if not r:
+        raise HTTPException(status_code=404, detail="Regal ne postoji.")
+    if p.polica > r.police:
+        raise HTTPException(status_code=400, detail=f"Regal {r.oznaka} ima {r.police} polica.")
+    if p.kolicina is not None and p.kolicina > s.kolicina + 1e-9:
+        raise HTTPException(status_code=400, detail=f"Na polici je samo {s.kolicina:g} {s.jmj}.")
+    prije = {"regal_id": s.regal_id, "polica": s.polica,
+             "lokacija": f"{s.regal.oznaka}-P{s.polica}" if s.regal else None}
+    if (s.regal_id, s.polica) == (r.id, p.polica):
+        return {"stavka": _stavka_out(s), "prije": prije, "premjesteno": 0, "spojeno": False}
+    kol = s.kolicina if p.kolicina is None else min(p.kolicina, s.kolicina)
+    cijela = p.kolicina is None or p.kolicina >= s.kolicina - 1e-9
+    cilj = db.query(InventuraStavka).filter_by(sifra=s.sifra, regal_id=r.id, polica=p.polica).first()
+    spojeno = cilj is not None
+    if cilj is None and cijela:
+        s.regal_id, s.polica, s.upisao = r.id, p.polica, korisnik.ime
+        cilj = s
+    else:
+        if cilj is None:
+            cilj = InventuraStavka(sifra=s.sifra, naziv=s.naziv, kataloski=s.kataloski, jmj=s.jmj,
+                                   regal_id=r.id, polica=p.polica, kolicina=0)
+            db.add(cilj)
+        cilj.kolicina = round(cilj.kolicina + kol, 4)
+        cilj.upisao = korisnik.ime
+        if cijela:
+            db.delete(s)
+        else:
+            s.kolicina = round(s.kolicina - kol, 4)
+    db.commit()
+    db.refresh(cilj)
+    return {"stavka": _stavka_out(cilj), "prije": prije, "premjesteno": kol, "spojeno": spojeno}
+
+
 @router.delete("/stavke/{sid}", status_code=204)
 def obrisi_stavku(sid: int, db: Session = Depends(get_db), _: Korisnik = Depends(skladiste)):
     s = db.get(InventuraStavka, sid)

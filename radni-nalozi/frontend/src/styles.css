@@ -1191,7 +1191,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .inv-strelice { display: flex; flex-wrap: wrap; gap: 6px; }
 .inv-strelice .btn { width: auto; flex: 1 1 90px; }
 .inv-red { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rub, #e5e7eb); }
-.inv-red .btn { width: auto; min-width: 0; padding: 4px 10px; }
+.inv-red .btn { width: auto; min-width: 38px; min-height: 36px; padding: 4px 10px; }
+.inv-red.seli { background: #fff7ed; box-shadow: inset 3px 0 0 #ff7a00; padding-left: 8px; }
+.inv-pomak { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.inv-pomak > span { flex: 1 1 200px; }
+.inv-pomak .btn { width: auto; min-width: 0; }
 .inv-lok { font: 600 12px/1 ui-monospace, Consolas, monospace; padding: 4px 6px; border-radius: 5px; background: #fff1e3; color: #b45309; white-space: nowrap; }
 
 /* 🗺 Karta radione (07.12.2026.) — karta od ruba do ruba, prozorčić: dolje na mobitelu, desno na računalu */

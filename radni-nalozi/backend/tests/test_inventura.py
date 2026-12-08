@@ -78,6 +78,40 @@ def test_regali_uredi_i_zastita(apross):
     inv.obrisi_regal(novi["id"], db=db, _=k)
 
 
+def test_premjesti_artikl(apross):
+    """Artikl se seli na drugu policu; na polici s istim artiklom količine se zbroje, a
+    premještanje dijela količine (poništavanje) vraća stanje kakvo je bilo."""
+    from app.routers import inventura as inv
+    db, k = _db()
+    reg = inv.popis(db=db, _=k)["regali"]
+    r1, r2 = reg[0]["id"], reg[1]["id"]
+    a = inv.upisi(inv.StavkaIn(sifra=27611, regal_id=r1, polica=3, kolicina=4), db=db, korisnik=k)["stavka"]
+    o = inv.premjesti(a["id"], inv.PremjestiIn(regal_id=r2, polica=2), db=db, korisnik=k)
+    assert o["stavka"]["lokacija"] == "R2-P2" and o["stavka"]["id"] == a["id"] and o["stavka"]["kolicina"] == 4
+    assert o["prije"]["lokacija"] == "R1-P3" and o["premjesteno"] == 4 and o["spojeno"] is False
+    # isti artikl već je na ciljnoj polici → zbroji se, izvorna stavka nestaje
+    b = inv.upisi(inv.StavkaIn(sifra=27611, regal_id=r1, polica=1, kolicina=6), db=db, korisnik=k)["stavka"]
+    o = inv.premjesti(b["id"], inv.PremjestiIn(regal_id=r2, polica=2), db=db, korisnik=k)
+    assert o["spojeno"] is True and o["stavka"]["kolicina"] == 10 and o["stavka"]["id"] == a["id"]
+    assert len(inv.popis(db=db, _=k)["stavke"]) == 1
+    # poništavanje: dio količine natrag na staro mjesto
+    v = inv.premjesti(a["id"], inv.PremjestiIn(regal_id=r1, polica=1, kolicina=6), db=db, korisnik=k)
+    assert v["stavka"]["lokacija"] == "R1-P1" and v["stavka"]["kolicina"] == 6 and v["stavka"]["naziv"] == "Grijač"
+    stanje = {s["lokacija"]: s["kolicina"] for s in inv.popis(db=db, _=k)["stavke"]}
+    assert stanje == {"R1-P1": 6, "R2-P2": 4}
+    # ista polica → ništa se ne mijenja; nepostojeća polica i previše količine → greška
+    assert inv.premjesti(a["id"], inv.PremjestiIn(regal_id=r2, polica=2), db=db, korisnik=k)["premjesteno"] == 0
+    with pytest.raises(HTTPException) as e:
+        inv.premjesti(a["id"], inv.PremjestiIn(regal_id=r2, polica=9), db=db, korisnik=k)
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        inv.premjesti(a["id"], inv.PremjestiIn(regal_id=r1, polica=2, kolicina=99), db=db, korisnik=k)
+    assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        inv.premjesti(9999, inv.PremjestiIn(regal_id=r1, polica=2), db=db, korisnik=k)
+    assert e.value.status_code == 404
+
+
 def test_radiona_kljuc():
     from app.routers import inventura as inv
     db, k = _db()
