@@ -1,17 +1,17 @@
-"""Dojava „kamere radione ne daju sliku" (Toni 08.12.2026.: „nek ide u radno vrijeme poruka Bahalu").
+"""Jutarnja dojava „kamere radione ne daju sliku" (Toni 08.12.2026.: „Bahal bi trebao samo dobiti ujutro").
 
 Računalo u uredu šalje stanje kamera hale svakih ~20 s (routers/radiona3d.py, POST /stanje). Kad ono
 ŠALJE, a nijedna kamera ne daje sliku dulje od 10 min, uzrok je u radioni: laptop preko kojeg kamere
 idu van je ugašen ili bez interneta. To može riješiti samo netko tko je tamo, pa poruku dobiva
-poslovođa (`settings.radiona_kamere_dojava_korisnici`) — WhatsApp (isti put kao upozorenje s valjaka)
-i obavijest u aplikaciji.
+Dominik Bahal (`settings.radiona_kamere_dojava_korisnici`) — WhatsApp (isti put kao upozorenje s
+valjaka) i obavijest u aplikaciji.
 
-- Samo u radno vrijeme: pon–pet 7:30–15:00, subota 7:30–14:00, nedjeljom ništa. Kvar koji počne
-  izvan toga javlja se idući radni dan u 7:30 ako još traje.
-- Jedan kvar = jedna poruka na dan; ako kamere samo trepere (rade pa opet stanu), nova poruka ide
-  najranije za 3 sata (poruke se plaćaju).
+- SAMO ujutro, na početku smjene: pon–pet 7:00–7:30, i samo ako kamere TADA ne daju sliku.
+  Kvar koji nastane ili se popravi tijekom dana ne javlja se nikome.
+- Najviše JEDNA poruka na dan, bez ponavljanja.
 - Kad računalo u uredu NE šalje, ne zna se rade li kamere → ne javlja se ništa (to u radioni ne
   može nitko popraviti).
+- NE širiti (drugi primatelji, više poruka, drugo doba dana) bez Tonijevog izričitog odobrenja.
 
 Radi u pozadini (asyncio petlja), kao podsjetnik za alat.
 """
@@ -31,8 +31,8 @@ log = logging.getLogger("radiona_kamere")
 _INTERVAL = 60            # provjera svake minute
 URED_SVJEZE_S = 180       # stanje starije od ovoga = računalo u uredu ne šalje → ne zna se
 BEZ_SLIKE_S = 600         # koliko dugo nijedna kamera ne daje sliku prije poruke
-RAZMAK_S = 3 * 3600       # novi kvar isti dan: najranije ovoliko nakon zadnje poruke
-POCETAK = (7, 30)         # od kada se javlja (kraj je kraj smjene: 15 h, subotom 14 h)
+JUTRO_OD = (7, 0)         # jutarnji prozor: početak smjene …
+JUTRO_DO = (7, 30)        # … do ovoga (poslije se taj dan više ne javlja)
 _URL = "/radiona-3d"
 
 
@@ -41,12 +41,9 @@ def _hr_now() -> datetime:
     return hr()
 
 
-def _u_radno_vrijeme(hr: datetime) -> bool:
-    from .kraj_smjene import _kraj_sat
-    kraj = _kraj_sat(hr)
-    if kraj is None:
-        return False
-    return POCETAK <= (hr.hour, hr.minute) and hr.hour < kraj
+def _ujutro(hr: datetime) -> bool:
+    """Jutarnji prozor: pon–pet 7:00–7:30."""
+    return hr.weekday() <= 4 and JUTRO_OD <= (hr.hour, hr.minute) < JUTRO_DO
 
 
 def _mapa():
@@ -130,13 +127,11 @@ def _tik(db, sad: float | None = None, hr: datetime | None = None) -> int:
     if not od:
         d["od"] = od = sad
         _pisi("kamere_dojava.json", d)
-    if sad - od < BEZ_SLIKE_S or not _u_radno_vrijeme(hr):
+    if sad - od < BEZ_SLIKE_S or not _ujutro(hr):
         return 0
     javljeno = d.get("javljeno")
-    if javljeno:
-        javljeno_hr = hr - timedelta(seconds=sad - javljeno)
-        if javljeno_hr.date() == hr.date() and (javljeno >= od or sad - javljeno < RAZMAK_S):
-            return 0
+    if javljeno and (hr - timedelta(seconds=sad - javljeno)).date() == hr.date():
+        return 0          # danas je već javljeno — najviše jedna poruka na dan
     # zapis PRIJE slanja — da se nakon pada usred slanja poruka ne ponovi
     d["javljeno"] = sad
     _pisi("kamere_dojava.json", d)
