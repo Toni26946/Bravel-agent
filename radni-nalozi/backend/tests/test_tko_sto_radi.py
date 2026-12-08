@@ -116,6 +116,44 @@ def test_tijek_radione_i_dijelova():
     assert dij["naruceno"]["broj"] == 1 and dij["stiglo"]["zavrsni"]
 
 
+def test_vrijeme_u_koraku_iz_povijesti_ne_azuriran():
+    """Toni 08.12.2026.: „U radu" pokazivao „1 min" jer je masovna izmjena dirnula `azuriran`.
+    Vrijeme = zadnji ulazak u status (povijest); stavka ima GB (reg), broj, kvar, tko — bez dupliciranja GB-a."""
+    from app.models import PovijestStatusa
+    db = _db()
+    _, akshay, meh = _okolina(db)
+    v = Vozilo(gb="293", registracija="ZG1234AB")
+    db.add(v)
+    db.flush()
+    n = Nalog(broj="RN-9", vozilo_id=v.id, naslov="293", opis="Curi ulje na mjenjaču\nviše", kreirao_id=akshay.id,
+              status=StatusNaloga.u_radu, kreiran=SADA - timedelta(days=20), azuriran=SADA - timedelta(minutes=1))
+    db.add(n)
+    db.flush()
+    db.add_all([
+        PovijestStatusa(nalog_id=n.id, stari_status="otvoren", novi_status="u_radu", promijenio_id=akshay.id,
+                        kreiran=SADA - timedelta(days=10)),
+        PovijestStatusa(nalog_id=n.id, stari_status="u_radu", novi_status="gotov", promijenio_id=akshay.id,
+                        kreiran=SADA - timedelta(days=8)),
+        PovijestStatusa(nalog_id=n.id, stari_status="gotov", novi_status="u_radu", promijenio_id=akshay.id,
+                        kreiran=SADA - timedelta(days=5)),
+    ])
+    op = Operacija(nalog_id=n.id, kategorija="mjenjač")
+    db.add(op)
+    db.flush()
+    z = Zadatak(operacija_id=op.id, opis="brtva", gotovo=False)
+    z.radnici.append(meh)
+    db.add(z)
+    db.commit()
+    rad = {k["kljuc"]: k for k in aktivnost.izracunaj(db, sada=SADA)["tokovi"]["radiona"]}
+    s = rad["u_radu"]["stavke"][0]
+    assert s["od"] == (SADA - timedelta(days=5)).isoformat(timespec="seconds")      # zadnji ulazak, ne azuriran
+    assert s["sati"] == 120.0
+    assert s["gb"] == "293" and s["reg"] == "ZG1234AB" and s["broj"] == "RN-9" and s["nalog_id"] == n.id
+    assert s["kvar"] == "Curi ulje na mjenjaču"                                       # naslov = GB → opis
+    assert s["tko"] == "Ante Mehaničar"
+    assert s["opis"].count("293") == 1
+
+
 def test_zadnje_viden():
     db = _db()
     laura, _, _ = _okolina(db)

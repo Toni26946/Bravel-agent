@@ -1318,9 +1318,23 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .tko-strelica { display: flex; align-items: center; justify-content: center; padding: 0 4px; color: var(--sivo); font-size: 20px; }
 .tko-strelica::before { content: '→'; }
 .tko-osobe { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin-top: 10px; }
+/* Popis stavki koraka (08.12.2026.): mobitel → harmonika odmah ispod kućice; računalo → ispod reda kućica */
+.tko-popis { margin-top: 10px; border: 1px solid #1976d255; border-left: 4px solid #1976d2; border-radius: 10px; padding: 10px; background: #1976d208; }
+.tko-popis-inline { display: none; }
+.tko-strelica-otv { display: none; }
+.tko-stavka { background: var(--karta); border: 1px solid var(--rub); border-left: 4px solid #9aa3b2; border-radius: 10px; padding: 9px 10px; }
+.tko-stavka.kasni { border-left-color: #d32f2f; background: #d32f2f0a; }
+.tko-stavka.klik { cursor: pointer; }
+.tko-stavka.klik:hover { border-color: #1976d2; }
+.tko-stavka.klik:active { background: #1976d214; }
+.tko-vrijeme { white-space: nowrap; font-size: 13px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: #9aa3b222; color: var(--tekst); }
+.tko-vrijeme.kasni { background: #d32f2f; color: #fff; }
 @media (max-width: 760px) {
   .tko-tok { flex-direction: column; }
   .tko-kucica { flex-direction: row; align-items: center; gap: 10px; }
+  .tko-strelica-otv { display: inline; color: #1976d2; font-size: 18px; }
+  .tko-popis-inline { display: block; margin-top: 6px; }
+  .tko-popis-dolje { display: none; }
   .tko-strelica { padding: 2px 0; }
   .tko-strelica::before { content: '↓'; }
   .tko-osobe { grid-template-columns: 1fr; }
