@@ -120,10 +120,18 @@ def ponudi(frm, ime, msg):
     tekst, media_id = _tekst_i_slika(msg)
     if not tekst and not media_id:
         return False
+    tijelo = {"od": frm, "ime": ime, "tekst": tekst, "id": msg.get("id") or "",
+              "slika": bool(media_id), "video": bool(media_id) and _je_video(msg)}
     try:
-        r = requests.post(_URL, timeout=25, headers={"X-Mozak-WA": kljuc()},
-                          json={"od": frm, "ime": ime, "tekst": tekst, "id": msg.get("id") or "",
-                                "slika": bool(media_id), "video": bool(media_id) and _je_video(msg)})
+        # AI nadzornik (08.12.2026.): osoba pod nadzorom → mozak preuzima njen odgovor (ne Telegram)
+        import whatsapp_nadzor
+        nadzor = whatsapp_nadzor.osoba_za(frm)
+        if nadzor:
+            tijelo["nadzor"] = nadzor
+    except Exception:
+        pass
+    try:
+        r = requests.post(_URL, timeout=25, headers={"X-Mozak-WA": kljuc()}, json=tijelo)
         if r.status_code != 200:
             return False
         rez = r.json()

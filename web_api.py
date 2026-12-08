@@ -261,12 +261,34 @@ async def handle_vozac_nalog(request):
             mid = whatsapp_dostava.id_iz_odgovora(res)
             whatsapp_dostava.zapamti(mid, f"nalog vozaču {vozac}", broj)
             _log(f"nalog vozaču {vozac} ({maska}) predan Meti")
+            nadzor = body.get("nadzor") if isinstance(body.get("nadzor"), dict) else None
+            if nadzor and nadzor.get("osoba"):
+                # AI nadzornik: odgovore ove osobe preuzima mozak (agent), ne Telegram
+                import whatsapp_nadzor
+                whatsapp_nadzor.zapamti(broj, nadzor.get("osoba"), poruka)
             return _json({"ok": True, "broj": maska, "kanal": "whatsapp", "id": mid})
         return _json({"ok": False, "broj": maska, "error": whatsapp.opisi_gresku(res)}, status=502)
     except Exception as e:
         _log(f"vozac/nalog GRESKA: {e}")
         monitoring.error("Web API: slanje naloga vozaču nije uspjelo", source="web_api", exc=e)
         return _json({"ok": False, "error": f"Greška: {e}"}, status=500)
+
+
+async def handle_nadzor_osoba(request):
+    """POST /api/nadzor/osoba — Flota OS (AI nadzornik) prijavi osobu pod nadzorom BEZ slanja poruke.
+    Tijelo {"broj", "osoba"}; X-Api-Key. Od tada odgovore s tog broja preuzima mozak (agent), ne
+    Telegram (whatsapp_nadzor). Ne šalje se ništa."""
+    err = _check_key(request)
+    if err is not None:
+        return err
+    try:
+        body = await request.json()
+    except Exception:
+        return _json({"ok": False, "error": "Neispravan JSON."}, status=400)
+    import whatsapp_nadzor
+    if not whatsapp_nadzor.zapamti(body.get("broj"), body.get("osoba")):
+        return _json({"ok": False, "error": "Nedostaje broj ili osoba."}, status=400)
+    return _json({"ok": True})
 
 
 async def handle_wa_posalji_mozak(request):
@@ -607,6 +629,7 @@ def _run():
         app.router.add_get("/privatnost", handle_privatnost)
         app.router.add_post("/twilio/prikolica", handle_twilio_prikolica)
         app.router.add_post("/api/vozac/nalog", handle_vozac_nalog)
+        app.router.add_post("/api/nadzor/osoba", handle_nadzor_osoba)
         app.router.add_post("/api/whatsapp/posalji", handle_wa_posalji_mozak)
         app.router.add_post("/api/whatsapp/obavijest", handle_wa_obavijest_mozak)
         app.router.add_post("/api/whatsapp/slika", handle_wa_slika_mozak)
