@@ -244,6 +244,8 @@ def brza_odluka(tekst, s):
         return ("druga", b)
     if low in _DA:
         return ("da", None)
+    if low in ("ne", "nije", "no", "nope", "ne ne") and s.get("ocekivana") and not s.get("ceka_broj"):
+        return ("druga", None)
     if any(f in low for f in _BEZ):
         return ("bez", None)
     return None
