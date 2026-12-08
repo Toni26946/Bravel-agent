@@ -55,23 +55,47 @@ def granice(sada: datetime | None = None) -> tuple[datetime, datetime, datetime]
     return sada, dan.astimezone(timezone.utc), tjedan.astimezone(timezone.utc)
 
 
+DET = "_det"          # kartica osobe: današnji upisi po vremenu, upisi po danu, parovi za reakciju
+MAX_DNEVNIK = 80
+
+
 class _Brojac:
-    """{kljuc_osobe: {mjera: {danas, tjedan, zadnje}}}"""
+    """{kljuc_osobe: {mjera: {danas, tjedan, zadnje}, "_det": {dnevnik, dani, reakcija}}}"""
 
     def __init__(self, dan: datetime, tjedan: datetime):
         self.dan, self.tjedan, self.po = dan, tjedan, {}
 
-    def dodaj(self, osoba, mjera: str, kada: datetime | None):
+    def _det(self, osoba) -> dict:
+        return self.po.setdefault(osoba, {}).setdefault(DET, {"dnevnik": [], "dani": {}, "reakcija": {}})
+
+    def dodaj(self, osoba, mjera: str, kada: datetime | None, opis: str | None = None):
         kada = utc(kada)
         if osoba is None or kada is None:
             return
-        m = self.po.setdefault(osoba, {}).setdefault(mjera, {"danas": 0, "tjedan": 0, "zadnje": None})
+        d = self._det(osoba)
+        dan_lok = kada.astimezone(_zg()).date().isoformat()
+        d["dani"][dan_lok] = d["dani"].get(dan_lok, 0) + 1
+        if kada >= self.dan and len(d["dnevnik"]) < MAX_DNEVNIK:
+            d["dnevnik"].append({"t": kada.isoformat(timespec="seconds"), "m": mjera,
+                                 "o": " ".join(str(opis or "").split())[:120] or None})
+        if kada < self.tjedan and kada < self.dan - timedelta(days=7):
+            return        # stariji upis služi samo za graf 7 radnih dana
+        m = self.po[osoba].setdefault(mjera, {"danas": 0, "tjedan": 0, "zadnje": None})
         if kada >= self.dan:
             m["danas"] += 1
         if kada >= self.tjedan:
             m["tjedan"] += 1
         if m["zadnje"] is None or kada.isoformat() > m["zadnje"]:
             m["zadnje"] = kada.isoformat(timespec="seconds")
+
+    def reakcija(self, osoba, mjera: str, od: datetime | None, do: datetime | None):
+        """Par (stiglo, riješeno) — Flota iz njih računa prosjek u RADNIM satima."""
+        od, do = utc(od), utc(do)
+        if osoba is None or od is None or do is None or do < od:
+            return
+        r = self._det(osoba)["reakcija"].setdefault(mjera, [])
+        if len(r) < 200:
+            r.append([od.isoformat(timespec="seconds"), do.isoformat(timespec="seconds")])
 
 
 _FLOTA_AUTOR = re.compile(r"\(Flota OS · ([^)]+)\)\s*$")
@@ -157,32 +181,43 @@ def prikapcanje_trenutno(db: Session) -> dict[str, str]:
 
 def izracunaj(db: Session, sada: datetime | None = None) -> dict:
     sada, dan, tjedan = granice(sada)
-    od = min(tjedan, sada - timedelta(days=7))
+    od = min(tjedan, sada - timedelta(days=14))      # 14 dana = graf zadnjih 7 radnih dana
+    od30 = sada - timedelta(days=30)                  # prosječno vrijeme reakcije
     b = _Brojac(dan, tjedan)
     flota = _Brojac(dan, tjedan)      # događaji upisani iz Flota OS-a (servisni račun) → po Flotinom autoru
+    gbt = lambda g: f"GB {g}" if g else "skladište"  # noqa: E731
 
     for p in db.query(Primka).filter(Primka.kreiran >= od).all():
-        b.dodaj(p.kreirao_id, "rn_primke", p.kreiran)
-    for z in db.query(NarudzbaDio).filter(NarudzbaDio.naruceno >= od).all():
-        b.dodaj(z.obradio_id, "rn_narudzbe", z.naruceno)
+        b.dodaj(p.kreirao_id, "rn_primke", p.kreiran, f"primka · {p.dobavljac or ''}")
+    for z in db.query(NarudzbaDio).filter(NarudzbaDio.naruceno >= min(od, od30)).all():
+        if utc(z.naruceno) >= utc(od):
+            b.dodaj(z.obradio_id, "rn_narudzbe", z.naruceno, f"{gbt(z.vozilo_gb)} · {z.naziv}")
+        b.reakcija(z.obradio_id, "rn_narudzbe", z.trazeno, z.naruceno)
     servis_id = {k.id for k in db.query(Korisnik).filter(Korisnik.korisnicko_ime.in_(SERVIS)).all()}
     for d in db.query(DnevnikPrikapcanja).filter(DnevnikPrikapcanja.vrijeme >= od).all():
+        opis = f"{'GB ' + d.kamion_gb + ' + ' if d.kamion_gb else ''}prikolica {d.prikolica_gb} " \
+               f"({getattr(d.vrsta, 'value', d.vrsta)})"
         if d.kreirao_id in servis_id:
             m = _FLOTA_AUTOR.search(d.napomena or "")
             if m:
-                flota.dodaj(m.group(1).strip(), "rn_prikapcanje", d.vrijeme)
+                flota.dodaj(m.group(1).strip(), "rn_prikapcanje", d.vrijeme, opis)
         else:
-            b.dodaj(d.kreirao_id, "rn_prikapcanje", d.vrijeme)
+            b.dodaj(d.kreirao_id, "rn_prikapcanje", d.vrijeme, opis)
     for p in db.query(PovijestPregleda).filter(PovijestPregleda.kreiran >= od).all():
-        b.dodaj(p.korisnik_id, "rn_pregledi", p.kreiran)
+        b.dodaj(p.korisnik_id, "rn_pregledi", p.kreiran, f"GB {p.gb} · {p.polje}")
     for z in db.query(Zaduzenje).filter(Zaduzenje.kreiran >= od).all():
-        b.dodaj(z.kreirao_id, "rn_zaduzenja", z.kreiran)
-    for n in db.query(Nalog).filter(Nalog.kreiran >= od).all():
-        b.dodaj(n.kreirao_id, "rn_nalozi", n.kreiran)
+        b.dodaj(z.kreirao_id, "rn_zaduzenja", z.kreiran, f"{gbt(z.kamion_gb)} · {z.vozac or ''}")
+    prijave = {p.id: p.kreirana for p in db.query(Prijava).filter(Prijava.kreirana >= od30 - timedelta(days=30)).all()}
+    for n in db.query(Nalog).filter(Nalog.kreiran >= min(od, od30)).all():
+        if utc(n.kreiran) >= utc(od):
+            b.dodaj(n.kreirao_id, "rn_nalozi", n.kreiran, f"{n.broj} · GB {_gb(n)} · {n.naslov or ''}")
+        if n.prijava_id in prijave:
+            b.reakcija(n.kreirao_id, "rn_nalozi", prijave[n.prijava_id], n.kreiran)
     for p in db.query(PovijestStatusa).filter(PovijestStatusa.kreiran >= od).all():
-        b.dodaj(p.promijenio_id, "rn_statusi", p.kreiran)
+        b.dodaj(p.promijenio_id, "rn_statusi", p.kreiran,
+                f"{p.nalog.broj if p.nalog else ''} → {p.novi_status}")
     for z in db.query(Zadatak).filter(Zadatak.gotovo.is_(True), Zadatak.zavrseno >= od).all():
-        b.dodaj(z.zavrsio_id, "rn_zadaci", z.zavrseno)
+        b.dodaj(z.zavrsio_id, "rn_zadaci", z.zavrseno, z.opis)
 
     korisnici = []
     for k in db.query(Korisnik).filter(Korisnik.aktivan.is_(True)).all():

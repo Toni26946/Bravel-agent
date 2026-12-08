@@ -79,6 +79,25 @@ def test_brojevi_po_osobi_i_cekanja():
     assert "lozinka" not in tekst and "telefon" not in tekst and "cijena" not in tekst
 
 
+def test_kartica_osobe_dnevnik_dani_reakcija():
+    """Prijedlog D: današnji upisi po vremenu s opisom, broj upisa po danu, parovi za reakciju."""
+    db = _db()
+    _okolina(db)
+    d = aktivnost.izracunaj(db, sada=SADA)
+    po = {k["korisnicko_ime"]: k for k in d["korisnici"]}
+    lau = po["kraljicek.laura"]["mjere"][aktivnost.DET]
+    assert len(lau["dnevnik"]) == 1 and "X" in lau["dnevnik"][0]["o"]      # samo današnja primka
+    assert sum(lau["dani"].values()) == 2                                   # danas + jučer
+    ak = po["akshay"]["mjere"][aktivnost.DET]
+    assert any("filter" in (e["o"] or "") for e in ak["dnevnik"])
+    assert ak["reakcija"]["rn_narudzbe"] == [[(SADA - timedelta(days=1)).isoformat(timespec="seconds"),
+                                             (SADA - timedelta(hours=2)).isoformat(timespec="seconds")]]
+    kar = d["autori_flota"]["Radni nalozi · Karthick"][aktivnost.DET]
+    assert "prikolica 200" in kar["dnevnik"][0]["o"]
+    tekst = str(d).lower()
+    assert "lozinka" not in tekst and "cijena" not in tekst
+
+
 def test_tijek_radione_i_dijelova():
     db = _db()
     _okolina(db)
