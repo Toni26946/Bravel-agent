@@ -39,6 +39,7 @@ import EvidencijaRV from './pages/EvidencijaRV'
 import Plan from './pages/Plan'
 import MojaRadiona from './pages/MojaRadiona'
 import Imenik from './pages/Imenik'
+import TkoStoRadi from './pages/TkoStoRadi'
 import Samostalno from './pages/Samostalno'
 import SlobodniVozaci from './pages/SlobodniVozaci'
 import AlatRadnika from './pages/AlatRadnika'
@@ -136,6 +137,9 @@ export default function App() {
 
       {/* 3D radiona s kamerama — vlasnik, voditelj i poslovođa (uz vlastiti popis kartica: samo ako je dodijeljena) */}
       <Route path="/radiona-3d" element={<Zasticeno uloge={['voditelj', 'poslovodja']}>{(korisnik?.ai_poslovodja || !Array.isArray(korisnik?.moduli) || korisnik.moduli.includes('/radiona-3d')) ? <Radiona3D /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
+
+      {/* 👥 Tko što radi — svi prijavljeni (izračun u Flota OS-u) */}
+      <Route path="/tko-sto-radi" element={<Zasticeno><TkoStoRadi /></Zasticeno>} />
 
       {/* Imenik telefona (samo čitanje, iz Flota OS-a) — vlasnik ILI tko ima modul '/imenik' */}
       <Route path="/imenik" element={<Zasticeno>{korisnik?.imenik ? <Imenik /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />

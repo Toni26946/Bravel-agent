@@ -148,6 +148,8 @@ class Korisnik(Base):
     # Jezik koji je korisnik odabrao (aplikacija / mehaničarska poveznica) — na njemu mu idu
     # i push/WhatsApp obavijesti (Toni 07.12.2026.). None = hrvatski.
     jezik: Mapped[str | None] = mapped_column(String(5), nullable=True)
+    # Kad je korisnik zadnji put otvorio aplikaciju (kartica „Tko što radi", 08.12.2026.).
+    zadnje_viden: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

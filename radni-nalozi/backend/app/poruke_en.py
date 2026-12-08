@@ -14,6 +14,8 @@ EN: dict[str, str] = {
     "Nemate ovlasti za ovu radnju": "You are not allowed to do this",
     "Nemate pristup AI Poslovođi": "You do not have access to the AI Foreman",
     "Nemate pristup imeniku": "You do not have access to the phone book",
+    "Veza s Flota OS-om nije postavljena": "The connection to Flota OS is not set up",
+    "Flota OS trenutno nije dostupan": "Flota OS is not available at the moment",
     "Nemate pristup Planu radione": "You do not have access to the Workshop plan",
     "Not found": "Not found",
     "Frontend nije izgrađen": "The app is not built",

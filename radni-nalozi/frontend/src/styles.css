@@ -1287,3 +1287,20 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .cij-dob-glava { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
 .cij-uvoz label { display: block; }
 .cij-dob-glava > span { white-space: nowrap; }
+
+/* 👥 Tko što radi — dijagram tijeka: kućice lijevo→desno, na mobitelu odozgo prema dolje */
+.tko-tok { display: flex; align-items: stretch; gap: 0; }
+.tko-kucica { flex: 1; min-width: 0; text-align: left; cursor: pointer; color: var(--tekst); border: 2px solid var(--rub);
+  border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; font: inherit; }
+.tko-strelica { display: flex; align-items: center; justify-content: center; padding: 0 4px; color: var(--sivo); font-size: 20px; }
+.tko-strelica::before { content: '→'; }
+.tko-tz { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.tko-osobe { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin-top: 10px; }
+@media (max-width: 760px) {
+  .tko-tok { flex-direction: column; }
+  .tko-kucica { flex-direction: row; align-items: center; gap: 10px; }
+  .tko-strelica { padding: 2px 0; }
+  .tko-strelica::before { content: '↓'; }
+  .tko-osobe { grid-template-columns: 1fr; }
+  .tko-tz { grid-template-columns: 1fr; }
+}
