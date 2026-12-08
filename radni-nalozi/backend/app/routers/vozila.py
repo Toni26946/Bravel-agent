@@ -828,6 +828,26 @@ def michelin_povijest(gb: str, _: Korisnik = Depends(_michelin_ovlast), db: Sess
     return michelin.povijest(db, gb)
 
 
+class MichelinOznakaUnos(BaseModel):
+    ugovor: bool | None = None
+
+
+@router.patch("/pregledi/{gb}/michelin")
+def pregledi_michelin(gb: str, podaci: MichelinOznakaUnos,
+                      korisnik: Korisnik = Depends(_pregledi_ovlast), db: Session = Depends(get_db)):
+    """🛞 Michelin DA/NE izravno iz Pregleda vozila (Toni 08.12.2026.: „stavi u Pregled vozila da
+    se vidi gdje je i da se može mijenjati"). Isti zapis kao kartica Michelin ugovor (jedan izvor);
+    mijenja se SAMO oznaka — broj ugovora, od–do i napomena ostaju kakvi jesu."""
+    g = michelin.norm_gb(gb)
+    st = michelin.zapis(db.get(MichelinUgovor, g)) or {}
+    try:
+        z, promijenjeno = michelin.postavi(db, g, podaci.ugovor, st.get("broj"), st.get("od"), st.get("do"),
+                                           st.get("napomena"), autor=korisnik.ime)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"gb": g, **z, "promijenjeno": promijenjeno}
+
+
 @router.post("/michelin/uvoz")
 def michelin_uvoz(podaci: MichelinUvoz, _: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
     """Jednokratni prijenos iz Flota OS-a (zapisi + dnevnik); postojeće u RN-u se ne gazi."""

@@ -955,6 +955,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .pv-odjava { margin-top: 4px; padding: 2px 6px; font-size: 11px; font-weight: 600; width: auto;
   background: transparent; color: var(--sivo); border: 1px solid var(--rub, #ccc); border-radius: 6px; cursor: pointer; }
 .pv-odjava:hover { color: var(--crvena, #c0392b); border-color: currentColor; }
+/* 🛞 Michelin DA/NE u Pregledima vozila (08.12.2026.) — izbornik ispod GB-a, sprema odmah */
+.pv-mich { display: block; margin: 4px 0 0; padding: 2px 4px; font-size: 11px; font-weight: 700; width: auto;
+  max-width: 100%; border: 1px solid var(--rub, #ccc); border-radius: 6px; background: #fff; color: var(--sivo); cursor: pointer; }
+.pv-mich.mu-da { color: #1d4ed8; border-color: #93b4f5; background: #eef3fe; }
+.pv-mich.mu-ne { color: #6b7280; }
 .pv-cel { cursor: pointer; min-width: 86px; line-height: 1.15; }
 .pv-istek { font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-dana { font-size: 10.5px; }
