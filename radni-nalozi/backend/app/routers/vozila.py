@@ -363,6 +363,46 @@ async def prikapcanje_trenutno(
     return _trenutno(db, zad)
 
 
+class VozacKamionaUnos(BaseModel):
+    kamion_gb: str
+    vrsta: str = "stalno"          # stalno | privremeno | bez
+    vozac: str | None = None
+    potvrdi: bool = False          # vozač je već na drugom kamionu — spremi svejedno
+
+
+@router.get("/vozaci-izbor")
+async def vozaci_izbor(_: Korisnik = Depends(prikapcanje_pristup)) -> dict:
+    """Ponuda za padajući izbornik vozača na popisu prikapčanja (Toni 08.12.2026.): aktivni
+    vozači iz Flotine evidencije djelatnika, uz svakoga kamion na kojem je."""
+    v = await flota.vozaci_izbor()
+    if v is None:
+        raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
+    return {"vozaci": v}
+
+
+@router.put("/vozac-kamiona")
+async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(voditelj_ili_poslovodja)) -> dict:
+    """Odabir vozača kamiona iz padajućeg izbornika → zaduženje u Flota OS-u (jedini izvor vozač ↔
+    kamion), s poviješću i autorom. 409 = vozač je već na drugom kamionu (treba potvrda)."""
+    if podaci.vrsta not in ("stalno", "privremeno", "bez"):
+        raise HTTPException(status_code=400, detail="Vrsta mora biti stalno, privremeno ili bez")
+    # privremeno bez imena = makni zamjenu (ostaje stalni vozač)
+    if podaci.vrsta == "stalno" and not (podaci.vozac or "").strip():
+        raise HTTPException(status_code=400, detail="Odaberi vozača")
+    kod, tijelo = await flota.spremi_zaduzenje({
+        "kamion_gb": podaci.kamion_gb, "vrsta": podaci.vrsta,
+        "vozac": (podaci.vozac or "").strip() or None, "potvrdi": podaci.potvrdi,
+        "autor": f"Radni nalozi · {korisnik.ime}"})
+    if kod == 200:
+        return tijelo
+    det = tijelo.get("detail")
+    if kod == 409 and isinstance(det, dict):
+        raise HTTPException(status_code=409, detail={"poruka": det.get("poruka"), "sukobi": det.get("sukobi") or []})
+    if kod == 503:
+        raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
+    raise HTTPException(status_code=400, detail=str(det or "Spremanje u Flota OS nije uspjelo"))
+
+
 def _trenutno(db: Session, zad: dict | None) -> list[dict]:
     svi = (
         db.query(DnevnikPrikapcanja)

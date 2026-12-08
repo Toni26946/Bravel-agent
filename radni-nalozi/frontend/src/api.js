@@ -43,11 +43,18 @@ async function zahtjev(putanja, { method = 'GET', body, form } = {}) {
   }
   if (!res.ok) {
     let poruka = tBez('api.greska', { status: res.status })
+    let detalj = null
     try {
       const j = await res.json()
-      if (j.detail) poruka = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)
+      detalj = j.detail ?? null
+      if (j.detail) poruka = typeof j.detail === 'string' ? j.detail
+        : (j.detail.poruka || JSON.stringify(j.detail))
     } catch (e) { /* ignore */ }
-    throw new Error(poruka)
+    // status i detalj idu uz grešku (npr. 409 sukob vozača nosi popis sukoba)
+    const greska = new Error(poruka)
+    greska.status = res.status
+    greska.detalj = detalj
+    throw greska
   }
   if (res.status === 204) return null
   return res.json()
@@ -138,6 +145,9 @@ export const api = {
     return zahtjev('/vozila/prikapcanje' + (q ? `?${q}` : ''))
   },
   prikapcanjeTrenutno: () => zahtjev('/vozila/prikapcanje/trenutno'),
+  // Vozač na kamionu — padajući izbornik (sprema u Flota OS, 08.12.2026.)
+  vozaciIzbor: () => zahtjev('/vozila/vozaci-izbor'),
+  urediVozacaKamiona: (b) => zahtjev('/vozila/vozac-kamiona', { method: 'PUT', body: b }),
   servisi: () => zahtjev('/vozila/servisi'),
   servisiUvoz: (stavke) => zahtjev('/vozila/servisi/uvoz', { method: 'POST', body: stavke }),
   servisiKmUvoz: (stavke) => zahtjev('/vozila/servisi/km-uvoz', { method: 'POST', body: stavke }),

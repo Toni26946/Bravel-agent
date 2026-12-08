@@ -80,11 +80,12 @@ def test_zadnji_vozac_kamiona_i_prikolice_po_zaduzenju(monkeypatch):
     monkeypatch.setattr(flota, "zadnji_vozac", lambda gb: "Iz Voznji")
     flota._zaduzenja_kes.update(ts=0.0, podaci=flota.mapa_zaduzenja(FLOTA))
     try:
-        m = zadnji_vozaci.za_gbove(db, ["372", "364", "375", "343", "281", "500"])
+        m = zadnji_vozaci.za_gbove(db, ["372", "364", "375", "999", "343", "281", "500"])
     finally:
         _ocisti()
     assert m["372"] == "Kuten Miroslav" and m["364"] == "Sabo Hrvoje"
-    assert m["375"] == "Iz Voznji"            # Flota nema zaduženje → zadnji vozač iz vožnji
+    assert "375" not in m                     # Flota zna kamion, a nema vozača → ni RN ga ne pokazuje
+    assert m["999"] == "Iz Voznji"            # kamion koji Flota ne vodi → zadnji vozač iz vožnji
     assert m["343"] == "Kuten Miroslav"       # prikolica: vozač kamiona po zaduženju, ne „Hozonovic”
     assert m["281"] == "Sabo Hrvoje"
     assert m["500"] == "Vanjski Ivo"          # kamion koji Flota ne zna → upisano ime

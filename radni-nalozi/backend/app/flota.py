@@ -354,6 +354,54 @@ async def vozaci_zaduzenja(svjeze: bool = False) -> dict | None:
     return mapa
 
 
+async def _flota_zahtjev(metoda: str, put: str, **kw) -> httpx.Response:
+    """Jedan poziv Flota OS-a (servisni ključ ili lokalni račun). Mrežna greška → iznimka."""
+    global _token
+    base = settings.flota_api_base.rstrip("/")
+    async with httpx.AsyncClient(base_url=base, timeout=15) as client:
+        if settings.flota_service_key:
+            headers = {"X-Service-Key": settings.flota_service_key}
+        else:
+            if not _token:
+                await _prijava(client)
+            headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+        r = await client.request(metoda, put, headers=headers, **kw)
+        if r.status_code == 401 and not settings.flota_service_key:
+            await _prijava(client)
+            headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+            r = await client.request(metoda, put, headers=headers, **kw)
+        return r
+
+
+async def vozaci_izbor() -> list | None:
+    """Padajući izbornik vozača (Toni 08.12.2026.): aktivni vozači iz Flotine EVIDENCIJE
+    DJELATNIKA s kamionima na kojima su [{ime, kamioni:[{kamion_gb, vrsta}]}]; None = Flota ne odgovara."""
+    try:
+        r = await _flota_zahtjev("GET", "/api/kompozicije/vozaci-izbor")
+        if r.status_code != 200:
+            log.warning("Flota vozači-izbor HTTP %s", r.status_code)
+            return None
+        return (r.json() or {}).get("vozaci") or []
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota vozači-izbor: %s", e)
+        return None
+
+
+async def spremi_zaduzenje(podaci: dict) -> tuple[int, dict]:
+    """Spremi vozača kamiona u Flota OS (zaduženje). Vraća (HTTP status, tijelo odgovora);
+    409 = vozač je već na drugom kamionu (tijelo `detail.sukobi`). Nakon uspjeha keš se osvježi."""
+    try:
+        r = await _flota_zahtjev("POST", "/api/kompozicije/zaduzenje-rn", json=podaci)
+        tijelo = r.json() if r.content else {}
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota spremi zaduženje: %s", e)
+        return 503, {"detail": "Flota OS se trenutno ne javlja — probaj za minutu"}
+    if r.status_code == 200:
+        _zaduzenja_kes.update(ts=0.0)                 # idući dohvat odmah vidi promjenu
+        await vozaci_zaduzenja(svjeze=True)
+    return r.status_code, tijelo if isinstance(tijelo, dict) else {}
+
+
 def vozac_po_zaduzenju(gb) -> tuple[bool, str | None]:
     """Iz keša, bez mreže: (Flota zna kamion?, vozač po zaduženju). Keš puni petlja `nadzor`."""
     mapa = _zaduzenja_kes["podaci"]
