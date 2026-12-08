@@ -228,11 +228,22 @@ function NovaPromjena({ trenutno, parkinzi, onGotovo }) {
 
 // Redak „Trenutno": uz svaku prikačenu prikolicu gumb 🅿️ — otkači je i upiši na kojem
 // je parkingu ostavljena (npr. popravljena prikolica koja se vozi na parking).
+// „Radni nalozi · Karthick Raju (prikapčanje)” → „Karthick Raju”; Flotin autor ostaje kakav jest.
+export function tkoKratko(autor) {
+  return String(autor || '').replace(/^Radni nalozi\s*·\s*/, '').replace(/\s*\((prikapčanje|prikapcanje)\)\s*$/, '').trim()
+}
+
+// Flota piše lokalno vrijeme bez zone („2026-12-08T14:20:05”) → „08.12. 14:20”.
+export function kadaKratko(ts) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(String(ts || ''))
+  return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : ''
+}
+
 function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
   const { t } = useT()
   const { korisnik } = useAuth()
-  // Vozača kamiona mijenjaju voditelj i poslovođa (disponenti); skladištar samo gleda.
-  const smijeVozaca = ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
+  // Vozača kamiona mijenja svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom bude Karthick”).
+  const smijeVozaca = ['voditelj', 'poslovodja', 'skladistar'].includes(korisnik?.uloga)
   const [vozacOtvoren, setVozacOtvoren] = useState(false)
   const [otvoren, setOtvoren] = useState(false)
   const [lok, setLok] = useState('')
@@ -262,6 +273,11 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
           {smijeVozaca && x.kamion_gb && (
             <button className="btn sekund mali no-print" style={{ marginLeft: 6 }} title={t('vozacKam.uredi')}
               aria-label={t('vozacKam.uredi')} onClick={() => { setVozacOtvoren((o) => !o); setOtvoren(false) }}>✎</button>
+          )}
+          {x.vozac_promijenio && (
+            <div className="meta" style={{ fontSize: '0.8em' }}>
+              {t('vozacKam.promijenio', { tko: tkoKratko(x.vozac_promijenio), kada: kadaKratko(x.vozac_promijenjeno) })}
+            </div>
           )}
         </td>
         <td>{x.vrijeme ? datumKratko(x.vrijeme) : '—'}</td>
