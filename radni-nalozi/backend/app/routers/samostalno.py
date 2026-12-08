@@ -24,6 +24,7 @@ from .nalozi import (
     _svi_radnici_gotovi,
     _zaustavi_mjerac,
     _zavrsi_radnika,
+    dio_zavrsen,
 )
 
 router = APIRouter(prefix="/samostalno", tags=["samostalno"])
@@ -111,8 +112,7 @@ def stanje(kao: int | None = None, korisnik: Korisnik = Depends(trenutni_korisni
     svi = db.query(Zadatak).join(Zadatak.radnici).filter(Korisnik.id == k.id).all()
 
     def _ja_gotov(z):   # 2+ radnika: ovaj je svoj dio završio, čeka drugoga
-        zr = next((v for v in z.vremena if v.radnik_id == k.id), None)
-        return zr is not None and zr.gotovo
+        return dio_zavrsen(z, k.id)
 
     otvoreni = [z for z in svi if not z.gotovo and not _ja_gotov(z)
                 and z.operacija.nalog.status != StatusNaloga.zatvoren]

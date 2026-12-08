@@ -29,7 +29,7 @@ from ..poruke import tekst as poruka_tekst
 from ..push import obavijesti_korisnika
 from .nalozi import (
     _aware, _pokreni_mjerac, _zaustavi_mjerac, _SERVISERI, _UREDNICI, _auto_status_naloga,
-    _sljedeci_broj, _sync_povijest, je_serviser, nalog_eager, servis_odradjen,
+    _sljedeci_broj, _sync_povijest, dio_zavrsen, je_serviser, nalog_eager, servis_odradjen,
 )
 
 # Tko se smije dodijeliti na operaciju: mehaničari (rade rukama) + voditelji/poslovođe
@@ -327,6 +327,9 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
                     "mehId": m.id if m else None,
                     "mehovi": [{"id": r.id, "ime": r.ime} for r in z.radnici],
                     "mehIds": [r.id for r in z.radnici],
+                    # Tko je svoj dio već završio i čeka kolegu — NIJE mu u redu (isto kao
+                    # dispečer), pa se ne prikazuje u njegovom retku na kartici Radnici.
+                    "gotoviIds": [r.id for r in z.radnici if dio_zavrsen(z, r.id)],
                     # Vrijeme po svakom mehaničaru (akumulirano + startTs ako trenutno radi).
                     "mehVremena": [{
                         "id": r.id, "ime": r.ime,

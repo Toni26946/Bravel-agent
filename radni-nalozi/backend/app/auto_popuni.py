@@ -89,7 +89,7 @@ def popuni(db: Session) -> list[dict]:
     """Dopuni redove mehaničarima kojima fali posla. Vraća popis dodjela (i commita)."""
     if not ukljuceno(db):
         return []
-    from .routers.nalozi import nalog_eager
+    from .routers.nalozi import dio_zavrsen, nalog_eager
     from .routers.plan import (
         _AKTIVNI, _PREGLED_KAT, _SERVISERI, _SKRIVENI_GB, _gb, _iskustvo_po_kategoriji,
         _je_odsutan, _log, _norm_kat, _radio_po_zadatku,
@@ -160,8 +160,7 @@ def popuni(db: Session) -> list[dict]:
                     for r in z.radnici:
                         if r.id not in ceka:
                             continue
-                        zr = next((v for v in z.vremena if v.radnik_id == r.id), None)
-                        if zr is not None and zr.gotovo:
+                        if dio_zavrsen(z, r.id):
                             continue   # svoj dio završio, čeka drugoga
                         ukupno[r.id] += 1
                         if z.razlog_prekida not in _ODGODJENO:
