@@ -1253,6 +1253,8 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .cij-znak { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2f7; }
 .cij-znak-crveno { background: #fdeaea; color: #b3261e; font-weight: 600; }
 .cij-znak-zeleno { background: #e8f5e9; color: #1b5e20; }
+.cij-znak-cilj { background: #e3f0fc; color: #0b4f8a; font-weight: 600; }
+.cij-povjerljivo { font-size: 12px; color: #b3261e; font-weight: 600; margin: 2px 0 8px; }
 .cij-detalj { border-top: 1px solid #eef0f3; padding: 8px 12px 12px; background: #fafbfc; }
 .cij-podnaslov { font-weight: 600; font-size: 14px; margin: 8px 0 4px; }
 .cij-tablica-omot { overflow-x: auto; }

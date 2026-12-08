@@ -164,6 +164,74 @@ def test_izvoz_xlsx():
     _primka(db, k, "FRENUM", date(2026, 11, 3), [{"artikl": "Pločice (29087)", "kolicina": 1, "cijena": 90.0}])
     r = izvoz(q="", _=None, db=db)
     wb = load_workbook(io.BytesIO(r.body))
-    assert wb.sheetnames == ["Dijelovi", "Povijest", "Dobavljači"]
+    assert wb.sheetnames == ["Dijelovi", "Povijest", "Dobavljači", "Napomena"]
+    assert "POVJERLJIVO" in wb["Napomena"]["A1"].value
     assert wb["Dijelovi"]["N2"].value == 11.1   # Ciak skuplji %
     assert wb["Povijest"].max_row == 3
+
+
+def _apross(redovi):
+    # izgled Apross izvoza „artikli po dobavljačima": naslov, zaglavlje, serijski datumi, NV = ukupna vrijednost
+    return [["Ulazi po artiklima"], [],
+            ["Datum", "Dokument", "Kupac / Dobavljač", "Artikl", "NV Ulaza"]] + redovi
+
+
+def test_procjena_jedinicne_cijene():
+    assert round(C._procijeni_jedinicnu([32.1, 96.3, 160.5]), 2) == 32.1
+    assert round(C._procijeni_jedinicnu([96.3, 160.5]), 2) == 32.1
+    assert C._procijeni_jedinicnu([17.0, 23.0]) == 17.0   # nisu višekratnici → najmanja
+
+
+def test_parse_povijest_apross():
+    red = _apross([
+        [46024, "PR-1", "CIAK TRUCK D.O.O. (101)", "FILTER ULJA MANN (HU12140X) (5001)", 96.3],
+        [46030, "PR-2", "CIAK TRUCK D.O.O. (101)", "FILTER ULJA MANN (HU12140X) (5001)", 32.1],
+        [46040, "PR-3", "FRENUM D.O.O. (202)", "FILTER ULJA MANN (HU12140X) (5001)", "48,00"],
+        [46041, "PR-4", "FRENUM D.O.O. (202)", "POVRAT (5002)", -10],
+        [None, None, "Ukupno", None, 176.4],
+        [46050, "PR-5", "PASSAT VILJEVAC (303)", "GUMA (5003)", 100],
+    ])
+    assert C.zaglavlje_povijesti(red)[0] == 2
+    st, presk = C.parse_povijest(red, preskoci=("PASSAT",))
+    assert presk == 3 and len(st) == 3
+    c1 = st[0]
+    assert c1["datum"] == date(2026, 1, 2) and c1["dobavljac"] == "CIAK TRUCK D.O.O." and c1["dobavljac_sifra"] == 101
+    assert c1["artikl_sifra"] == 5001 and c1["kat"] == "HU12140X" and c1["procjena"]
+    assert c1["kolicina"] == 3.0 and c1["cijena"] == 32.1
+    assert st[2]["cijena"] == 48.0 and st[2]["kolicina"] == 1.0
+    # s količinom nema procjene
+    st2, _ = C.parse_povijest([["Datum", "Dobavljač", "Artikl", "Količina", "NV"],
+                               ["05.03.2026", "SKUBA (7)", "LEŽAJ (9)", 4, "100,00"]])
+    assert st2[0]["cijena"] == 25.0 and not st2[0]["procjena"]
+
+
+def test_povijest_u_usporedbi_i_ciljna():
+    db, k = _osnova()
+    red = _apross([
+        [46024, "PR-1", "CIAK TRUCK D.O.O. (101)", "FILTER ULJA MANN (HU12140X) (5001)", 30.0],
+        [46040, "PR-3", "FRENUM D.O.O. (202)", "FILTER ULJA MANN (HU12140X) (5001)", 24.0],
+    ])
+    st, _ = C.parse_povijest(red)
+    C.spremi_povijest(db, st, "artikli.xls", k.id)
+    dd = C.dijelovi(db)
+    assert len(dd) == 1 and dd[0]["dobavljaca"] == 2
+    d = dd[0]
+    assert d["ciak"]["posto"] == 25.0 and d["ciak"]["procjena"]
+    assert d["ciljna"] == 24.0 and d["ciljna_dobavljac"].startswith("FRENUM")
+    cj = C.cjenici(db)
+    assert cj[0]["vrsta"] == "povijest" and cj[0]["stavki"] == 2 and cj[0]["dobavljaca"] == 2
+    # ista kupnja već postoji kao primka (ista šifra, dobavljač, ±10 dana) → ne broji se dvaput
+    _primka(db, k, "FRENUM D.O.O.", date(2026, 1, 20),
+            [{"artikl": "Filter ulja MANN (HU12140X)", "kolicina": 1, "cijena": 24.0, "sifra": 5001}], sifra=202)
+    assert C.dijelovi(db)[0]["kupnji"] == 2
+
+
+def test_ciak_procjena_nespojive_kolicine():
+    # procjena Ciak 300 (paket od 10?) naspram 24 kod drugoga — omjer > 3 → ne uspoređuje se
+    db, k = _osnova()
+    st, _ = C.parse_povijest(_apross([
+        [46024, "PR-1", "CIAK TRUCK (101)", "VIJAK (5009)", 300.0],
+        [46040, "PR-3", "FRENUM (202)", "VIJAK (5009)", 24.0],
+    ]))
+    C.spremi_povijest(db, st, "a.xls", k.id)
+    assert C.dijelovi(db)[0]["ciak"] is None

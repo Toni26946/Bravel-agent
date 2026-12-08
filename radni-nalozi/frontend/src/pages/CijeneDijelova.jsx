@@ -26,6 +26,7 @@ export default function CijeneDijelova() {
   return (
     <Layout naslov={t('Cijene.naslov')} siroko>
       <p className="meta" style={{ marginTop: 0 }}>{t('Cijene.uvod')}</p>
+      <p className="cij-povjerljivo">{t('Cijene.povjerljivo')}</p>
       <div className="cij-kartice">
         {['dijelovi', 'dobavljaci', 'cjenici'].map((k) => (
           <button key={k} type="button" className={'btn mali' + (kartica === k ? '' : ' sekund')} onClick={() => setKartica(k)}>
@@ -93,7 +94,13 @@ function Dijelovi({ t, setGreska }) {
                 </span>
                 {d.ciak && d.ciak.posto > 0 && (
                   <span className="cij-znak cij-znak-crveno">
-                    {t('Cijene.ciakSkuplji', { p: d.ciak.posto.toLocaleString('hr-HR'), c: eur(d.ciak.ciak), d: d.ciak.drugi_dobavljac, o: eur(d.ciak.drugi) })}
+                    {d.ciak.procjena ? '≈ ' : ''}{t('Cijene.ciakSkuplji', { p: d.ciak.posto.toLocaleString('hr-HR'), c: eur(d.ciak.ciak), d: d.ciak.drugi_dobavljac, o: eur(d.ciak.drugi) })}
+                    {d.ciak.procjena ? ` · ${t('Cijene.procjena')}` : ''}
+                  </span>
+                )}
+                {d.ciljna != null && d.dobavljaca >= 2 && (
+                  <span className="cij-znak cij-znak-cilj">
+                    {t('Cijene.ciljna', { c: (d.ciljna_procjena ? '≈ ' : '') + eur(d.ciljna), d: d.ciljna_dobavljac, t: dat(d.ciljna_datum) })}
                   </span>
                 )}
                 {d.ciak && d.ciak.posto <= 0 && <span className="cij-znak cij-znak-zeleno">{t('Cijene.ciakJeftiniji')}</span>}
@@ -139,7 +146,7 @@ function Detalj({ kljuc, t, setGreska, osvjezi }) {
             {d.dobavljaci.map((x) => (
               <tr key={x.kljuc} className={x.tekuca != null && x.tekuca === d.najniza ? 'cij-najbolji' : ''}>
                 <td>{x.ciak ? <strong>{x.dobavljac}</strong> : x.dobavljac}</td>
-                <td>{eur(x.tekuca)}</td>
+                <td>{x.procjena ? '≈ ' : ''}{eur(x.tekuca)}</td>
                 <td>{x.zadnja != null ? `${eur(x.zadnja)} · ${dat(x.zadnji_datum)}` : '–'}</td>
                 <td>{eur(x.najniza)}</td>
                 <td>{x.kupnji}</td>
@@ -154,9 +161,10 @@ function Detalj({ kljuc, t, setGreska, osvjezi }) {
         <div key={i} className="cij-povijest-red">
           <span className="cij-pdatum">{dat(z.datum)}</span>
           <span className="cij-pdob">{z.dobavljac}</span>
-          <span className="cij-pcij">{eur(z.cijena)}</span>
+          <span className="cij-pcij">{z.procjena ? '≈ ' : ''}{eur(z.cijena)}</span>
           <span className="meta">
             {z.izvor === 'cjenik' ? `📄 ${t('Cijene.stCjenik')}${z.izvor_datoteka ? ' · ' + z.izvor_datoteka : ''}`
+              : z.izvor === 'nabava' ? `📊 ${t('Cijene.izApross', { v: eur(z.vrijednost) })}${z.procjena ? ' · ' + t('Cijene.procjenaKol', { n: z.kolicina }) : ''}`
               : `${(z.kolicina ?? '').toLocaleString('hr-HR')} ${z.jedinica || t('Cijene.kom')}`}
             {z.rabat != null && ` · ${t('Cijene.rabat', { r: z.rabat })}`}
             {z.kat && ` · ${z.kat}`}
@@ -216,6 +224,11 @@ function Cjenici({ t, setGreska }) {
 
   const javi = (r) => {
     if (!r.stavki) { setPoruka(t('Cijene.nistaUvezeno')); return }
+    if (r.vrsta === 'povijest') {
+      setPoruka(t('Cijene.uvezenoPovijest', { n: r.stavki, d: r.dobavljaca, od: dat(r.od), do: dat(r.do) })
+        + (r.procjena ? ' ' + t('Cijene.bezKolicine', { n: r.procjena }) : ''))
+      return
+    }
     setPoruka(t('Cijene.uvezeno', { n: r.stavki, d: r.dobavljac }) + (r.preskoceno ? t('Cijene.preskoceno', { n: r.preskoceno }) : '') + (r.nepotpuno ? t('Cijene.nepotpuno') : ''))
   }
 
@@ -245,7 +258,7 @@ function Cjenici({ t, setGreska }) {
   }
 
   const obrisi = async (c) => {
-    if (!window.confirm(t('Cijene.obrisiPitanje', { d: c.dobavljac, n: c.stavki }))) return
+    if (!window.confirm(t('Cijene.obrisiPitanje', { d: c.dobavljac || t('Cijene.povijestNabave'), n: c.stavki }))) return
     try { await api.obrisiCjenik(c.uvoz_id); ucitaj() } catch (err) { setGreska(err.message) }
   }
 
@@ -266,7 +279,7 @@ function Cjenici({ t, setGreska }) {
           </div>
           <div style={{ flex: '2 1 220px' }}>
             <label style={{ marginTop: 0 }}>{t('Cijene.datoteka')}</label>
-            <input ref={inputRef} type="file" accept=".xlsx,.xlsm,.csv,.txt,.pdf,.jpg,.jpeg,.png,.webp"
+            <input ref={inputRef} type="file" accept=".xlsx,.xlsm,.xls,.csv,.txt,.pdf,.jpg,.jpeg,.png,.webp"
               onChange={(e) => setDat(e.target.files?.[0] || null)} style={{ width: '100%' }} />
           </div>
           <button className="btn" type="submit" disabled={radi || !dat_}>{radi ? '…' : t('Cijene.uvezi')}</button>
@@ -277,10 +290,12 @@ function Cjenici({ t, setGreska }) {
       {lista === null ? <Spinner /> : lista.length === 0 ? <p className="meta">{t('Cijene.nemaCjenika')}</p> : lista.map((c) => (
         <div key={c.uvoz_id} className="cij-dob">
           <div className="cij-dob-glava">
-            <strong>{c.dobavljac}</strong>
+            <strong>{c.vrsta === 'povijest' ? `📊 ${t('Cijene.povijestNabave')}` : c.dobavljac}</strong>
             <button type="button" className="btn sekund mali" onClick={() => obrisi(c)}>{t('Cijene.obrisi')}</button>
           </div>
-          <div className="meta">{c.izvor ? c.izvor + ' · ' : ''}{t('Cijene.cjenikRed', { n: c.stavki, d: dat(c.uvezeno) })}{c.vrijedi_od ? ` · ${t('Cijene.vrijediOd')} ${dat(c.vrijedi_od)}` : ''}</div>
+          <div className="meta">{c.izvor ? c.izvor + ' · ' : ''}{t('Cijene.cjenikRed', { n: c.stavki, d: dat(c.uvezeno) })}
+            {c.vrijedi_od ? ` · ${t('Cijene.vrijediOd')} ${dat(c.vrijedi_od)}` : ''}
+            {c.vrsta === 'povijest' ? ` · ${t('Cijene.razdoblje', { od: dat(c.od), do: dat(c.do), d: c.dobavljaca })}` : ''}</div>
         </div>
       ))}
     </>
