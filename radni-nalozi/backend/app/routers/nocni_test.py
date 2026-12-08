@@ -28,6 +28,8 @@ GITHUB_JWKS = GITHUB_IZDAVAC + "/.well-known/jwks"
 PUBLIKA = "bravel-radni-nalozi"
 REPO = "Toni26946/Bravel-agent"
 WORKFLOW = f"{REPO}/.github/workflows/rn-nocni-test.yml@refs/heads/main"
+# Satna provjera nesklada mehaničar ↔ Plan (08.12.2026.) — isti račun, isto samo čitanje.
+WORKFLOWI = (WORKFLOW, f"{REPO}/.github/workflows/rn-nesklad.yml@refs/heads/main")
 TRAJANJE = timedelta(minutes=45)
 # Što test vidi: sve kartice voditelja + Plan, Imenik i Valjci (moduli = allow-lista).
 MODULI = ["/izbornik", "/vozila-u-radu", "/nalozi", "/izasli", "/skladiste", "/skladiste/dashboard",
@@ -52,7 +54,7 @@ def _provjeri_github_token(token: str) -> dict:
 
 def _provjeri_tvrdnje(c: dict) -> dict:
     if (c.get("repository") != REPO or c.get("ref") != "refs/heads/main"
-            or c.get("workflow_ref") != WORKFLOW
+            or c.get("workflow_ref") not in WORKFLOWI
             or c.get("event_name") not in ("schedule", "workflow_dispatch")):
         raise HTTPException(status_code=403, detail="Token nije iz noćnog testa na grani main")
     return c
