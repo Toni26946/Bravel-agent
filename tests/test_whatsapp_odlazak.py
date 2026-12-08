@@ -232,8 +232,10 @@ class TestOdlazak(unittest.TestCase):
 
     def test_zone_i_env(self):
         nazivi = [z["naziv"] for z in wo.zone()]
-        for n in ("Shopping centar", "Brezani", "Radiona", "Bad Soden"):
+        for n in ("Shopping centar", "Brezani", "Radiona", "Bad Soden", "Apital"):
             self.assertIn(n, nazivi)
+        self.assertEqual(wo.zona_za(45.8742, 16.3966), "Apital")
+        self.assertEqual(wo.zona_za(45.8809, 16.3899), "Shopping centar")
         os.environ["WHATSAPP_ODLAZAK_ZONE"] = "Apital=45.90,16.40,300; los"
         self.assertEqual(wo.zona_za(45.9001, 16.4001), "Apital")
 

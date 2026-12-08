@@ -60,7 +60,7 @@ ZADANE_ZONE = [
     {"naziv": "Brezani", "lat": 45.9220, "lon": 16.3348, "r": 250},
     {"naziv": "Radiona", "lat": 45.8758, "lon": 16.4142, "r": 250},
     {"naziv": "Bad Soden", "lat": 50.2713, "lon": 9.3788, "r": 250},
-    # „Apital" — koordinate još nisu potvrđene → dodaje se kroz WHATSAPP_ODLAZAK_ZONE.
+    {"naziv": "Apital", "lat": 45.87421, "lon": 16.396589, "r": 250},  # Toni 08.12.2026. (Google pin)
 ]
 _HISTEREZA_M = 150
 _MAX_PORUKA = 3
