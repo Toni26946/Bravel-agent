@@ -154,6 +154,45 @@ def test_vrijeme_u_koraku_iz_povijesti_ne_azuriran():
     assert s["opis"].count("293") == 1
 
 
+def test_sistemski_upisi_se_ne_broje():
+    """Noćna provjera 08.12.2026.: broje se samo upisi korisnika. „Nalog kreiran" (već je „otvoreni
+    nalog"), automatski status prema zadacima, automatsko otkačivanje i prijenos iz GS se NE broje."""
+    from app.models import PovijestPregleda, PovijestStatusa
+    db = _db()
+    _, akshay, meh = _okolina(db)
+    danas = SADA - timedelta(hours=1)
+    n = db.query(Nalog).filter_by(broj="RN-1").one()
+    db.add_all([
+        PovijestStatusa(nalog_id=n.id, stari_status=None, novi_status="otvoren", napomena="Nalog kreiran",
+                        promijenio_id=akshay.id, kreiran=danas),
+        PovijestStatusa(nalog_id=n.id, stari_status="u_radu", novi_status="gotov",
+                        napomena="Automatski status prema stanju zadataka", promijenio_id=meh.id, kreiran=danas),
+        PovijestStatusa(nalog_id=n.id, stari_status="otvoren", novi_status="otvoren",
+                        napomena="Spojen novi unos (1 operacija) za kamion 433", promijenio_id=akshay.id, kreiran=danas),
+        PovijestStatusa(nalog_id=n.id, stari_status="gotov", novi_status="zatvoren", napomena=None,
+                        promijenio_id=akshay.id, kreiran=danas),                    # ručno → broji se
+        DnevnikPrikapcanja(prikolica_gb="300", kamion_gb="433", vrsta=VrstaDogadaja.otkaceno, kreirao_id=meh.id,
+                           napomena="Automatski otkačeno — kamion 433 preuzeo prikolicu 200", vrijeme=danas),
+        DnevnikPrikapcanja(prikolica_gb="301", vrsta=VrstaDogadaja.otkaceno, kreirao_id=meh.id,
+                           napomena="Spremno (radionica)", vrijeme=danas),
+        DnevnikPrikapcanja(prikolica_gb="302", kamion_gb="433", vrsta=VrstaDogadaja.prikaceno, kreirao_id=meh.id,
+                           vrijeme=danas),                                          # ručno → broji se
+        PovijestPregleda(gb="433", polje="tahograf", izvor="GS PERIODIČKI (prijenos 08.12.2026.)",
+                         korisnik_id=akshay.id, kreiran=danas),
+        PovijestPregleda(gb="433", polje="tahograf", izvor="ekran", korisnik_id=akshay.id, kreiran=danas),
+    ])
+    db.commit()
+    po = {k["korisnicko_ime"]: k["mjere"] for k in aktivnost.izracunaj(db, sada=SADA)["korisnici"]}
+    assert po["akshay"]["rn_statusi"]["danas"] == 1
+    assert po["akshay"]["rn_pregledi"]["danas"] == 1
+    assert "rn_statusi" not in po["ante"]
+    assert po["ante"]["rn_prikapcanje"]["danas"] == 1
+    # dnevnik i broj po danu broje isto (isti broj na „Dan po satima" i u „Pregledu")
+    ak = po["akshay"]
+    danas_mjere = sum(v["danas"] for k, v in ak.items() if k != aktivnost.DET)
+    assert danas_mjere == len(ak[aktivnost.DET]["dnevnik"])
+
+
 def test_zadnje_viden():
     db = _db()
     laura, _, _ = _okolina(db)
