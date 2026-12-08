@@ -403,6 +403,23 @@ export const api = {
     if (!res.ok) throw new Error(`Izvoz nije uspio (${res.status})`)
     return res.blob()
   },
+  // Nabava → Cijene dijelova (08.12.2026.)
+  cijeneDijelovi: (q = '', sve = false) => zahtjev(`/cijene/dijelovi?q=${encodeURIComponent(q)}${sve ? '&sve=true' : ''}`),
+  cijenaDio: (kljuc) => zahtjev(`/cijene/dio?kljuc=${encodeURIComponent(kljuc)}`),
+  cijeneDobavljaci: () => zahtjev('/cijene/dobavljaci'),
+  cijeneSpoji: (a, b) => zahtjev('/cijene/spoji', { method: 'POST', body: { a, b } }),
+  cijeneRazdvoji: (kljuc) => zahtjev('/cijene/razdvoji', { method: 'POST', body: { kljuc } }),
+  cjenici: () => zahtjev('/cijene/cjenici'),
+  obrisiCjenik: (id) => zahtjev(`/cijene/cjenik/${id}`, { method: 'DELETE' }),
+  uveziCjenik: (fd) => zahtjev('/cijene/cjenik', { method: 'POST', form: fd }),
+  cjenikPosao: (id) => zahtjev(`/cijene/cjenik/posao/${id}`),
+  preuzmiCijeneExcel: async (q = '') => {
+    const res = await fetch(BASE + `/api/cijene/izvoz.xlsx?q=${encodeURIComponent(q)}`, {
+      headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},
+    })
+    if (!res.ok) throw new Error(tBez('Cijene.izvozGreska', { status: res.status }))
+    return res.blob()
+  },
   preuzmiPrimkuExcel: async (id) => {
     const res = await fetch(BASE + `/api/primke/${id}/izvoz.xlsx`, {
       headers: getToken() ? { Authorization: `Bearer ${getToken()}` } : {},

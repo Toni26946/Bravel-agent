@@ -1234,3 +1234,37 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .kr-s-uskoro { background: #fff4d6; color: #7a4e00; }
 /* Karta: okrugli „+" (novi nalog) ne smije prekriti prozorčić kamiona */
 body:has(.kr-wrap) .fab-novi { display: none; }
+
+/* Skladište → Cijene dijelova (08.12.2026.) */
+.cij-kartice { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0 10px; }
+.cij-filteri { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 4px; }
+.cij-trazi { flex: 1 1 260px; min-width: 0; }
+.cij-filteri .pos-toggle { font-size: 14px; }
+.cij-dio { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; margin: 8px 0; overflow: hidden; }
+.cij-dio.cij-skuplji { border-left: 5px solid #c62828; }
+.cij-dio-glava { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; padding: 10px 12px; cursor: pointer; font: inherit; color: inherit; }
+.cij-naziv { font-weight: 600; font-size: 15px; }
+.cij-kat { font-family: ui-monospace, monospace; font-size: 13px; background: #eef2f7; padding: 1px 6px; border-radius: 6px; }
+.cij-brand { font-size: 12px; color: #0d47a1; font-weight: 600; }
+.cij-meta { flex-basis: 100%; color: var(--sivo); font-size: 13px; }
+.cij-znak { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #eef2f7; }
+.cij-znak-crveno { background: #fdeaea; color: #b3261e; font-weight: 600; }
+.cij-znak-zeleno { background: #e8f5e9; color: #1b5e20; }
+.cij-detalj { border-top: 1px solid #eef0f3; padding: 8px 12px 12px; background: #fafbfc; }
+.cij-podnaslov { font-weight: 600; font-size: 14px; margin: 8px 0 4px; }
+.cij-tablica-omot { overflow-x: auto; }
+.cij-tablica { border-collapse: collapse; width: 100%; font-size: 13px; }
+.cij-tablica th, .cij-tablica td { padding: 5px 8px; border-bottom: 1px solid #eceff3; text-align: left; white-space: nowrap; }
+.cij-tablica th { color: var(--sivo); font-weight: 600; }
+.cij-tablica tr.cij-najbolji td { background: #e8f5e9; }
+.cij-povijest-red { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed #e6e9ee; font-size: 13px; }
+.cij-pdatum { color: var(--sivo); min-width: 78px; }
+.cij-pdob { font-weight: 600; }
+.cij-pcij { font-weight: 600; color: #0d47a1; }
+.cij-nalog { font-size: 12px; }
+.cij-spoji { margin-top: 10px; }
+.cij-dob { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.cij-dob.cij-dob-ciak { border-left: 5px solid #0d47a1; }
+.cij-dob-glava { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.cij-uvoz label { display: block; }
+.cij-dob-glava > span { white-space: nowrap; }

@@ -424,6 +424,47 @@ def parsiraj_narudzbu(tekst: str | None, slike: list[tuple[bytes, str]] | None =
     raise zadnja or RuntimeError("Nema dostupnog modela")
 
 
+# --- Cjenik dobavljača iz PDF-a / slike (Nabava → Cijene dijelova, 08.12.2026.) ---
+SUSTAV_CJENIK = (
+    "Ti si asistent nabave u servisu teretnih vozila. Dobit ćeš CJENIK ili PONUDU dobavljača "
+    "rezervnih dijelova (PDF ili slika). Izvuci sve artikle s cijenama. Vrati ISKLJUČIVO valjani, "
+    "KOMPAKTAN JSON, bez teksta okolo:\n"
+    '{"dobavljac": string|null, "vrijedi_od": string|null, "stavke": [{"kat": string, "naziv": string|null, '
+    '"brand": string|null, "cijena": number|null, "rabat": number|null, "neto": number|null, "jmj": string|null}]}\n'
+    "Pravila:\n"
+    "- dobavljac: tvrtka koja IZDAJE cjenik/ponudu (NE Bravel d.o.o. — Bravel je kupac). vrijedi_od: datum cjenika DD.MM.GGGG ili null.\n"
+    "- kat: kataloški broj / šifra dijela TOČNO kako piše. Stavke bez kataloškog broja ili šifre izostavi.\n"
+    "- cijena: jedinična cijena BEZ PDV-a u EUR (cjenik/VPC). rabat: postotak popusta ako je naveden (npr. 25). "
+    "neto: jedinična cijena nakon rabata bez PDV-a ako je navedena; inače null.\n"
+    "- Ako su navedene samo cijene S PDV-om, podijeli ih s 1,25.\n"
+    "- Preskoči zaglavlja, zbrojeve, dostavu i uvjete plaćanja. NE izmišljaj artikle ni brojeve.\n"
+    "- U nazivima ne koristi znak dvostrukog navodnika."
+)
+
+
+def parsiraj_cjenik(datoteka: bytes, media_type: str) -> dict:
+    """PDF ili slika cjenika → {dobavljac, vrijedi_od, stavke:[…], nepotpuno}."""
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    b64 = base64.standard_b64encode(datoteka).decode()
+    if media_type == "application/pdf":
+        blok = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
+    else:
+        blok = {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": b64}}
+    sadrzaj = [blok, {"type": "text", "text": "Izvuci sve artikle cjenika i vrati JSON."}]
+    zadnja: Exception | None = None
+    for model in _modeli_otpremnica():
+        try:
+            poruka = _poziv_modela(client, model, max_tokens=16000, system=SUSTAV_CJENIK,
+                                   messages=[{"role": "user", "content": sadrzaj}])
+            out = _izvuci_json_otpremnica(_tekst_odgovora(poruka))
+            out["nepotpuno"] = getattr(poruka, "stop_reason", None) == "max_tokens"
+            return out
+        except Exception as e:  # noqa: BLE001
+            log.warning("Čitanje cjenika modelom %s nije uspjelo: %s", model, e)
+            zadnja = e
+    raise zadnja or RuntimeError("Nema dostupnog modela")
+
+
 # --- Dijelovi potrebni za posao (kad nema povijesti; Toni 07.12.2026.) ---------
 SUSTAV_DIJELOVI_POSLA = (
     "Ti si iskusni skladištar u servisu teretnih vozila (kamioni, tegljači, dizalice za trupce, "

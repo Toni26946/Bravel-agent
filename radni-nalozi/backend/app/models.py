@@ -631,6 +631,44 @@ class ArtiklCijena(Base):
 
 
 # ---------------------------------------------------------------------------
+# Cjenik dobavljača (Nabava → Cijene dijelova, 08.12.2026.) — uvezen iz Excela/CSV-a/PDF-a
+# (npr. ugovorni cjenik Ciaka). Uz povijest cijena iz primki služi za usporedbu dobavljača.
+# Jedan uvoz = isti `uvoz_id`; brisanjem uvoza nestaju sve njegove stavke.
+# ---------------------------------------------------------------------------
+class CjenikStavka(Base):
+    __tablename__ = "cjenik_stavke"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uvoz_id: Mapped[str] = mapped_column(String(40), index=True)
+    dobavljac: Mapped[str] = mapped_column(String(200))
+    dobavljac_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)   # Apross partner
+    kat: Mapped[str] = mapped_column(String(100), index=True)       # normaliziran kataloški broj
+    kat_izvorni: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    naziv: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    brand: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    cijena: Mapped[float | None] = mapped_column(Float, nullable=True)   # cjenik / VPC bez PDV-a (EUR)
+    rabat: Mapped[float | None] = mapped_column(Float, nullable=True)    # %
+    neto: Mapped[float] = mapped_column(Float)                           # cijena nakon rabata, bez PDV-a
+    jmj: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    vrijedi_od: Mapped[date | None] = mapped_column(Date, nullable=True)
+    izvor: Mapped[str | None] = mapped_column(String(300), nullable=True)   # ime datoteke
+    uvezao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    uvezeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
+
+
+# Zamjenski brojevi: dva kataloška broja (ili ključa dijela) su ISTI dio kod različitih
+# dobavljača — korisnik ih spoji na ekranu „Cijene dijelova" pa se cijene uspoređuju.
+class ZamjenskiBroj(Base):
+    __tablename__ = "zamjenski_brojevi"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kljuc_a: Mapped[str] = mapped_column(String(120), index=True)
+    kljuc_b: Mapped[str] = mapped_column(String(120), index=True)
+    kreirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# ---------------------------------------------------------------------------
 # Povijest zamjene dijelova po kamionu (kada i zašto se dio mijenjao)
 # ---------------------------------------------------------------------------
 class ZamjenaDijela(Base):
