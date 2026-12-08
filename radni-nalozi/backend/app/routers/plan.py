@@ -266,6 +266,8 @@ def _zadnji_vozaci(db: Session, nalozi, reg_map: dict) -> dict:
 @router.get("")
 def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     from .dispecer import radi_na as _radi_na
+    if _hitne_u_prioritete(db):   # hitna vozila izvan liste prioriteta → na listu (08.12.2026.)
+        db.commit()
     nalozi = db.query(Nalog).options(*nalog_eager()).filter(Nalog.status.in_(_AKTIVNI)).all()
     nalozi = [n for n in nalozi if _gb(n) not in _SKRIVENI_GB]   # bez internih (RADIONA)
     nalozi.sort(key=lambda n: (
@@ -694,15 +696,32 @@ def _postavi_listu(db: Session, ids: list[int]) -> None:
     nova: dict[int, int] = {}
     for nid in ids:
         nova.setdefault(nid, len(nova))
+    van = []
     for n in db.query(Nalog).filter(Nalog.prioritet_rang.isnot(None)).all():
         if n.id not in nova:
             n.prioritet_rang = None
-            n.plan_hitno = False
+            if n.plan_hitno:
+                van.append(n)
     for nid, i in nova.items():
         n = db.get(Nalog, nid)
         if n:
             n.prioritet_rang = i
+    _skini_hitno(db, van)
     db.flush()
+
+
+def _skini_hitno(db: Session, nalozi) -> None:
+    """Skini oznaku hitno s naloga I s vozila iz iste kompozicije (inače bi je
+    `_hitne_u_prioritete` vratio jer je par i dalje hitan)."""
+    nalozi = [n for n in nalozi if n is not None]
+    if not nalozi:
+        return
+    parovi = _parovi(db, _aktivni_nalozi(db))
+    for n in nalozi:
+        for i in _grupa(n, parovi.get(n.id) or {}):
+            x = db.get(Nalog, i)
+            if x is not None:
+                x.plan_hitno = False
 
 
 def _slozi_prioritete(db: Session) -> None:
@@ -818,6 +837,33 @@ def _postavi_hitno(db: Session, n: Nalog, hitno: bool, na_listu: bool) -> None:
         ids += [i for i in grupa if i not in ids]
         _postavi_listu(db, ids)
     _slozi_prioritete(db)
+
+
+def _hitne_u_prioritete(db: Session) -> bool:
+    """Svaka hitna kompozicija je cijela hitna i na listi prioriteta (Toni 08.12.2026.):
+    hitna vozila koja nisu na listi (npr. označena ranije gumbom HITNO u planu) i njihov
+    par iz kompozicije dodaju se na listu. Granica se ovdje ne provjerava (postojeće stanje).
+    Vraća True ako je nešto promijenjeno (pozivatelj radi commit)."""
+    akt = _aktivni_nalozi(db)
+    hitne = [n for n in akt if n.plan_hitno]
+    if not hitne:
+        return False
+    parovi = _parovi(db, akt)
+    ids = _lista_ids(db)
+    promjena = False
+    for n in hitne:
+        for i in _grupa(n, parovi.get(n.id) or {}):
+            x = db.get(Nalog, i)
+            if x is not None and not x.plan_hitno:
+                x.plan_hitno = True
+                promjena = True
+            if i not in ids:
+                ids.append(i)
+                promjena = True
+    if promjena:
+        _postavi_listu(db, ids)
+        _slozi_prioritete(db)
+    return promjena
 
 
 @router.patch("/prioriteti/{nid}/hitno")
@@ -1245,7 +1291,7 @@ def izbaci_iz_plana(nid: int, _: Korisnik = Depends(_samo_vlasnik), db: Session 
     if not n:
         raise HTTPException(status_code=404, detail="Nalog ne postoji")
     n.plan_rang = None
-    n.plan_hitno = False
+    _skini_hitno(db, [n])   # hitno se skida s cijele kompozicije
     db.commit()
     return {"ok": True, "gb": _gb(n)}
 
@@ -1280,7 +1326,9 @@ def obnovi_nalog(nid: int, korisnik: Korisnik = Depends(_samo_vlasnik), db: Sess
         prioritet=n.prioritet, kreirao_id=korisnik.id, voditelj_id=n.voditelj_id,
         vozac_id=n.vozac_id, status=StatusNaloga.u_radu,
         plan_rang=n.plan_rang, plan_hitno=bool(n.plan_hitno),
+        prioritet_rang=n.prioritet_rang,   # novi nalog preuzima i mjesto na listi prioriteta
     )
+    n.prioritet_rang = None
     db.add(novi)
     db.flush()
     # Preseli NEDOVRŠENE zadatke u novi nalog, grupirane u operaciju iste kategorije
@@ -1337,8 +1385,10 @@ def hitno(nid: int, p: HitnoIn, _: Korisnik = Depends(_samo_vlasnik), db: Sessio
     if not n:
         raise HTTPException(status_code=404, detail="Nalog ne postoji")
     # Hitno vrijedi za cijelu kompoziciju (kamion + prikolica), max 3 kompozicije (08.12.2026.)
-    _postavi_hitno(db, n, p.hitno, na_listu=False)
+    # Isto kao kućica u Prioritetima: hitna kompozicija ide i na listu prioriteta (Toni 08.12.2026.)
+    _postavi_hitno(db, n, p.hitno, na_listu=True)
     db.commit()
+    _popuni_tiho(db)
     return {"ok": True}
 
 
