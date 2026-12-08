@@ -45,6 +45,9 @@ def test_norm_kat_i_naziv():
     assert C.kat_iz_naziva("Disk pločice (13.0460-2796.2)") == ("Disk pločice", "13.0460-2796.2")
     assert C.kat_iz_naziva("Ulje 10W40 (4L)") == ("Ulje 10W40 (4L)", None)   # „4L" nije kataloški
     assert C.pogodi_brand("Filter ulja MANN HU 12 140 x") == "MANN"
+    # KPD oznaka (ista za razne artikle) nije kataloški broj → dio se veže po nazivu
+    assert C.kat_iz_naziva("KONEKTOR EASYCONN 7-PIN ZENSKI (46.72.02)") == ("KONEKTOR EASYCONN 7-PIN ZENSKI", None)
+    assert C.kat_iz_naziva("Semering 50X65X8 (01031878B)")[1] == "01031878B"
 
 
 def test_isti_dio_kod_dva_dobavljaca_ciak_skuplji():

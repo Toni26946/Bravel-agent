@@ -33,6 +33,8 @@ BRANDOVI = (
 )
 
 _RE_ZAGRADA = re.compile(r"\(([^()]+)\)\s*$")
+# Statistička KPD oznaka (npr. SKUBA „46.72.02") — ista za mnogo različitih artikala, nije kat. broj.
+_RE_KPD = re.compile(r"^\s*\d{2}\.\d{2}(\.\d{1,2})?\s*$")
 
 
 def norm_kat(s) -> str:
@@ -49,6 +51,8 @@ def kat_iz_naziva(artikl: str) -> tuple[str, str | None]:
     """„Disk pločice (13.0460-2796.2)" → („Disk pločice", „13.0460-2796.2")."""
     a = str(artikl or "").strip()
     m = _RE_ZAGRADA.search(a)
+    if m and _RE_KPD.match(m.group(1)):
+        return a[: m.start()].strip() or a, None
     if m and _je_kat(norm_kat(m.group(1))):
         return a[: m.start()].strip() or a, m.group(1).strip()
     return a, None
