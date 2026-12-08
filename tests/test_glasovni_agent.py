@@ -87,6 +87,11 @@ class TestOdluke(unittest.TestCase):
             ga.sljedeci_korak(s, "je")
         self.assertEqual(s["radnje"][-1], {"vrsta": "prikaceno", "prikolica": "97", "kamion": "363"})
 
+    def test_cetiri_znamenke_nisu_gb(self):
+        s = _sesija()
+        with mock.patch.object(ga, "_gb_za_tablicu", return_value=None):
+            self.assertIsNone(ga.brza_odluka("registracija zagreb 4570 FP", s))   # → model
+
     def test_model_registracija_nepoznata(self):
         s = _sesija()
         with mock.patch.object(ga, "_model_odluka", return_value=("nepoznata_reg", None)):
