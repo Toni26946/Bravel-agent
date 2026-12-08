@@ -173,48 +173,9 @@ def test_pregled_vraca_flotin_rezultat(monkeypatch):
     assert d["osobe"][0]["status"] == "zaostaje"
 
 
-def test_tonijevi_zadaci_samo_toni_i_tata(monkeypatch):
-    """„Tonijevi zadaci — Bravel": samo Toni i tata; RN potvrdi korisnika Floti zaglavljem."""
-    import asyncio
-    from types import SimpleNamespace as K
-    import pytest
-    from fastapi import HTTPException
+
+def test_tonijevi_zadaci_maknuti():
+    """Sekcija „Tonijevi zadaci — Bravel" maknuta (Toni 08.12.2026.)."""
     from app.routers import tko_sto_radi as r
-    from app.config import settings
-
-    assert r.smije_tonijeve_zadatke(K(korisnicko_ime="toni", ime="Toni", aktivan=True))
-    assert r.smije_tonijeve_zadatke(K(korisnicko_ime="velimir.j", ime="Velimir  Jendriš", aktivan=True))
-    assert not r.smije_tonijeve_zadatke(K(korisnicko_ime="akshay", ime="Akshay", aktivan=True))
-    assert not r.smije_tonijeve_zadatke(K(korisnicko_ime="toni", ime="Toni", aktivan=False))
-
-    poslano = {}
-
-    class _Odg:
-        def raise_for_status(self):
-            pass
-
-        def json(self):
-            return {"dostupno": True, "radi": [], "napravljeno": [], "treba": []}
-
-    class _Klijent:
-        def __init__(self, **kw):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *a):
-            return False
-
-        async def get(self, put, params=None, headers=None):
-            poslano.update(put=put, headers=headers)
-            return _Odg()
-
-    monkeypatch.setattr(settings, "flota_service_key", "k")
-    monkeypatch.setattr(r.httpx, "AsyncClient", _Klijent)
-    with pytest.raises(HTTPException) as e:
-        asyncio.run(r.tonijevi_zadaci(korisnik=K(korisnicko_ime="akshay", ime="Akshay", aktivan=True)))
-    assert e.value.status_code == 403 and not poslano
-    d = asyncio.run(r.tonijevi_zadaci(korisnik=K(korisnicko_ime="toni", ime="Toni", aktivan=True)))
-    assert d["dostupno"] is True
-    assert poslano["put"] == "/api/tko-sto-radi/tonijevi-zadaci" and poslano["headers"]["X-Za-Korisnika"] == "ok"
+    assert not hasattr(r, "tonijevi_zadaci")
+    assert not any("tonijevi" in getattr(x, "path", "") for x in r.router.routes)

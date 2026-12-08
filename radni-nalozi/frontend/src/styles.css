@@ -1317,7 +1317,6 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 4px; font: inherit; }
 .tko-strelica { display: flex; align-items: center; justify-content: center; padding: 0 4px; color: var(--sivo); font-size: 20px; }
 .tko-strelica::before { content: '→'; }
-.tko-tz { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
 .tko-osobe { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; margin-top: 10px; }
 @media (max-width: 760px) {
   .tko-tok { flex-direction: column; }
@@ -1325,7 +1324,6 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   .tko-strelica { padding: 2px 0; }
   .tko-strelica::before { content: '↓'; }
   .tko-osobe { grid-template-columns: 1fr; }
-  .tko-tz { grid-template-columns: 1fr; }
 }
 /* 🛞 Evidencija guma (08.12.2026.) */
 .gm-tabovi { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
