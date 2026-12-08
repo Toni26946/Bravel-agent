@@ -3,7 +3,8 @@ name: Prezentacija (screenshotovi žive aplikacije)
 # Ručno pokretanje: na GitHub runneru (otvoreni internet) headless Chrome otvori
 # ŽIVU aplikaciju, prijavi se i snimi screenshotove ključnih ekrana. Slike se
 # gurnu na granu `app-prezentacija` (mapa out/) odakle ih Claude dohvati i vidi.
-# Koristi repo secret APP_USER/APP_PASS ako postoje, inače seed voditelj račun.
+# Prijava SAMO preko repo tajni APP_USER / APP_PASS (Settings → Secrets → Actions).
+# Bez rezerve u datoteci: ako tajne ne postoje, workflow odmah padne s porukom.
 
 on:
   workflow_dispatch:
@@ -40,9 +41,13 @@ jobs:
         env:
           APP_URL: ${{ github.event.inputs.app_url }}
           CILJ: ${{ github.event.inputs.cilj }}
-          APP_USER: ${{ secrets.APP_USER || 'mario.azinovic' }}
-          APP_PASS: ${{ secrets.APP_PASS || 'Mario7391' }}
+          APP_USER: ${{ secrets.APP_USER }}
+          APP_PASS: ${{ secrets.APP_PASS }}
         run: |
+          if [ -z "$APP_USER" ] || [ -z "$APP_PASS" ]; then
+            echo "::error::Nedostaje GitHub tajna APP_USER i/ili APP_PASS (Settings → Secrets and variables → Actions). Prijava bez njih nije moguća."
+            exit 1
+          fi
           mkdir -p shots
           cat > snap.mjs <<'JS'
           import { chromium } from 'playwright'
