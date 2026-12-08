@@ -184,3 +184,64 @@ def test_najvise_3_hitne_kompozicije():
     prioritet_hitno(s[2].id, HitnoIn(hitno=True), _=v, db=db)
     db.refresh(s[2])
     assert s[2].plan_hitno
+
+
+# --- Gumb HITNO u planu radi kao Prioriteti (Toni 08.12.2026.) -----------------------
+from app.routers.plan import _hitne_u_prioritete, izbaci_iz_plana
+
+
+def test_hitno_u_planu_oznaci_kompoziciju_i_doda_na_listu():
+    db = _session(); v = _vlasnik(db)
+    a = _nalog(db, v, "50", "RN-A")
+    k = _nalog(db, v, "100", "RN-K")
+    p = _nalog(db, v, "900", "RN-P")
+    _prikaci(db, "900", "100")
+    db.commit()
+    prioriteti(PrioritetiIn(redoslijed=[a.id]), _=v, db=db)
+    hitno(k.id, HitnoIn(hitno=True), _=v, db=db)
+    db.refresh(k); db.refresh(p)
+    assert k.plan_hitno and p.plan_hitno
+    assert _rang(db, k, p, a) == [0, 1, 2]
+    hitno(p.id, HitnoIn(hitno=False), _=v, db=db)   # odznači oboje, ostaju na listi
+    db.refresh(k); db.refresh(p)
+    assert not k.plan_hitno and not p.plan_hitno
+    assert _rang(db, k, p, a) == [0, 1, 2]
+
+
+def test_stara_hitna_vozila_prebace_se_na_listu():
+    db = _session(); v = _vlasnik(db)
+    a = _nalog(db, v, "50", "RN-A")
+    k = _nalog(db, v, "100", "RN-K")
+    p = _nalog(db, v, "900", "RN-P")
+    s = _nalog(db, v, "257", "RN-S")
+    _prikaci(db, "900", "100")
+    db.commit()
+    prioriteti(PrioritetiIn(redoslijed=[a.id]), _=v, db=db)
+    k.plan_hitno = True; s.plan_hitno = True   # označeno ranije, izvan liste
+    db.commit()
+    assert _hitne_u_prioritete(db) is True
+    db.commit()
+    db.refresh(p)
+    assert p.plan_hitno
+    r = _rang(db, k, p, s, a)
+    assert r[3] == 3 and sorted(r[:3]) == [0, 1, 2] and r[1] == r[0] + 1
+    assert _hitne_u_prioritete(db) is False   # drugi put nema promjene
+
+
+def test_micanje_jednog_vozila_skine_hitno_kompozicije():
+    db = _session(); v = _vlasnik(db)
+    k = _nalog(db, v, "100", "RN-K")
+    p = _nalog(db, v, "900", "RN-P")
+    _prikaci(db, "900", "100")
+    db.commit()
+    prioritet_hitno(k.id, HitnoIn(hitno=True), _=v, db=db)
+    prioritet_makni(PrioNalogIn(nalog_id=k.id, s_parom=False), _=v, db=db)
+    db.refresh(k); db.refresh(p)
+    assert not k.plan_hitno and not p.plan_hitno
+    assert _hitne_u_prioritete(db) is False
+    assert _rang(db, k, p) == [None, 0]
+    # izbaci iz plana također skida hitno s cijele kompozicije
+    prioritet_hitno(p.id, HitnoIn(hitno=True), _=v, db=db)
+    izbaci_iz_plana(k.id, _=v, db=db)
+    db.refresh(k); db.refresh(p)
+    assert not k.plan_hitno and not p.plan_hitno
