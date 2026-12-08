@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from .. import flota, skupine, zadnji_vozaci
+from .. import flota, prikolica_kamion, skupine, zadnji_vozaci
 from ..auto_popuni import BAD_SODEN
 from ..auth import ima_plan_pristup, trenutni_korisnik, zahtijevaj_plan_pristup
 from ..database import get_db
@@ -310,6 +310,11 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             reg_map[rv.gb] = rv
             reg_map.setdefault(rv.gb.lstrip("0") or rv.gb, rv)
     vozac_po_gb = _zadnji_vozaci(db, nalozi, reg_map)
+    # Priključna vozila: na kojem su kamionu i gdje (Toni 08.12.2026.)
+    from .vozila import je_prikolica as _je_prikolica
+    _prik_gbs = [_gb(n) for n in nalozi
+                 if _je_prikolica(reg_map.get(_gb(n)) or reg_map.get(_gb(n).lstrip("0") or _gb(n)))]
+    prik_po_gb = prikolica_kamion.za_prikolice(db, _prik_gbs, reg_map)
     out_nal = []
     for i, n in enumerate(nalozi):
         ops = []
@@ -373,6 +378,8 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             # ručno označeno da je vozilo u radioni (GPS griješi) — #587
             "uRadioniRucno": bool(n.u_radioni_rucno),
             "mjesto": flota.mjesto_vozila(_gb(n)),                 # naziv mjesta iz GPS-a (None ako nema)
+            # Priključno vozilo: {kamionGb, prikacena, uRadioni, udaljenostM, mjesto, lokacija}; kamion → None
+            "prik": prik_po_gb.get(gb),
             "ops": ops,
         })
     danas = datetime.now(timezone.utc).date()
