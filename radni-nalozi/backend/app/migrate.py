@@ -67,6 +67,8 @@ _STUPCI = [
     ("primke", "fotografije", "JSON"),
     ("primke", "apross_broj", "INTEGER"),
     ("primke", "dobavljac_sifra", "INTEGER"),
+    ("primke", "storno_obradjen", "TIMESTAMP"),
+    ("primke", "storno_obradio_id", "INTEGER"),
     ("narudzbe_dijelovi", "zadatak_id", "INTEGER"),
     ("klik_rucno", "voditelj_id", "INTEGER"),
     ("klik_rucno", "opravdano", "BOOLEAN DEFAULT FALSE"),

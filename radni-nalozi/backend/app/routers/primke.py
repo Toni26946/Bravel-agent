@@ -563,6 +563,22 @@ def azuriraj(primka_id: int, podaci: PrimkaUpdate, _: Korisnik = Depends(skladis
     return p
 
 
+@router.post("/{primka_id}/storno-obradjeno", response_model=PrimkaOut)
+def storno_obradjeno(primka_id: int, ponisti: bool = Query(default=False),
+                     korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Storno / odobrenje (povrat dobavljaču) upisan u Apross ručno → zapis da je obrađeno."""
+    p = db.get(Primka, primka_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Primka ne postoji")
+    if not ponisti and not p.je_storno:
+        raise HTTPException(status_code=400, detail="Ova primka nije storno ni odobrenje.")
+    p.storno_obradjen = None if ponisti else datetime.now().astimezone()
+    p.storno_obradio_id = None if ponisti else korisnik.id
+    db.commit()
+    db.refresh(p)
+    return p
+
+
 @router.post("/uskladi-dobavljace")
 def uskladi_dobavljace(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Postojeće primke bez Apross šifre dobavljača: naziv kako ga je AI pročitao

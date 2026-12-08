@@ -359,6 +359,7 @@ export const api = {
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
   trosakPoVozilu: (od = '', do_ = '') => zahtjev(`/primke/trosak-po-vozilu?od=${od}&do=${do_}`),
   primka: (id) => zahtjev(`/primke/${id}`),
+  primkaStornoObradjeno: (id, ponisti = false) => zahtjev(`/primke/${id}/storno-obradjeno${ponisti ? '?ponisti=true' : ''}`, { method: 'POST' }),
   uploadStranicaOtpremnice: (fd) => zahtjev('/primke/stranica', { method: 'POST', form: fd }),
   // Čitanje u POZADINI: start vrati id posla, pa se stanje provjerava svake 2,5 s
   // (duga otpremnica se čita i preko minute — jedan dugi zahtjev mobitel prekine).

@@ -1090,6 +1090,29 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
     </div>
   }
 
+  // Storno račun / odobrenje (povrat dobavljaču): Apross API ga ne prima kao primku →
+  // skladištar ga upiše u Apross ručno i ovdje označi obrađeno (08.12.2026.).
+  const storno = primka.je_storno || mape.some((m) => Number(m.kolicina) < 0)
+  if (storno) {
+    const oznaci = (ponisti) => {
+      setRadi(true); setGreska('')
+      api.primkaStornoObradjeno(primka.id, ponisti).then((p) => onPoslano && onPoslano(null, p))
+        .catch((e) => setGreska(e.message)).finally(() => setRadi(false))
+    }
+    return <div className="karta" style={{ marginTop: 10, borderLeft: `4px solid ${primka.storno_obradjen ? 'var(--zelena, green)' : '#b45309'}` }} ref={kartaRef}>
+      <h3 style={{ margin: 0 }}>↩️ {t('Skladiste.stornoNaslov')}</h3>
+      {primka.storno_obradjen
+        ? <p style={{ margin: '6px 0 0', color: '#047857', fontWeight: 700 }}>✓ {t('Skladiste.stornoObradjen', { d: new Date(primka.storno_obradjen).toLocaleDateString('hr-HR') })}</p>
+        : <p style={{ margin: '6px 0 0' }}>{t('Skladiste.stornoUputa')}</p>}
+      {greska && <div className="greska" style={{ marginTop: 6 }}>{greska}</div>}
+      <div style={{ marginTop: 8 }}>
+        {primka.storno_obradjen
+          ? <button className="btn sekund mali" disabled={radi} onClick={() => oznaci(true)}>{t('Skladiste.stornoPonisti')}</button>
+          : <button className="btn" disabled={radi} onClick={() => oznaci(false)}>{radi ? '…' : t('Skladiste.stornoOznaci')}</button>}
+      </div>
+    </div>
+  }
+
   const postaviMapu = (i, patch) => setMape((m) => m.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
   // Stavke bez Apross artikla se pri slanju same otvore kao novi artikli (naziv + kat. broj
@@ -1585,7 +1608,8 @@ export function SkladistePrimke() {
             && (p.broj_otpremnice || '').toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '') === detalj.broj_otpremnice.toUpperCase().replace(/[^0-9A-ZČĆŠŽĐ]/g, '')) : null}
           vlasnik={!!korisnik?.ai_poslovodja}
           onPonisteno={() => { setDetalj({ ...detalj, apross_broj: null }); ucitaj() }}
-          onPoslano={(erp) => {
+          onPoslano={(erp, nova) => {
+            if (nova) { setDetalj(nova); ucitaj(); return }   // storno označen obrađenim
             setDetalj({ ...detalj, apross_broj: erp }); setPoruka(t('Skladiste.poslanoPoruka', { erp })); ucitaj()
             api.primka(detalj.id).then(setDetalj).catch(() => {})   // šifre artikala upisane pri slanju
           }} />
