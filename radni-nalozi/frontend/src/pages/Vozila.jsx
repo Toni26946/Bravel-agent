@@ -156,6 +156,10 @@ export default function Vozila() {
             <div className="vz-info" onClick={() => v.nalog_id && nav(`/nalozi/${v.nalog_id}`)}>
               <div className="vz-gb">{v.gb}{v.vozilo ? ` · ${v.vozilo}` : ''}</div>
               {v.michelin?.ugovor != null && <div style={{ margin: '2px 0' }}><MichelinOznaka m={v.michelin} /></div>}
+              {v.kategorija !== 'auto' && (
+                <button type="button" className="vz-vozac-btn" title={t('Gume.tab.vozilo')}
+                  onClick={(e) => { e.stopPropagation(); nav(`/gume?gb=${encodeURIComponent(v.gb)}`) }}>🛞 {t('Gume.tab')}</button>
+              )}
               {imeZadnjegVozaca(vozaci, v.gb) && (
                 <div className="meta vz-vozac">
                   <button type="button" className="vz-vozac-btn" title={t('Vozila.povijestVozacaTitle')}

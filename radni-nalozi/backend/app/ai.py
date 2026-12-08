@@ -425,6 +425,46 @@ def parsiraj_narudzbu(tekst: str | None, slike: list[tuple[bytes, str]] | None =
     raise zadnja or RuntimeError("Nema dostupnog modela")
 
 
+# --- Bočnica gume → podaci gume (Evidencija guma, 08.12.2026.) ---------------------
+SUSTAV_GUMA = (
+    "Ti si asistent vulkanizera u servisu teretnih vozila. Dobit ćeš sliku BOČNICE jedne gume "
+    "kamiona ili prikolice. Pročitaj što piše na gumi. Vrati ISKLJUČIVO valjani JSON, bez teksta okolo:\n"
+    '{"broj": string|null, "dot": string|null, "dimenzija": string|null, "marka": string|null, '
+    '"model": string|null, "protektirana": boolean}\n'
+    "Pravila:\n"
+    "- broj: jedinstveni SERIJSKI broj gume ako je utisnut ili na naljepnici (često uz natpis "
+    "SERIAL/S/N, ili dugi niz brojki/slova odvojen od DOT-a). Ako serijskog broja nema, vrati cijeli DOT kod.\n"
+    "- dot: cijeli DOT kod kako piše (npr. \"DOT B6 0R 59X 2321\"), zadnje 4 znamenke su tjedan i godina.\n"
+    "- dimenzija: npr. \"385/65 R22.5\", \"315/70 R22.5\", \"13 R22.5\" (zapiši u tom obliku).\n"
+    "- marka: proizvođač (Michelin, Continental, Bridgestone, Goodyear, Hankook, Pirelli…).\n"
+    "- model: model/šara (npr. \"X Multi T2\", \"HT3\").\n"
+    "- protektirana: true ako piše RETREAD, REMIX, protektirano ili se vidi oznaka protektiranja.\n"
+    "- Što se ne vidi ili nije čitljivo → null. NE izmišljaj znakove.\n"
+    "- Ne koristi znak dvostrukog navodnika unutar vrijednosti."
+)
+
+
+def procitaj_gumu(slika: tuple[bytes, str]) -> dict:
+    """Jedna slika bočnice → {broj, dot, dimenzija, marka, model, protektirana}."""
+    client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    bajtovi, mt = slika
+    sadrzaj = [
+        {"type": "image", "source": {"type": "base64", "media_type": mt,
+                                     "data": base64.standard_b64encode(bajtovi).decode()}},
+        {"type": "text", "text": "Pročitaj podatke s bočnice ove gume i vrati JSON."},
+    ]
+    zadnja: Exception | None = None
+    for model in _modeli_otpremnica():
+        try:
+            poruka = _poziv_modela(client, model, max_tokens=4000, system=SUSTAV_GUMA,
+                                   messages=[{"role": "user", "content": sadrzaj}])
+            return _izvuci_json(_tekst_odgovora(poruka))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Čitanje gume modelom %s nije uspjelo: %s", model, e)
+            zadnja = e
+    raise zadnja or RuntimeError("Nema dostupnog modela")
+
+
 # --- Cjenik dobavljača iz PDF-a / slike (Nabava → Cijene dijelova, 08.12.2026.) ---
 SUSTAV_CJENIK = (
     "Ti si asistent nabave u servisu teretnih vozila. Dobit ćeš CJENIK ili PONUDU dobavljača "
