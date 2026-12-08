@@ -1,7 +1,7 @@
 """Vozila (kamioni). Svi prijavljeni mogu vidjeti; uređuje samo voditelj."""
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -277,11 +277,14 @@ def _prikacene_prikolice(db: Session) -> set[str]:
 def dodaj_dogadaj(
     podaci: DogadajCreate,
     korisnik: Korisnik = Depends(prikapcanje_pristup), db: Session = Depends(get_db),
+    pozadina: BackgroundTasks = None,
 ):
     """Zabilježi događaj prikačenja/otkačenja prikolice (naš dnevnik = evidencija).
 
     Kad se prikolica PRIKAČI na kamion, automatski se otkači prethodna prikolica
-    tog kamiona (kamion vuče samo jednu)."""
+    tog kamiona (kamion vuče samo jednu). Upisani vozač ODMAH postaje vozač kamiona u Flota OS-u
+    (Toni 08.12.2026.: „u Prikapčanju se ne mogu mijenjati vozači” — prije je to čekalo Flotinu
+    sinkronizaciju svakih 5 min, a popis je dotad pokazivao starog vozača iz Flote)."""
     gb = (podaci.prikolica_gb or "").strip()
     if not gb:
         raise HTTPException(status_code=400, detail="Garažni broj prikolice je obavezan")
@@ -323,6 +326,12 @@ def dodaj_dogadaj(
             r.azurirao_id = korisnik.id
     db.commit()
     db.refresh(d)
+    if vrsta == VrstaDogadaja.prikaceno and kamion and d.vozac and pozadina is not None:
+        pozadina.add_task(flota.spremi_zaduzenje, {
+            "kamion_gb": kamion, "vrsta": "stalno", "vozac": d.vozac, "potvrdi": True,
+            "premjesti": True, "razrijesi": True,
+            "autor": f"Radni nalozi · {korisnik.ime} (prikapčanje)",
+            "napomena": f"prikapčanje prikolice {gb}"})
     return d
 
 
