@@ -1198,6 +1198,20 @@ def _svi_radnici_gotovi(z: Zadatak) -> bool:
     return all(zapisi.get(rid) is not None and zapisi[rid].gotovo for rid in aktivni)
 
 
+def dio_zavrsen(z: Zadatak, rid: int) -> bool:
+    """Je li radnik SVOJ dio operacije već završio pa čeka KOLEGU (operacija s 2+ radnika)?
+    Samo tada se zadatak skriva iz njegovog reda. Ako nijedan drugi dodijeljeni mehaničar
+    više nije u poslu (kolega maknut, zadatak premješten/vraćen njemu), oznaka „gotov"
+    je zastarjela — zadatak je opet njegov i mora mu doći kao sljedeći (Baček, 08.12.2026.:
+    u Radnicima dodijeljeno, a nakon Gotovo stranica „nema više zadataka" / „Doviđenja")."""
+    zr = next((v for v in z.vremena if v.radnik_id == rid), None)
+    if zr is None or not zr.gotovo:
+        return False
+    zapisi = {v.radnik_id: v for v in z.vremena}
+    drugi = [r.id for r in z.radnici if r.id != rid and je_serviser(r)]
+    return any(not (zapisi.get(x) is not None and zapisi[x].gotovo) for x in drugi)
+
+
 def _ponisti_gotovo_radnika(z: Zadatak) -> None:
     """Pri ponovnom otvaranju zadatka — makni oznaku 'gotovo' sa svih radnika."""
     for zr in z.vremena:

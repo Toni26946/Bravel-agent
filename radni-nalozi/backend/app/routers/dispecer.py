@@ -32,7 +32,7 @@ from ..models import (Fotografija, Korisnik, MehanicarLink, Nalog, NormaPosla, O
 from ..poruke import jezik_od, normaliziraj, tekst
 from ..push import obavijesti_korisnika, obavijesti_ulogu
 from .nalozi import (_auto_status_naloga, _pokreni_mjerac, _svi_radnici_gotovi, _zatvori_kao_nije_gotovo,
-                     _zaustavi_mjerac, _zavrsi_radnika, nalog_eager, servis_odradjen)
+                     _zaustavi_mjerac, _zavrsi_radnika, dio_zavrsen, nalog_eager, servis_odradjen)
 from .plan import _AKTIVNI, _SKRIVENI_GB, _gb, _plan_status
 
 log = logging.getLogger("dispecer")
@@ -195,8 +195,8 @@ def _red(db: Session, radnik: Korisnik) -> list[tuple[Nalog, object, Zadatak]]:
                     continue
                 # Operacija s 2+ radnika: ako je OVAJ radnik svoj dio već završio (čeka
                 # drugoga), ne prikazuj mu je više — vidi je samo onaj tko još nije gotov.
-                zr = next((v for v in z.vremena if v.radnik_id == radnik.id), None)
-                if zr is not None and zr.gotovo:
+                # (Zastarjela oznaka bez kolege u poslu se ne broji — vidi dio_zavrsen.)
+                if dio_zavrsen(z, radnik.id):
                     continue
                 out.append((n, op, z))
 

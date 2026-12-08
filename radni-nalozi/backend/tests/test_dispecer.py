@@ -699,6 +699,54 @@ def test_gotovo_dvojica_zavrsava_tek_kad_obojica():
     assert z.gotovo is True, "kad obojica kliknu Gotovo, operacija je gotova"
 
 
+def test_zastarjela_oznaka_gotov_ne_skriva_dodijeljeni_zadatak():
+    """08.12.2026. (Baček Matija): u Radnicima su mu zadaci dodijeljeni, a nakon Gotovo
+    stranica kaže „nema više zadataka" / „Doviđenja". Uzrok: na tim zadacima je ostala
+    njegova stara oznaka „svoj dio gotov" (operacija s kolegom), a kolega je u
+    međuvremenu maknut — zadatak je opet samo njegov i mora mu doći kao sljedeći."""
+    from app.models import ZadatakRadnikVrijeme
+    from app.routers.dispecer import _red, z_nije_gotovo
+    from app.routers.plan import plan as get_plan
+
+    def _scenarij():
+        db = _session()
+        meh, z1 = _priprema(db)          # trenutni zadatak (GB T777)
+        kol = Korisnik(ime="Kolega", korisnicko_ime="kol", lozinka_hash="x", uloga=Uloga.radnik)
+        voz = Vozilo(gb="50", marka="MAN"); db.add_all([kol, voz]); db.flush()
+        n2 = Nalog(broj="RN-50", vozilo_id=voz.id, naslov="50", kreirao_id=meh.id,
+                   status=StatusNaloga.u_radu, plan_rang=5)
+        db.add(n2); db.flush()
+        op2 = Operacija(nalog_id=n2.id, kategorija="MOTOR"); db.add(op2); db.flush()
+        z2 = Zadatak(operacija_id=op2.id, opis="pušta ulje"); z2.radnici = [meh]
+        db.add(z2); db.flush()
+        # Stara oznaka: „svoj dio" označen gotovim dok je kolega bio na zadatku.
+        db.add(ZadatakRadnikVrijeme(zadatak_id=z2.id, radnik_id=meh.id, utroseno_sek=0, gotovo=True))
+        db.commit()
+        return db, meh, kol, z2
+
+    # Gotovo → dodijeljeni zadatak mora doći kao sljedeći (ne „nema više zadataka”).
+    db, meh, kol, z2 = _scenarij()
+    r = z_gotovo("tok123", UredjajIn(uredjaj="A"), request=_REQ, db=db)
+    assert not r.get("nema"), "dodijeljeni zadatak mora doći kao sljedeći"
+    assert r["zadatak_id"] == z2.id
+
+    # Nije gotovo → prijeđe na sljedeći, ne „Doviđenja” (parkirano).
+    db, meh, kol, z2 = _scenarij()
+    r2 = z_nije_gotovo("tok123", UredjajIn(uredjaj="A"), db=db)
+    assert not r2.get("parkirano"), "s dodijeljenim zadatkom u redu ne smije pisati Doviđenja"
+    assert r2["zadatak_id"] == z2.id
+
+    # Pravi slučaj „čeka kolegu” (kolega JOŠ na zadatku) i dalje se skriva — i dispečer
+    # i kartica Radnici (gotoviIds) ga NE vode kao njegovog.
+    z2.radnici = [meh, kol]
+    db.commit()
+    assert all(t[2].id != z2.id for t in _red(db, meh)), "svoj dio gotov, kolega radi → nije mu u redu"
+    assert any(t[2].id == z2.id for t in _red(db, kol))
+    plan = get_plan(meh, db=db)
+    op = next(o for n in plan["nalozi"] for o in n["ops"] if o["id"] == z2.id)
+    assert op["gotoviIds"] == [meh.id]
+
+
 def test_dvojica_na_zadatku_kolegin_mjerac_nije_moj():
     """23.11.2026. (Ronquillo + Ankudy, GB 307): kad mjerač teče samo kolegi, drugi
     mehaničar mora vidjeti „Počinjem" (ne „mjerač radi") i moći se prijaviti."""

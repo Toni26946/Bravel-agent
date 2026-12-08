@@ -1078,7 +1078,8 @@
     nalozi.forEach(function(n){
       n.ops.forEach(function(o){
         if(o.status==="gotovo" || o.status==="dijelovi" || o.status==="nedostupan") return;   // gotovo, "čeka dio" i "nedostupan" nisu u aktivnom redu
-        (o.mehIds||[]).forEach(function(id){ (map[id]=map[id]||[]).push({n:n,o:o}); });
+        // Tko je svoj dio završio i čeka kolegu (gotoviIds) — nije mu u redu (isto kao dispečer).
+        (o.mehIds||[]).forEach(function(id){ if((o.gotoviIds||[]).indexOf(id)>=0) return; (map[id]=map[id]||[]).push({n:n,o:o}); });
       });
     });
     // ISTI red kao dispečer (dispecer.slozi_red): on radi → hitno → ostalo → vozilo daleko
