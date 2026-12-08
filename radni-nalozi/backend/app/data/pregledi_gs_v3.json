@@ -1,0 +1,224 @@
+[
+ {
+  "gb": "142",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-31",
+  "novo": "2026-12-01"
+ },
+ {
+  "gb": "155",
+  "polje": "pp_datum",
+  "staro": "2025-12-31",
+  "novo": "2026-12-31"
+ },
+ {
+  "gb": "156",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-17",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "156",
+  "polje": "pp_datum",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "164",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-19",
+  "novo": "2026-12-03"
+ },
+ {
+  "gb": "168",
+  "polje": "periodicki_datum",
+  "staro": "2026-09-28",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "170",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-19",
+  "novo": "2026-12-02"
+ },
+ {
+  "gb": "199",
+  "polje": "periodicki_datum",
+  "staro": "2026-04-30",
+  "novo": "2026-11-27"
+ },
+ {
+  "gb": "229",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-28",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "229",
+  "polje": "pp_datum",
+  "staro": "2025-12-31",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "233",
+  "polje": "registracija_istek",
+  "staro": null,
+  "novo": "2026-11-07"
+ },
+ {
+  "gb": "243",
+  "polje": "periodicki_datum",
+  "staro": "2026-05-28",
+  "novo": "2026-12-02"
+ },
+ {
+  "gb": "243",
+  "polje": "pp_datum",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "244",
+  "polje": "periodicki_datum",
+  "staro": "2026-06-30",
+  "novo": "2026-12-01"
+ },
+ {
+  "gb": "244",
+  "polje": "taho_datum",
+  "staro": "2024-12-05",
+  "novo": "2026-12-02"
+ },
+ {
+  "gb": "244",
+  "polje": "taho_do",
+  "staro": "2027-12-02",
+  "novo": "2028-12-02"
+ },
+ {
+  "gb": "244",
+  "polje": "pp_datum",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "247",
+  "polje": "periodicki_datum",
+  "staro": "2026-06-03",
+  "novo": "2026-12-07"
+ },
+ {
+  "gb": "322",
+  "polje": "periodicki_datum",
+  "staro": "2026-07-31",
+  "novo": "2026-12-04"
+ },
+ {
+  "gb": "373",
+  "polje": "periodicki_datum",
+  "staro": "2026-07-30",
+  "novo": "2026-12-05"
+ },
+ {
+  "gb": "376",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-21",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "376",
+  "polje": "taho_datum",
+  "staro": "2024-11-28",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "376",
+  "polje": "pp_datum",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "378",
+  "polje": "periodicki_datum",
+  "staro": "2026-08-24",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "440",
+  "polje": "periodicki_datum",
+  "staro": "2026-07-30",
+  "novo": "2026-12-07"
+ },
+ {
+  "gb": "440",
+  "polje": "periodicki_do",
+  "staro": "2027-01-30",
+  "novo": "2027-06-30"
+ },
+ {
+  "gb": "440",
+  "polje": "pp_datum",
+  "staro": "2025-12-31",
+  "novo": "2026-12-31"
+ },
+ {
+  "gb": "442",
+  "polje": "periodicki_datum",
+  "staro": "2026-06-02",
+  "novo": "2026-12-04"
+ },
+ {
+  "gb": "442",
+  "polje": "periodicki_do",
+  "staro": "2027-06-02",
+  "novo": "2027-12-31"
+ },
+ {
+  "gb": "475",
+  "polje": "periodicki_datum",
+  "staro": "2026-05-05",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "475",
+  "polje": "periodicki_do",
+  "staro": "2027-05-05",
+  "novo": "2027-11-30"
+ },
+ {
+  "gb": "476",
+  "polje": "periodicki_datum",
+  "staro": "2026-05-05",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "1140",
+  "polje": "registracija_istek",
+  "staro": "2026-11-27",
+  "novo": "2027-11-27"
+ },
+ {
+  "gb": "9041",
+  "polje": "pp_do",
+  "staro": "2026-01-31",
+  "novo": "2027-03-30"
+ },
+ {
+  "gb": "9054",
+  "polje": "pp_datum",
+  "staro": "2024-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "9054",
+  "polje": "pp_do",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ },
+ {
+  "gb": "9055",
+  "polje": "pp_datum",
+  "staro": "2025-11-30",
+  "novo": "2026-11-30"
+ }
+]

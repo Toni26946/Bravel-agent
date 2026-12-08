@@ -128,11 +128,21 @@ function Celija({ v, p, otvoren, onOtvori, onZatvori, onSpremi, onGreska }) {
   // Upisuje se izravno „vrijedi do" (datum s potvrde), ne datum + interval.
   const [datum, setDatum] = useState(istekZa(v, p) || '')
   const [radi, setRadi] = useState(false)
+  const [povijest, setPovijest] = useState(null)   // promjene ove provjere (staro → novo, tko, kada)
 
   // Kad se ćelija zatvori (npr. klikom na drugu), vrati polje na spremljenu vrijednost.
   useEffect(() => {
     if (!otvoren) setDatum(istekZa(v, p) || '')
   }, [otvoren, v, p])
+
+  // Povijest promjena (od 08.12.2026. unos je samo ovdje, GS je arhiva).
+  useEffect(() => {
+    if (!otvoren) { setPovijest(null); return }
+    const polja = [p.do, p.dp, p.ip].filter(Boolean)
+    api.povijestPregleda(v.gb)
+      .then((l) => setPovijest(l.filter((x) => polja.includes(x.polje))))
+      .catch(() => setPovijest([]))
+  }, [otvoren, v.gb, p])
 
   const istek = istekZa(v, p)
   const dana = danaDo(istek)
@@ -158,6 +168,23 @@ function Celija({ v, p, otvoren, onOtvori, onZatvori, onSpremi, onGreska }) {
         <div className="pv-btns">
           <button className="btn mali" onClick={spremi} disabled={radi}>{t('pv.spremi')}</button>
           <button className="btn sekund mali" onClick={onZatvori}>✕</button>
+        </div>
+        <div className="pv-povijest">
+          <div className="pv-ed-lbl">{t('pv.povijest')}</div>
+          {povijest === null ? <div className="pv-dana">…</div>
+            : povijest.length === 0 ? <div className="pv-dana">{t('pv.nemaPovijesti')}</div>
+            : povijest.slice(0, 8).map((x, i) => (
+              <div key={i} className="pv-pov-red">
+                <span className="pv-pov-kad">{hrDatum(String(x.kreiran).slice(0, 10))}</span>{' '}
+                {x.polje === p.dp ? t('pv.datumProvjere') + ': ' : x.polje === p.ip ? t('pv.interval') + ': ' : ''}
+                {x.polje === p.ip ? (x.staro || '—') : (x.staro ? hrDatum(x.staro) : '—')}
+                {' → '}
+                <b>{x.polje === p.ip ? (x.novo || '—') : (x.novo ? hrDatum(x.novo) : '—')}</b>
+                <span className="pv-pov-tko">
+                  {' · '}{(x.izvor || '').startsWith('GS') ? t('pv.izGs') : (x.korisnik || '')}
+                </span>
+              </div>
+            ))}
         </div>
       </td>
     )
