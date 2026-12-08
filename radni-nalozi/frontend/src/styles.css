@@ -1192,6 +1192,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .inv-strelice .btn { width: auto; flex: 1 1 90px; }
 .inv-red { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--rub, #e5e7eb); }
 .inv-red .btn { width: auto; min-width: 38px; min-height: 36px; padding: 4px 10px; }
+.inv-lokacije { display: inline-flex; gap: 4px; flex-wrap: wrap; margin-left: 6px; vertical-align: middle; }
+a.inv-lok { text-decoration: none; padding: 8px 8px; }
+a.inv-lok.prazna { background: transparent; border: 1px dashed #cbd5e1; color: #64748b; font-weight: 500; }
 .inv-red.seli { background: #fff7ed; box-shadow: inset 3px 0 0 #ff7a00; padding-left: 8px; }
 .inv-pomak { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .inv-pomak > span { flex: 1 1 200px; }
