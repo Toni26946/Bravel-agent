@@ -554,6 +554,32 @@ async def handle_twilio_prikolica(request):
     return web.Response(text=xml, content_type="text/xml")
 
 
+async def handle_twilio_razgovor(request):
+    """WebSocket Twilio ConversationRelay — AI razgovor s vozačem o prikolici (glasovni_agent).
+    Zaštita: jednokratni token poziva u ?t= (nasumičan, vrijedi 15 min)."""
+    import glasovni_agent
+    return await glasovni_agent.ws_handler(request)
+
+
+async def handle_glas_proba(request):
+    """POST — probni AI poziv SAMO na Tonijev mobitel (broj je u kodu), izmišljen slučaj, SUHO.
+    Tijelo {"jezik": "hr"|"en"}. GET — zadnje probe (što je rečeno i što BI bilo upisano). X-Api-Key."""
+    err = _check_key(request)
+    if err:
+        return err
+    import glasovni_agent
+    if request.method == "GET":
+        return _json({"probe": glasovni_agent.zadnje_probe()})
+    try:
+        telo = await request.json()
+    except Exception:
+        telo = {}
+    jezik = "en" if str((telo or {}).get("jezik") or "").lower() == "en" else "hr"
+    loop = asyncio.get_running_loop()
+    res = await loop.run_in_executor(None, lambda: glasovni_agent.pokreni_probu(jezik))
+    return _json(res)
+
+
 async def handle_privatnost(request):
     """Javna stranica s pravilima privatnosti (Privacy Policy URL za Meta)."""
     return web.Response(text=_PRIVATNOST_HTML, content_type="text/html", charset="utf-8")
@@ -628,6 +654,9 @@ def _run():
         app.router.add_post("/whatsapp/webhook", handle_wa_webhook_event)
         app.router.add_get("/privatnost", handle_privatnost)
         app.router.add_post("/twilio/prikolica", handle_twilio_prikolica)
+        app.router.add_get("/twilio/razgovor", handle_twilio_razgovor)
+        app.router.add_post("/api/glas/proba", handle_glas_proba)
+        app.router.add_get("/api/glas/proba", handle_glas_proba)
         app.router.add_post("/api/vozac/nalog", handle_vozac_nalog)
         app.router.add_post("/api/nadzor/osoba", handle_nadzor_osoba)
         app.router.add_post("/api/whatsapp/posalji", handle_wa_posalji_mozak)

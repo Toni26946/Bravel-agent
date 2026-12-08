@@ -532,6 +532,9 @@ def _gb_govor(gb):
 
 
 def _nazovi(u):
+    if str(postavke().get("poziv_nacin") or "").strip() == "agent":   # AI razgovor (glasovni_agent)
+        import glasovni_agent
+        return glasovni_agent.nazovi_vozaca(u)
     twiml = twilio_poziv.twiml_upozorenje(u.get("jezik") or "hr", _poziv_tekst(u))
     res = twilio_poziv.nazovi(u["broj"], twiml)
     _log(f"GB{u['gb']}: upozoravajući poziv vozaču {'krenuo' if res.get('ok') else 'NIJE uspio'}.")
