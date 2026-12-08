@@ -60,6 +60,12 @@ def twiml_pitanje(jezik, tekst, akcija, ponovi_tekst=""):
             f'{gather}{gather}{_say(jezik, ponovi_tekst) if ponovi_tekst else ""}</Response>')
 
 
+def twiml_upozorenje(jezik, tekst):
+    """Samo upozorenje, bez pitanja i tipki (Toni 08.12.2026.) — pročitaj dvaput pa prekini."""
+    return (f'<?xml version="1.0" encoding="UTF-8"?><Response>{_say(jezik, tekst)}'
+            f'<Pause length="1"/>{_say(jezik, tekst)}<Hangup/></Response>')
+
+
 def twiml_reci(jezik, tekst):
     return f'<?xml version="1.0" encoding="UTF-8"?><Response>{_say(jezik, tekst)}<Hangup/></Response>'
 

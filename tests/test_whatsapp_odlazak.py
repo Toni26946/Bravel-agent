@@ -214,21 +214,43 @@ class TestOdlazak(unittest.TestCase):
         self.assertEqual(self.poslano[-1][0][1], wo.PREDLOZAK_KOORD)
         self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da")))   # upit zatvoren
 
-    def test_poziv_i_tipka(self):
+    def test_poziv_samo_upozorenje(self):
+        """Poziv = samo upozorenje (Toni 08.12.2026.): bez tipki; ide tek uz prekidač `poziv`=1."""
         self._izadi()
+        # prekidač isključen → i uz postavljen Twilio nema poziva, ide Karthick
+        wo.postavi("poziv", "0")
+        for _ in range(2):
+            self._pomakni(301)
+            wo.obradi_podsjetnike()
+        self._pomakni(301)
+        with mock.patch.object(twilio_poziv, "konfiguriran", return_value=True), \
+                mock.patch.object(twilio_poziv, "nazovi", return_value={"ok": True}) as nz:
+            wo.obradi_podsjetnike()
+        nz.assert_not_called()
+        self.assertEqual(self.poslano[-1][0][1], wo.PREDLOZAK_KOORD)
+
+    def test_poziv_ukljucen(self):
+        self._izadi()
+        wo.postavi("poziv", "1")
         for _ in range(3):
             self._pomakni(301)
             with mock.patch.object(twilio_poziv, "konfiguriran", return_value=True), \
                     mock.patch.object(twilio_poziv, "nazovi", return_value={"ok": True}) as nz:
                 wo.obradi_podsjetnike()
         nz.assert_called_once()
-        self.assertIn("Gather", nz.call_args[0][1])
+        xml = nz.call_args[0][1]
+        self.assertNotIn("Gather", xml)
+        self.assertIn("Kamion 363 je izašao s lokacije Radiona", xml)
+        self.assertIn("Hangup", xml)
         u = wo._dohvati_upit(BROJ)
         self.assertEqual(u["faza"], "zvano")
-        xml = wo.twilio_odgovor(u["token"], "1")
-        self.assertIn("Hangup", xml)
+        # tipka na pozivu ništa ne bilježi
+        self.assertIn("Hangup", wo.twilio_odgovor(u["token"], "1"))
+        self.assertEqual(self._upisi(), [])
+        # odgovor i dalje stiže WhatsAppom
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da")))
         self.assertEqual(self._upisi(), [("prikaceno", "81", None)])
-        self.assertIsNone(wo._dohvati_upit(BROJ))
+        wo.postavi("poziv", "0")
 
     def test_zone_i_env(self):
         nazivi = [z["naziv"] for z in wo.zone()]
