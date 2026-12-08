@@ -1347,6 +1347,65 @@ class PoveznicaLozinke(Base):
     korisnik: Mapped["Korisnik"] = relationship()
 
 
+# ---------------------------------------------------------------------------
+# 🛞 Evidencija guma (Toni 08.12.2026., za Florijana — on zaprima i montira gume)
+# ---------------------------------------------------------------------------
+class Guma(Base):
+    """Jedna guma = jedan zapis. `broj` je jedinstveni broj s bočnice (serijski; ako ga nema,
+    DOT). Gdje je sada: `status` skladiste | vozilo (gb + pozicija) | protektiranje | otpis."""
+    __tablename__ = "gume"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    broj: Mapped[str] = mapped_column(String(60), unique=True, index=True)
+    dot: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    dimenzija: Mapped[str | None] = mapped_column(String(40), nullable=True)   # npr. 385/65 R22.5
+    marka: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    model: Mapped[str | None] = mapped_column(String(80), nullable=True)       # model / šara
+    protektirana: Mapped[bool] = mapped_column(Boolean, default=False)
+    protektirana_puta: Mapped[int] = mapped_column(Integer, default=0)
+    dobavljac: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    cijena: Mapped[float | None] = mapped_column(Float, nullable=True)        # EUR bez PDV-a
+    datum_primke: Mapped[date | None] = mapped_column(Date, nullable=True)
+    primka_id: Mapped[int | None] = mapped_column(ForeignKey("primke.id", ondelete="SET NULL"), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="skladiste", index=True)
+    gb: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)
+    pozicija: Mapped[str | None] = mapped_column(String(10), nullable=True)   # npr. 1L, 2LV, 2DU, R1
+    otpis_razlog: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    dubina_mm: Mapped[float | None] = mapped_column(Float, nullable=True)     # zadnja izmjerena dubina šare
+    napomena: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    foto: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    kreirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class GumaDogadaj(Base):
+    """Povijest gume: unos, montaža, demontaža, mjerenje šare, protektiranje, otpis, ispravak."""
+    __tablename__ = "gume_dogadaji"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    guma_id: Mapped[int] = mapped_column(ForeignKey("gume.id", ondelete="CASCADE"), index=True)
+    vrsta: Mapped[str] = mapped_column(String(20))
+    gb: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    pozicija: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    km: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    dubina_mm: Mapped[float | None] = mapped_column(Float, nullable=True)
+    napomena: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    autor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class GumeShema(Base):
+    """Raspored osovina vozila za gume, ako se razlikuje od zadanog po vrsti vozila.
+    `osovine` = npr. "S,T,T" (S = jednostruka guma, T = udvojene)."""
+    __tablename__ = "gume_sheme"
+
+    gb: Mapped[str] = mapped_column(String(40), primary_key=True)
+    osovine: Mapped[str] = mapped_column(String(40))
+    rezerve: Mapped[int] = mapped_column(Integer, default=1)
+    azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
 # Izdatnica bez cijene (nije s primke ni ručno) → cijena iz popisa / Kocke / primki,
 # na svakom spremanju, bez obzira odakle je izdatnica nastala (08.12.2026.).
 from sqlalchemy import event as _event  # noqa: E402

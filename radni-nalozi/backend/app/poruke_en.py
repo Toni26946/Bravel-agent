@@ -210,6 +210,22 @@ EN: dict[str, str] = {
      "kao povrat dobavljaču, pa ovdje klikni „Označi obrađeno”."):
         ("Apross does not accept a cancellation / credit note (goods return) as a goods receipt — enter it "
          "in Apross manually as a return to supplier, then click “Mark as processed” here."),
+    # Evidencija guma (08.12.2026.)
+    "Nemate pristup evidenciji guma": "You do not have access to the tyre register",
+    "Nema guma za spremiti.": "There are no tyres to save.",
+    "Svaka guma mora imati broj (s bočnice).": "Every tyre needs a number (from the sidewall).",
+    "Isti broj gume upisan dvaput: ": "The same tyre number was entered twice: ",
+    "Guma s tim brojem već postoji: ": "A tyre with this number already exists: ",
+    "Primka ne postoji: ": "Goods receipt does not exist: ",
+    "Guma ne postoji.": "The tyre does not exist.",
+    "Shema mora imati barem jednu osovinu.": "The layout must have at least one axle.",
+    "Vozilo nije u popisu vozila: ": "The vehicle is not in the vehicle list: ",
+    "Pozicija ne postoji na shemi tog vozila: ": "This position does not exist on the vehicle layout: ",
+    "Otpisana guma se ne može montirati.": "A scrapped tyre cannot be fitted.",
+    "Nepoznato odredište gume.": "Unknown tyre destination.",
+    "Upiši razlog otpisa.": "Enter the reason for scrapping.",
+    "Dubina šare mora biti između 0 i 40 mm.": "Tread depth must be between 0 and 40 mm.",
+    "Dodaj sliku bočnice gume.": "Add a photo of the tyre sidewall.",
 }
 
 
