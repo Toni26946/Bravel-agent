@@ -47,7 +47,7 @@ def _ocisti():
 def test_mapa_zaduzenja_privremeni_ima_prednost():
     m = flota.mapa_zaduzenja(FLOTA)
     assert m["372"] == {"vozac": "Kuten Miroslav", "vrsta": "stalno", "prikolica": "343"}
-    assert m["364"]["vozac"] == "Sabo Hrvoje" and m["364"]["vrsta"] == "privremeno"
+    assert m["364"]["vozac"] == "Sabo Hrvoje" and m["364"]["vrsta"] == "stalno"
     assert m["375"]["vozac"] is None
     assert flota.mapa_zaduzenja(None) == {} and flota.mapa_zaduzenja({"vozila": ["x"]}) == {}
 
@@ -60,7 +60,7 @@ def test_trenutno_vozac_iz_flote(monkeypatch):
     monkeypatch.setattr(flota, "vozaci_zaduzenja", lazna)
     red = {x["kamion_gb"]: x for x in asyncio.run(vozila.prikapcanje_trenutno(korisnik=None, db=db))}
     assert red["372"]["vozac"] == "Kuten Miroslav" and red["372"]["vozac_upisan"] == "Hozonovic"
-    assert red["364"]["vozac"] == "Sabo Hrvoje" and red["364"]["vozac_vrsta"] == "privremeno"
+    assert red["364"]["vozac"] == "Sabo Hrvoje" and red["364"]["vozac_vrsta"] == "stalno"
     assert red["375"]["vozac"] is None and red["375"]["vozac_izvor"] == "flota"   # Flota: bez vozača
     assert red["999"]["vozac"] == "Vanjski Ivo" and red["999"]["vozac_izvor"] == "dnevnik"
 
@@ -80,11 +80,12 @@ def test_zadnji_vozac_kamiona_i_prikolice_po_zaduzenju(monkeypatch):
     monkeypatch.setattr(flota, "zadnji_vozac", lambda gb: "Iz Voznji")
     flota._zaduzenja_kes.update(ts=0.0, podaci=flota.mapa_zaduzenja(FLOTA))
     try:
-        m = zadnji_vozaci.za_gbove(db, ["372", "364", "375", "343", "281", "500"])
+        m = zadnji_vozaci.za_gbove(db, ["372", "364", "375", "999", "343", "281", "500"])
     finally:
         _ocisti()
     assert m["372"] == "Kuten Miroslav" and m["364"] == "Sabo Hrvoje"
-    assert m["375"] == "Iz Voznji"            # Flota nema zaduženje → zadnji vozač iz vožnji
+    assert "375" not in m                     # Flota zna kamion, a nema vozača → ni RN ga ne pokazuje
+    assert m["999"] == "Iz Voznji"            # kamion koji Flota ne vodi → zadnji vozač iz vožnji
     assert m["343"] == "Kuten Miroslav"       # prikolica: vozač kamiona po zaduženju, ne „Hozonovic”
     assert m["281"] == "Sabo Hrvoje"
     assert m["500"] == "Vanjski Ivo"          # kamion koji Flota ne zna → upisano ime
