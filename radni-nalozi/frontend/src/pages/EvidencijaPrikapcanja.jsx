@@ -15,6 +15,8 @@ export default function EvidencijaPrikapcanja() {
   const [vrsta, setVrsta] = useState('')
   const [q, setQ] = useState('')
   const [parkinzi, setParkinzi] = useState([])
+  // Otvoren je NAJVIŠE JEDAN uređivač (vozač ✎ ili 🅿️) na cijelom popisu: { gb: prikolica, tip }
+  const [uredi, setUredi] = useState(null)
 
   const ucitajTrenutno = () => api.prikapcanjeTrenutno().then(setTrenutno).catch(() => setTrenutno([]))
   const ucitajDnevnik = (v = vrsta) => api.dnevnikPrikapcanja({ vrsta: v, dana: 180 }).then(setRows).catch(() => setRows([]))
@@ -65,7 +67,9 @@ export default function EvidencijaPrikapcanja() {
                   <tbody>
                     {filtrirano.map((x) => (
                       <RedakTrenutno key={x.prikolica_gb} x={x} parkinzi={parkinzi} datumKratko={datumKratko}
-                        onGotovo={() => { ucitajTrenutno(); ucitajDnevnik(vrsta) }} />
+                        otvoreno={uredi && uredi.gb === x.prikolica_gb ? uredi.tip : null}
+                        onOtvori={(tip) => setUredi((u) => (u && u.gb === x.prikolica_gb && u.tip === tip) || !tip ? null : { gb: x.prikolica_gb, tip })}
+                        onGotovo={() => { setUredi(null); ucitajTrenutno(); ucitajDnevnik(vrsta) }} />
                     ))}
                   </tbody>
                 </table>
@@ -239,13 +243,14 @@ export function kadaKratko(ts) {
   return m ? `${m[3]}.${m[2]}. ${m[4]}:${m[5]}` : ''
 }
 
-function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
+function RedakTrenutno({ x, parkinzi, datumKratko, otvoreno, onOtvori, onGotovo }) {
   const { t } = useT()
   const { korisnik } = useAuth()
   // Vozača kamiona mijenja svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom bude Karthick”).
   const smijeVozaca = ['voditelj', 'poslovodja', 'skladistar'].includes(korisnik?.uloga)
-  const [vozacOtvoren, setVozacOtvoren] = useState(false)
-  const [otvoren, setOtvoren] = useState(false)
+  const vozacOtvoren = otvoreno === 'vozac'
+  const otvoren = otvoreno === 'parking'
+  const setOtvoren = (v) => onOtvori(v ? 'parking' : null)
   const [lok, setLok] = useState('')
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
@@ -258,7 +263,7 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
         prikolica_gb: x.prikolica_gb, vrsta: 'otkaceno',
         kamion_gb: x.kamion_gb || null, lokacija: lok,
       })
-      setOtvoren(false); setLok('')
+      setLok('')
       onGotovo()
     } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
@@ -272,7 +277,7 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
           {x.vozac || '—'}
           {smijeVozaca && x.kamion_gb && (
             <button className="btn sekund mali no-print" style={{ marginLeft: 6 }} title={t('vozacKam.uredi')}
-              aria-label={t('vozacKam.uredi')} onClick={() => { setVozacOtvoren((o) => !o); setOtvoren(false) }}>✎</button>
+              aria-label={t('vozacKam.uredi')} onClick={() => onOtvori('vozac')}>✎</button>
           )}
           {x.vozac_promijenio && (
             <div className="meta" style={{ fontSize: '0.8em' }}>
@@ -282,12 +287,11 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
         </td>
         <td>{x.vrijeme ? datumKratko(x.vrijeme) : '—'}</td>
         <td className="no-print">
-          <button className="btn sekund mali" onClick={() => { setOtvoren((o) => !o); setVozacOtvoren(false) }}>🅿️ {t('prikapcanje.naParking')}</button>
+          <button className="btn sekund mali" onClick={() => onOtvori('parking')}>🅿️ {t('prikapcanje.naParking')}</button>
         </td>
       </tr>
       {vozacOtvoren && (
-        <VozacKamiona x={x} onZatvori={() => setVozacOtvoren(false)}
-          onGotovo={() => { setVozacOtvoren(false); onGotovo() }} />
+        <VozacKamiona x={x} onZatvori={() => onOtvori(null)} onGotovo={onGotovo} />
       )}
       {otvoren && (
         <tr className="no-print">
@@ -331,14 +335,27 @@ const _kljuc = (s) => (s || '').toString().toLowerCase().normalize('NFD').replac
 function VozacKamiona({ x, onZatvori, onGotovo }) {
   const { t } = useT()
   const [vozaci, setVozaci] = useState(null)
-  const [ime, setIme] = useState(x.vozac || '')
+  // Polje za NOVOG vozača je prazno (Toni 08.12.2026.) — trenutni stoji samo kao „Sada: …” iznad.
+  const [ime, setIme] = useState('')
   const [sukob, setSukob] = useState(null)
   const [greska, setGreska] = useState('')
   const [radi, setRadi] = useState(false)
+  const [pokusaj, setPokusaj] = useState(0)
 
+  // Popis se ne smije zaglaviti na „Učitavam…”: nakon 20 s ili greške → poruka + „Pokušaj ponovno”.
   useEffect(() => {
-    ucitajVozace().then(setVozaci).catch((e) => { setVozaci([]); setGreska(e.message || t('pv2.greska')) })
-  }, [])
+    let ziv = true
+    setVozaci(null); setGreska('')
+    const rok = setTimeout(() => {
+      if (!ziv) return
+      _vozaciKes = null
+      setVozaci([]); setGreska(t('vozacKam.nemaPopisa'))
+    }, 20000)
+    ucitajVozace()
+      .then((v) => { if (ziv) { clearTimeout(rok); setVozaci(v) } })
+      .catch((e) => { if (ziv) { clearTimeout(rok); setVozaci([]); setGreska(e.message || t('vozacKam.nemaPopisa')) } })
+    return () => { ziv = false; clearTimeout(rok) }
+  }, [pokusaj])
 
   const kamioniOpis = (v) => (v.kamioni || []).map((k) => `🚚 ${k.kamion_gb}`).join(', ')
   const q = _kljuc(ime)
@@ -367,10 +384,18 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
   return (
     <tr className="no-print">
       <td colSpan={5}>
-        <div className="meta" style={{ marginBottom: 6 }}>{t('vozacKam.opis', { kamion: x.kamion_gb })}</div>
-        {vozaci === null ? <div className="meta">{t('vozacKam.ucitavam')}</div> : (
+        <div className="meta" style={{ marginBottom: 2 }}>{t('vozacKam.opis', { kamion: x.kamion_gb })}</div>
+        <div className="meta" style={{ marginBottom: 6 }}>
+          {x.vozac ? t('vozacKam.sada', { vozac: x.vozac }) : t('vozacKam.sadaNema')}
+        </div>
+        {vozaci === null ? <div className="meta">{t('vozacKam.ucitavam')}</div> : (vozaci.length === 0 && greska) ? (
+          <button type="button" className="btn sekund mali" onClick={() => setPokusaj((n) => n + 1)}>↻ {t('vozacKam.ponovno')}</button>
+        ) : (
           <>
             <input className="pretraga-input" value={ime} autoFocus placeholder={t('vozacKam.trazi')}
+              aria-label={t('vozacKam.trazi')}
+              style={{ width: '100%', maxWidth: 420, boxSizing: 'border-box', border: '2px solid var(--akcent, #2563eb)',
+                borderRadius: 8, padding: '10px 12px', fontSize: 16, background: 'var(--povrsina, #fff)' }}
               onChange={(e) => { setIme(e.target.value); setSukob(null); setGreska('') }} />
             {!tocan && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
@@ -403,7 +428,11 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
             <button className="btn" disabled={radi} onClick={() => spremi(true, true)}>{t('vozacKam.premjesti', { kamion: x.kamion_gb })}</button>
             <button className="btn sekund" disabled={radi} onClick={() => spremi(true, false)}>{t('vozacKam.voziOba')}</button>
           </>) : (
-            <button className="btn" disabled={radi || vozaci === null} onClick={() => spremi(false)}>{t('vozacKam.spremi')}</button>
+            <button className="btn" disabled={radi || !tocan}
+              style={tocan && !radi ? { opacity: 1, fontWeight: 700, boxShadow: '0 0 0 2px var(--akcent, #2563eb)' } : { opacity: 0.45 }}
+              onClick={() => spremi(false)}>
+              {tocan ? `✔ ${t('vozacKam.spremiIme', { vozac: tocan.ime })}` : t('vozacKam.spremi')}
+            </button>
           )}
           <button className="btn sekund" disabled={radi} onClick={() => posalji({ vrsta: 'bez', vozac: null })}>{t('vozacKam.bez')}</button>
           <button className="btn sekund" disabled={radi} onClick={onZatvori}>{t('prikapcanje.odustani')}</button>
