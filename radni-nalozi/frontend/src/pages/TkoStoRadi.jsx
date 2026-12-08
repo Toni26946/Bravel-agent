@@ -96,7 +96,7 @@ const LINK_CEKANJA = {
 const IKONA_MJERE = {
   f_nalozi_poslani: '📤', f_nalozi_upisani: '✏️', f_fakturiranje: '📄', f_zaduzenja: '🔄', f_tocenja_reg: '⛽',
   f_slobodni: '🙋', rn_primke: '📥', rn_narudzbe: '📦', rn_prikapcanje: '🔗', rn_pregledi: '🗓', rn_zaduzenja: '📋',
-  rn_nalozi: '🆕', rn_statusi: '🔧', rn_zadaci: '✅',
+  rn_nalozi: '🆕', rn_statusi: '🔧', rn_zadaci: '✅', x_stara_tablica: '⛔',
 }
 
 function OsobaKartica({ o, d, t, kad, trajanje, mjera, razlog, onZatvori }) {
@@ -355,7 +355,7 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
                     {danasnji.map((e, i) => (
                       <span key={i} title={`${satMin(new Date(e.t))} · ${mjera(e.m)}${e.o ? ` · ${e.o}` : ''}`}
                         style={{ position: 'absolute', left: `${naCrti(new Date(e.t))}%`, top: 9, transform: 'translateX(-50%)', width: 22, height: 22, borderRadius: '50%',
-                          border: '2px solid #1976d2', background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>
+                          border: `2px solid ${e.m === 'x_stara_tablica' ? '#d32f2f' : '#1976d2'}`, background: e.m === 'x_stara_tablica' ? '#fde7e7' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>
                         {IKONA_MJERE[e.m] || '•'}
                       </span>
                     ))}
@@ -416,7 +416,12 @@ export default function TkoStoRadi() {
 
   const ucitaj = async (osvjezi = false) => {
     setUcitava(true)
-    try { setD(await api.tkoStoRadi(osvjezi)); setGreska('') } catch (e) { setGreska(e.message) }
+    try {
+      const x = await api.tkoStoRadi(osvjezi)
+      // osoba koja nije u popisu uloga (upisala u staru tablicu) — oznaka uloge na jeziku korisnika
+      if (x?.osobe) x.osobe = x.osobe.map((o) => (o.id < 0 ? { ...o, uloga: t('TkoStoRadi.nijeUPopisu') } : o))
+      setD(x); setGreska('')
+    } catch (e) { setGreska(e.message) }
     setUcitava(false)
   }
   useEffect(() => {
@@ -460,6 +465,8 @@ export default function TkoStoRadi() {
         return t('TkoStoRadi.rNemaMjerenja')
       case 'rn_nedostupan':
         return t('TkoStoRadi.rNeZnamo')
+      case 'stara_tablica':
+        return t('TkoStoRadi.rStaraTablica', { sto: (r.tablice || []).join(', '), v: kad(r.zadnje), gdje: (r.portal || []).join(', ') })
       case 'grupa':
         return t('TkoStoRadi.rGrupa', { a: r.radilo, b: r.prisutno, n: r.zadataka }) + (r.odsutno ? ' · ' + t('TkoStoRadi.rOdsutno', { n: r.odsutno }) : '')
       default:
@@ -505,6 +512,23 @@ export default function TkoStoRadi() {
           {cip(z.radi || 0, t('TkoStoRadi.zRadi'), BOJA.radi)}
           {(z.odsutan || 0) + (z.ostalo || 0) > 0 && cip((z.odsutan || 0) + (z.ostalo || 0), t('TkoStoRadi.zOstalo'), BOJA.sivo)}
           <div className="meta" style={{ width: '100%' }}>{t('TkoStoRadi.stanje', { v: kad(d.sada) })}</div>
+        </div>
+      )}
+
+      {/* ⛔ upisi u stare Google tablice (08.12.2026.) — vidi se u oba pogleda */}
+      {d && (d.stare_tablice || []).length > 0 && (
+        <div className="karta" style={{ border: '2px solid #d32f2f', background: '#d32f2f10', animation: 'tkoPuls 2.4s ease-in-out infinite' }}>
+          <h3 style={{ color: '#d32f2f', marginTop: 0 }}>{t('TkoStoRadi.stareNaslov', { n: d.stare_tablice.length })}</h3>
+          <p className="meta">{t('TkoStoRadi.stareOpis')}</p>
+          {[...d.stare_tablice].reverse().map((u) => (
+            <div key={u.id} onClick={() => { const o = (d.osobe || []).find((x) => (x.stara_tablica || []).some((s) => s.id === u.id)); if (o) setOsobaId(o.id) }}
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 10px', fontSize: 14, padding: '5px 8px', borderRadius: 8, background: '#fff', marginTop: 4, cursor: 'pointer' }}>
+              <span className="meta" style={{ margin: 0 }}>{satMin(new Date(u.kada))}</span>
+              <b>{u.osoba}</b>
+              <span>→ {u.naziv}</span>
+              <span style={{ color: '#1976d2' }}>{t('TkoStoRadi.stareTreba', { v: u.portal })}</span>
+            </div>
+          ))}
         </div>
       )}
 
