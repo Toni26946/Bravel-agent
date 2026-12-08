@@ -101,9 +101,9 @@ def _norm_gb(gb) -> str:
 
 def _prikolice(db: Session) -> dict:
     """{kamion_gb: prikolica_gb} — zadnji događaj u dnevniku prikapčanja je „prikačeno"."""
-    from .vozila import prikapcanje_trenutno
+    from .vozila import _trenutno
     out = {}
-    for x in prikapcanje_trenutno(korisnik=None, db=db):
+    for x in _trenutno(db, None):          # samo prikolice — vozač iz Flote ovdje ne treba
         if x.get("kamion_gb"):
             out[_norm_gb(x["kamion_gb"])] = x["prikolica_gb"]
     return out

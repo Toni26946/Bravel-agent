@@ -288,6 +288,81 @@ _vozila_kes: dict = {"ts": 0.0, "podaci": None}
 _VOZ_TTL = 600  # 10 min
 
 
+# --- Vozač kamiona PO ZADUŽENJU iz Flota OS-a (Toni 08.12.2026.) ---------------
+# Vozač ↔ kamion se od 08.12.2026. vodi SAMO u Flota OS-u (kartica ZADUŽENJA: privremeni >
+# stalni). Popis „Trenutno prikačeno” je dotad ispisivao ime upisano pri prikapčanju — staro,
+# prazno ili s tipfelerom („Hozonovic” na 372 dok Flota ima Kuten Miroslav) → 47 od 86 kamiona
+# se nije slagalo. Sada vozač dolazi odavde; upisano ime ostaje samo kao povijest dnevnika.
+_zaduzenja_kes: dict = {"ts": 0.0, "podaci": None}
+_ZADUZENJA_TTL = 120  # 2 min — promjena u Floti se brzo vidi i ovdje
+
+
+def _gb_kljuc(gb) -> str:
+    s = str(gb or "").strip()
+    return (s.lstrip("0") or s) if s.isdigit() else s
+
+
+def mapa_zaduzenja(podaci) -> dict:
+    """Odgovor /api/kompozicije/zaduzenja → {gb: {vozac, vrsta, prikolica}} za sve kamione Flote."""
+    out: dict = {}
+    vozila = (podaci.get("vozila") or []) if isinstance(podaci, dict) else []
+    for v in vozila:
+        if not isinstance(v, dict):
+            continue
+        gb = _gb_kljuc(v.get("gb"))
+        if not gb:
+            continue
+        zamjena = (v.get("zamjena") or "").strip() or None
+        stalni = (v.get("stalni") or "").strip() or None
+        out[gb] = {"vozac": zamjena or stalni,
+                   "vrsta": "privremeno" if zamjena else ("stalno" if stalni else None),
+                   "prikolica": v.get("prikolica")}
+    return out
+
+
+async def vozaci_zaduzenja(svjeze: bool = False) -> dict | None:
+    """{gb: {vozac, vrsta, prikolica}} iz Flota OS-a (keš 2 min). Kad Flota ne odgovara vraća
+    zadnji uspješni dohvat, a bez njega None (tada pozivatelj ostaje na upisanom imenu)."""
+    global _token
+    sad = time.monotonic()
+    if not svjeze and _zaduzenja_kes["podaci"] is not None and sad - _zaduzenja_kes["ts"] < _ZADUZENJA_TTL:
+        return _zaduzenja_kes["podaci"]
+    base = settings.flota_api_base.rstrip("/")
+    try:
+        async with httpx.AsyncClient(base_url=base, timeout=12) as client:
+            if settings.flota_service_key:
+                headers = {"X-Service-Key": settings.flota_service_key}
+            else:
+                if not _token:
+                    await _prijava(client)
+                headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+            r = await client.get("/api/kompozicije/zaduzenja", headers=headers)
+            if r.status_code == 401 and not settings.flota_service_key:
+                await _prijava(client)
+                headers = {"Authorization": f"Bearer {_token}"} if _token else {}
+                r = await client.get("/api/kompozicije/zaduzenja", headers=headers)
+            if r.status_code != 200:
+                log.warning("Flota zaduženja HTTP %s", r.status_code)
+                return _zaduzenja_kes["podaci"]
+            mapa = mapa_zaduzenja(r.json())
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota zaduženja: %s", e)
+        return _zaduzenja_kes["podaci"]
+    if not mapa:
+        return _zaduzenja_kes["podaci"]   # prazan odgovor ne smije obrisati vozače
+    _zaduzenja_kes.update(ts=sad, podaci=mapa)
+    return mapa
+
+
+def vozac_po_zaduzenju(gb) -> tuple[bool, str | None]:
+    """Iz keša, bez mreže: (Flota zna kamion?, vozač po zaduženju). Keš puni petlja `nadzor`."""
+    mapa = _zaduzenja_kes["podaci"]
+    if not mapa:
+        return False, None
+    z = mapa.get(_gb_kljuc(gb))
+    return (True, z.get("vozac")) if z is not None else (False, None)
+
+
 # --- Zadnji vozač kamiona (Plan radione: ime uz GB — Veljko 26.11.2026., #433) ---
 # Flota OS /api/flota/zadnji-vozac: najsvježija potvrda „Da vozim" > zadnji dan u vožnjama.
 # Plan se osvježava često, pa ga NIKAD ne čeka: čita samo keš, a GB-ove koje traži
@@ -735,6 +810,7 @@ async def petlja() -> None:
             log.warning("Flota tick greška: %s", e)
             _zabiljezi(None, str(e))
         try:
+            await vozaci_zaduzenja()        # vozač ↔ kamion po zaduženju (Flota ZADUŽENJA)
             await osvjezi_zadnje_vozace()   # imena zadnjih vozača za Plan radione
         except asyncio.CancelledError:
             raise

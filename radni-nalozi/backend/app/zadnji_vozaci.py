@@ -39,7 +39,9 @@ def za_gbove(db: Session, gbovi, reg_map: dict | None = None) -> dict:
         if rv is not None and je_prikljucno_vozilo(rv.kategorija):
             prikljucna.append(gb)
             continue
-        ime = flota.zadnji_vozac(gb)
+        zna, ime = flota.vozac_po_zaduzenju(gb)    # Flota ZADUŽENJA (08.12.2026.) — isto kao u Floti
+        if not (zna and ime):
+            ime = flota.zadnji_vozac(gb)
         if ime:
             out[gb] = ime
     if prikljucna:
@@ -54,7 +56,9 @@ def za_gbove(db: Session, gbovi, reg_map: dict | None = None) -> dict:
             e = zadnji.get(_kljuc(gb))
             if e is None:
                 continue
-            ime = (e.vozac or "").strip() or (flota.zadnji_vozac(e.kamion_gb) if e.kamion_gb else None)
+            zna, ime = flota.vozac_po_zaduzenju(e.kamion_gb) if e.kamion_gb else (False, None)
+            if not zna:    # Flota ne zna kamion → upisano ime, pa zadnji vozač kamiona
+                ime = (e.vozac or "").strip() or (flota.zadnji_vozac(e.kamion_gb) if e.kamion_gb else None)
             if ime:
                 out[gb] = ime
     return out

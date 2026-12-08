@@ -13,8 +13,12 @@ from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
 from app.models import Korisnik, RegistarVozila, Uloga
-from app.routers.vozila import dodaj_dogadaj, prikapcanje_trenutno
+from app.routers.vozila import _trenutno, dodaj_dogadaj
 from app.schemas import DogadajCreate
+
+
+def prikapcanje_trenutno(korisnik, db):
+    return _trenutno(db, None)
 
 
 def _session():
