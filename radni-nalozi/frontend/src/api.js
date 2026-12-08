@@ -147,6 +147,7 @@ export const api = {
   odjaviVozilo: (gb, odjavljeno = true) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}/odjava`, { method: 'POST', body: { odjavljeno } }),
   pregledVozila: (gb) => zahtjev(`/vozila/pregledi/vozilo/${encodeURIComponent(gb)}`),
   urediPregled: (gb, b) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}`, { method: 'PATCH', body: b }),
+  povijestPregleda: (gb) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}/povijest`),
   parkinzi: () => zahtjev('/vozila/parkinzi'),
   dodajParking: (naziv) => zahtjev('/vozila/parkinzi', { method: 'POST', body: { naziv } }),
   obrisiParking: (id) => zahtjev(`/vozila/parkinzi/${id}`, { method: 'DELETE' }),

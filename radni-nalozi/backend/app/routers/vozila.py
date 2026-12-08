@@ -19,6 +19,7 @@ from ..models import (
     Korisnik,
     Nalog,
     Parking,
+    PovijestPregleda,
     PovijestRada,
     RegistarVozila,
     StatusNaloga,
@@ -35,6 +36,7 @@ from ..schemas import (
     ParkingCreate,
     OdjavaUpdate,
     ParkingOut,
+    PovijestPregledaOut,
     PovijestRadaOut,
     PregledUpdate,
     RegistarPodaciUpdate,
@@ -647,16 +649,38 @@ def pregledi_uredi(
     gb: str, podaci: PregledUpdate,
     korisnik: Korisnik = Depends(_pregledi_ovlast), db: Session = Depends(get_db),
 ):
-    """Uredi datume/intervale periodičnih provjera za vozilo."""
+    """Uredi datume/intervale periodičnih provjera za vozilo. Svaka promjena ide u
+    povijest (PovijestPregleda) — od 08.12.2026. ovo je jedino mjesto unosa."""
     r = db.get(RegistarVozila, gb)
     if r is None:
         raise HTTPException(status_code=404, detail="Vozilo ne postoji")
     for polje in podaci.model_fields_set:
-        setattr(r, polje, getattr(podaci, polje))
+        staro, novo = getattr(r, polje), getattr(podaci, polje)
+        if staro != novo and polje != "vozac":
+            db.add(PovijestPregleda(
+                gb=r.gb, polje=polje, izvor="ekran", korisnik_id=korisnik.id,
+                staro=None if staro is None else str(staro),
+                novo=None if novo is None else str(novo),
+            ))
+        setattr(r, polje, novo)
     r.azurirao_id = korisnik.id
     db.commit()
     db.refresh(r)
     return RegistarVozilaOut.model_validate(r)
+
+
+@router.get("/pregledi/{gb}/povijest", response_model=list[PovijestPregledaOut])
+def pregledi_povijest(
+    gb: str, _: Korisnik = Depends(_pregledi_ovlast), db: Session = Depends(get_db),
+):
+    """Povijest promjena datuma pregleda jednog vozila (najnovije prvo)."""
+    redovi = (db.query(PovijestPregleda, Korisnik.ime)
+              .outerjoin(Korisnik, Korisnik.id == PovijestPregleda.korisnik_id)
+              .filter(PovijestPregleda.gb == gb)
+              .order_by(PovijestPregleda.kreiran.desc(), PovijestPregleda.id.desc())
+              .limit(200).all())
+    return [PovijestPregledaOut(polje=p.polje, staro=p.staro, novo=p.novo, izvor=p.izvor,
+                                korisnik=ime, kreiran=p.kreiran) for p, ime in redovi]
 
 
 @router.get("/parkinzi", response_model=list[ParkingOut])

@@ -272,6 +272,16 @@ class PregledUpdate(BaseModel):
     vozac: str | None = None
 
 
+class PovijestPregledaOut(BaseModel):
+    """Jedna promjena datuma na kartici Pregledi vozila (vidi models.PovijestPregleda)."""
+    polje: str
+    staro: str | None = None
+    novo: str | None = None
+    izvor: str | None = None
+    korisnik: str | None = None
+    kreiran: datetime
+
+
 class ServisKmUvozStavka(BaseModel):
     gb: str
     km_trenutni: int | None = None

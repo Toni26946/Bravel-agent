@@ -348,6 +348,59 @@ def ispravi_preglede_v2(db: Session) -> None:
         pass
 
 
+def uskladi_preglede_gs_v3(db: Session) -> None:
+    """Jednokratno (08.12.2026.): GS „PERIODIČKI/BAŽDAR TAHO/PP APARATI" prestaje se voditi,
+    unos je od danas samo na kartici Pregledi vozila. Prije toga se u RN prenesu provjere
+    koje je ured upisao samo u GS (app/data/pregledi_gs_v3.json: gb, polje, staro → novo).
+    Polje se mijenja SAMO ako u bazi još stoji „staro" (ručna izmjena u međuvremenu se ne
+    gazi), a svaka promjena ide u povijest s izvorom „GS PERIODIČKI". Guardano zastavicom."""
+    from .models import PovijestPregleda
+    zastavica = Path(settings.upload_dir).parent / ".pregledi_gs_v3"
+    try:
+        if zastavica.exists():
+            return
+    except OSError:
+        pass
+    put = _DATA_DIR / "pregledi_gs_v3.json"
+    if not put.exists():
+        return
+    try:
+        unosi = json.loads(put.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        log.warning("Ne mogu učitati pregledi_gs_v3.json: %s", e)
+        return
+    dozvoljena = {"periodicki_datum", "periodicki_int", "periodicki_do", "taho_datum", "taho_int",
+                  "taho_do", "pp_datum", "pp_int", "pp_do", "registracija_istek"}
+    promijenjeno, preskoceno = 0, 0
+    for e in unosi:
+        polje = e.get("polje")
+        r = db.get(RegistarVozila, str(e.get("gb", "")).strip())
+        if r is None or polje not in dozvoljena:
+            preskoceno += 1
+            continue
+        sada = getattr(r, polje)
+        sada_s = None if sada is None else str(sada)
+        if sada_s != e.get("staro"):
+            preskoceno += 1          # netko je u međuvremenu upisao na ekranu — ne diraj
+            continue
+        novo = e.get("novo")
+        if polje.endswith("_int"):
+            vrijednost = None if novo is None else int(novo)
+        else:
+            vrijednost = None if novo is None else date.fromisoformat(novo)
+        setattr(r, polje, vrijednost)
+        db.add(PovijestPregleda(gb=r.gb, polje=polje, staro=sada_s, novo=novo,
+                                izvor="GS PERIODIČKI (prijenos 08.12.2026.)"))
+        promijenjeno += 1
+    db.commit()
+    log.info("Pregledi iz GS (v3): promijenjeno %d polja, preskočeno %d.", promijenjeno, preskoceno)
+    try:
+        zastavica.parent.mkdir(parents=True, exist_ok=True)
+        zastavica.write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def popuni_vrijedi_do_v1(db: Session) -> None:
     """Jednokratno (25.11.2026.): rokovi pregleda prelaze na izravno upisani „vrijedi do".
     Svim vozilima koja ga još nemaju upiše se dosadašnji izračunati rok (datum + interval,

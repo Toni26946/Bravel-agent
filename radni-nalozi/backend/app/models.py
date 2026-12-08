@@ -270,6 +270,22 @@ class RegistarVozila(Base):
     vozac: Mapped[str | None] = mapped_column(String(120), nullable=True)
 
 
+class PovijestPregleda(Base):
+    """Svaka promjena datuma na kartici „Pregledi vozila" (staro → novo, tko, kada, otkud).
+    Toni 08.12.2026.: GS „PERIODIČKI/BAŽDAR TAHO/PP APARATI" se više ne vodi — unos je
+    samo ovdje, pa povijest mora ostati vidljiva (GS je bio jedino mjesto gdje se vidjelo)."""
+    __tablename__ = "povijest_pregleda"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gb: Mapped[str] = mapped_column(String(40), index=True)
+    polje: Mapped[str] = mapped_column(String(40))            # npr. periodicki_do, registracija_istek
+    staro: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    novo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    izvor: Mapped[str | None] = mapped_column(String(80), nullable=True)   # „ekran" | „GS …"
+    korisnik_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 # ---------------------------------------------------------------------------
 # Prijava kvara (vozač)
 # ---------------------------------------------------------------------------

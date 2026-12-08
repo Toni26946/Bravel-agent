@@ -969,6 +969,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .pv-ed-int { margin: 0; padding: 2px 4px; font-size: 12px; width: 46px; }
 .pv-btns { display: flex; gap: 4px; justify-content: center; margin-top: 3px; }
 .pv-btns .btn { padding: 3px 8px; font-size: 12px; }
+/* Povijest promjena roka (08.12.2026.) — ispod gumba u otvorenoj ćeliji */
+.pv-povijest { margin-top: 6px; border-top: 1px solid var(--rub, #ddd); padding-top: 4px; text-align: left; }
+.pv-pov-red { font-size: 11px; line-height: 1.35; white-space: nowrap; }
+.pv-pov-kad, .pv-pov-tko { color: var(--sivo); }
 .moduli-panel { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--rub); border-radius: 10px; background: var(--karta, #fff); }
 .moduli-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; }
 .moduli-row input { width: auto; margin: 0; }
