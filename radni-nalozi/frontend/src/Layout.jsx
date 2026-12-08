@@ -5,6 +5,9 @@ import { api } from './api'
 import { useT } from './i18n'
 import { MODULI } from './moduli'
 
+// DEMO build (prodaja): 3D radiona je model prave radione i vozila — u demu je nema.
+const DEMO = import.meta.env.MODE === 'demo'
+
 // Jedinstven redoslijed kartica u izborniku — isti za SVE korisnike.
 const NAV_RED = [
   '/karta',   // 🗺 Karta radione na vrhu (Toni 07.12.2026.)
@@ -159,7 +162,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'voditelj') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
-    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
+    if (!DEMO) tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push({ do: '/karta', ikona: '🗺', txt: t('Karta.tab') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(true))
@@ -174,7 +177,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'poslovodja') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
-    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
+    if (!DEMO) tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push({ do: '/karta', ikona: '🗺', txt: t('Karta.tab') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(false))

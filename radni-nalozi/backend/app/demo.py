@@ -53,6 +53,33 @@ ZAMJENE: list[tuple[str, str]] = [
     ("bravel_", "rn_"),          # ključevi u localStorage mehaničarske stranice
     ("bravel", "radiona"),
 ]
+# Demo ne smije otkrivati šumarski transport (Toni 08.12.2026.) — općeniti transport/logistika.
+# Isti popis je u frontend/demo/zamjene.mjs (ZAMJENE_SUME). „šum"/„šumi" (buka) se NE dira.
+ZAMJENE_SUME: list[tuple[str, str]] = [
+    ("Brzi posmaci jastuka štica", "Brze spojke nadogradnje"),
+    ("JASTUCI I ŠTICE", "STRANICE I CERADE"),
+    ("jastuka štica", "stranica"),
+    ("ŠTICE", "STRANICE"), ("Štice", "Stranice"), ("štice", "stranice"), ("štica", "stranica"), ("ŠTIC", "STRANIC"),
+    ("tegljač/dizalica/šlepa/prikolica", "tegljač/kamion/poluprikolica/prikolica"),
+    ("tractor unit/crane truck/semi-trailer/trailer", "tractor unit/truck/semi-trailer/trailer"),
+    ("TEGLJAČ / DIZALICA", "TEGLJAČ / KAMION"),
+    ("dizalice za trupce", "nadogradnje"),
+    ("DIJELOVI DIZALICE", "DIJELOVI NADOGRADNJE"),
+    ("Škare za dizalice", "Hidraulične škare"),
+    ("Dizaličar", "Kamion"), ("dizaličar", "kamion"), ("dizalicar", "kamion"),
+    ("DIZALICA", "KAMION"), ("DIZALICE", "NADOGRADNJE"), ("DIZALIC", "NADOGRADNJ"),
+    ("Dizalica", "Nadogradnja"), ("Dizalice", "Nadogradnje"), ("dizalica", "nadogradnja"),
+    ("dizalice", "nadogradnje"), ("dizalicu", "nadogradnju"), ("dizalici", "nadogradnji"), ("dizalic", "nadogradnj"),
+    ("CRANE TRUCK", "TRUCK"), ("crane truck", "truck"), ("Crane", "Body"), ("crane", "body"),
+    ("trupaca", "tereta"), ("trupce", "teret"), ("trupci", "teret"), ("trupac", "teret"), ("Trupci", "Teret"),
+    ("drvne industrije", "industrije"), ("drvna industrija", "industrija"), ("drvnu industriju", "industriju"),
+    ("pilane", "skladišta"), ("pilana", "skladište"), ("pilanu", "skladište"), ("pilani", "skladištu"),
+    ("šumarski", "terenski"), ("šumski", "terenski"), ("šumske", "terenske"), ("šumskih", "terenskih"),
+    ("šuma", "teren"), ("šume", "terena"), ("šumu", "teren"),
+    ("LOGLIFT", "HIAB"), ("Loglift", "Hiab"), ("EPSILON", "HIAB"), ("Epsilon", "Hiab"), ("JONSERED", "HIAB"),
+    ("timber", "cargo"), ("Timber", "Cargo"),
+]
+ZAMJENE = ZAMJENE + ZAMJENE_SUME
 
 
 def brendiraj(tekst: str) -> str:
@@ -155,10 +182,11 @@ KAMIONI = [  # (vrsta, vozilo, prva reg, norma)
     ("TEGLJAČ", "VOLVO FH 500", "2019", "EURO 6"), ("TEGLJAČ", "SCANIA R 450", "2020", "EURO 6"),
     ("TEGLJAČ", "MAN TGX 18.510", "2021", "EURO 6"), ("TEGLJAČ", "MERCEDES ACTROS 1845", "2018", "EURO 6"),
     ("TEGLJAČ", "DAF XF 480", "2022", "EURO 6"), ("TEGLJAČ", "IVECO S-WAY 490", "2021", "EURO 6"),
-    ("DIZALICA", "MAN TGS 26.500 + PALFINGER EPSILON", "2017", "EURO 6"),
-    ("DIZALICA", "VOLVO FH 540 + LOGLIFT 251", "2019", "EURO 6"),
-    ("DIZALICA", "SCANIA R 580 + JONSERED 1890", "2016", "EURO 5"),
-    ("DIZALICA", "MERCEDES AROCS 2651 + EPSILON M12", "2020", "EURO 6"),
+    # Općeniti kamioni (Toni 08.12.2026.: demo ne smije otkrivati šumarski transport).
+    ("KAMION", "MAN TGS 26.400 SANDUK", "2017", "EURO 6"),
+    ("KAMION", "VOLVO FH 460 CERADA", "2019", "EURO 6"),
+    ("KAMION", "SCANIA R 450 KIPER", "2016", "EURO 5"),
+    ("KAMION", "MERCEDES AROCS 2645 KIPER", "2020", "EURO 6"),
 ]
 PRIKLJUCNA = [
     ("ŠLEPA", "KRONE SD PROFI LINER", "2018"), ("ŠLEPA", "SCHMITZ CARGOBULL S.CS", "2020"),
@@ -201,7 +229,7 @@ ARTIKLI = [
     (10506, "Kabel 2x1,5 mm²", "KAB-215", "m", 1.10, "ELEKTRIKA"),
     (10601, "Hidraulično crijevo 1/2\" 1 m", "HC-12-1", "kom", 19.80, "IZRADA HIDRAULIČNIH CRIJEVA"),
     (10602, "Hidraulično ulje HLP 46", "HLP46-20", "l", 3.60, "HIDRAULIKA"),
-    (10603, "Brtva cilindra dizalice set", "BC-EPS", "set", 92.00, "DIJELOVI DIZALICE"),
+    (10603, "Brtva cilindra kipera set", "BC-KIP", "set", 92.00, "NADOGRADNJA"),
     (10604, "Razvodnik hidraulični sekcija", "RH-S4", "kom", 410.00, "HIDRAULIKA"),
     (10701, "Guma 315/70 R22.5", "G-3157022", "kom", 395.00, "Gume"),
     (10702, "Guma 385/65 R22.5", "G-3856522", "kom", 428.00, "Gume"),
@@ -220,7 +248,7 @@ ARTIKLI = [
 POSLOVI = {
     "SERVIS": [("Mali servis: ulje, filter ulja, goriva i zraka", 150, [(10101, 1), (10102, 1), (10103, 1), (10105, 38)]),
                ("Veliki servis prema km, zamjena filtera kabine", 240, [(10101, 1), (10102, 1), (10103, 1), (10104, 1), (10105, 40)])],
-    "PODMAZIVANJE": [("Podmazivanje kamiona i dizalice", 60, [(10106, 2)])],
+    "PODMAZIVANJE": [("Podmazivanje kamiona i sedla", 60, [(10106, 2)])],
     "KOČNICE 1. OSOVINA": [("Zamjena pločica i diskova 1. osovina", 210, [(10201, 1), (10202, 2), (10204, 2)]),
                            ("Kontrola kočnica, zamjena senzora istrošenosti", 60, [(10204, 1)])],
     "KOČNICE 2. OSOVINA": [("Zamjena kočionih obloga 2. osovina lijevo i desno", 180, [(10203, 1)]),
@@ -238,15 +266,15 @@ POSLOVI = {
     "DIJAGNOSTIKA-ELEKTRIKA": [("Dijagnostika — svijetli greška motora", 60, []),
                                ("Greška AdBlue sustava, smanjena snaga — dijagnostika i zamjena NOx senzora", 140, [(10902, 1)])],
     "AD-BLUE": [("Zamjena AdBlue pumpe", 160, [(10901, 1)])],
-    "HIDRAULIKA": [("Curi ulje na pregibu dizalice — zamjena crijeva", 120, [(10601, 2), (10602, 10)]),
+    "HIDRAULIKA": [("Curi ulje na cilindru kipera — zamjena crijeva", 120, [(10601, 2), (10602, 10)]),
                    ("Kontrola hidraulike, dolijevanje ulja", 45, [(10602, 15)])],
     "IZRADA HIDRAULIČNIH CRIJEVA": [("Izrada dva hidraulična crijeva po uzorku", 80, [(10601, 2)])],
-    "DIJELOVI DIZALICE": [("Zamjena brtvi cilindra druge ruke", 300, [(10603, 1), (10602, 12)])],
+    "NADOGRADNJA": [("Zamjena brtvi cilindra kipera", 300, [(10603, 1), (10602, 12)])],
     "Gume": [("Zamjena 2 gume prednja osovina", 70, [(10701, 2)]), ("Kontrola guma, krpanje", 40, [])],
     "BLATOBRANI 2. OSOVINA": [("Popravak nosača blatobrana lijevo", 80, [(10802, 1)]),
                               ("Zamjena stražnjeg blatobrana", 60, [(10801, 1)])],
     "BOČNA ZAŠTITA I BRANIK": [("Ravnanje bočne zaštite desno", 120, [(10803, 1)])],
-    "BRAVARIJA": [("Varenje nosača rezervnog kotača", 110, [(11001, 20)]), ("Ojačanje stupa, varenje", 180, [(11001, 30)])],
+    "BRAVARIJA": [("Varenje nosača rezervnog kotača", 110, [(11001, 20)]), ("Ojačanje nosača stranice, varenje", 180, [(11001, 30)])],
     "BOJANJE": [("Bojanje branika i bočnih zaštita", 200, [(11002, 3)])],
     "MOTOR": [("Curi rashladna tekućina — zamjena termostata", 130, [(10904, 1)]),
               ("Zamjena vodene pumpe i remena", 260, [(10905, 1), (10903, 1)])],
@@ -257,7 +285,7 @@ POSLOVI = {
 }
 NASLOVI = {
     "SERVIS": "Redovni servis", "KOČNICE 1. OSOVINA": "Kočnice", "KOČNICE 2. OSOVINA": "Kočnice",
-    "PNEUMATIKA": "Pušta zrak", "ELEKTRIKA": "Svjetla / elektrika", "HIDRAULIKA": "Dizalica curi",
+    "PNEUMATIKA": "Pušta zrak", "ELEKTRIKA": "Svjetla / elektrika", "HIDRAULIKA": "Curi hidraulika",
     "DIJAGNOSTIKA-ELEKTRIKA": "Greška na ploči", "MOTOR": "Motor", "Gume": "Gume",
 }
 
@@ -315,7 +343,7 @@ def napuni(db: Session) -> dict:
 
     # --- Šifrarnik vozača ---
     for i, ime in enumerate(VOZACI):
-        dodaj(Vozac(ime=ime, sektor="DIZALICA" if i % 3 == 0 else "TEGLJAČ", telefon=None, aktivan=True, izvor="seed"))
+        dodaj(Vozac(ime=ime, sektor="KAMION" if i % 3 == 0 else "TEGLJAČ", telefon=None, aktivan=True, izvor="seed"))
     for naziv in ("Parking radiona — istok", "Parking radiona — zapad", "Terminal Sesvete"):
         dodaj(Parking(naziv=naziv, aktivan=True))
 
@@ -330,7 +358,7 @@ def napuni(db: Session) -> dict:
         r_ozn = reg()
         v = dodaj(Vozilo(gb=g, registracija=r_ozn, marka=naziv.split()[0], model=" ".join(naziv.split()[1:3]), aktivan=True))
         km = rnd.randint(180_000, 720_000)
-        prag = 40_000 if vrsta == "DIZALICA" else 45_000
+        prag = 40_000 if vrsta == "KAMION" else 45_000
         servis_dana = rnd.randint(5, 170)
         rv = dodaj(RegistarVozila(
             gb=g, registracija=r_ozn, tip="KAMION", kategorija="kamion", vrsta=vrsta, vozilo=naziv,
@@ -626,7 +654,7 @@ def napuni(db: Session) -> dict:
     dodaj(SpecijalniAlatPosudba(alat_id=sa[2].id, radnik_id=meh[2].id, radnik_ime=meh[2].ime, uzeto=sada - timedelta(days=1, hours=2),
                                 vraceno=sada - timedelta(days=1), upisao_uzeto=skladistar.ime, upisao_vraceno=skladistar.ime))
     for m, alat in zip(meh, ["Udarni odvijač aku", "Garnitura nasadnih ključeva", "Multimetar", "Aparat za varenje",
-                             "Kutna brusilica", "Dizalica 20 t"]):
+                             "Kutna brusilica", "Hidraulični podizač 20 t"]):
         dodaj(AlatRadnika(radnik_id=m.id, radnik_ime=m.ime, naziv=alat, kolicina=1,
                           datum_zaduzenja=danas - timedelta(days=rnd.randint(10, 80)), zaduzio=skladistar.ime))
 

@@ -1,6 +1,7 @@
 """Demo portal (prodaja, 07.12.2026.): izmišljeni podaci bez ijednog „Bravel”
 i zamjena naziva u tekstovima."""
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -37,3 +38,17 @@ def test_napuni_bez_bravela():
         for red in db.execute(select(*stupci)).all():
             for v in red:
                 assert not (isinstance(v, str) and "bravel" in v.lower()), (tablica.name, v)
+                assert not (isinstance(v, str) and SUMA.search(v)), (tablica.name, v)
+
+
+# Demo ne smije otkrivati šumarski transport (Toni 08.12.2026.); „šum"/„šumi" (buka) je dopušten.
+SUMA = re.compile(r"trupc|trupac|drvn[aeiu]|pilan[aeiu]|šum(a|e|u|sk|ar)|loglift|epsilon|jonsered|palfinger"
+                  r"|grajfer|grabilic|dizali|štic|crane|timber", re.I)
+
+
+def test_brendiraj_mice_sumarstvo():
+    for t in ["DIJELOVI DIZALICE 2", "JASTUCI I ŠTICE", "Brzi posmaci jastuka štica", "Škare za dizalice",
+              "Vrsta (tegljač/dizalica/šlepa/prikolica)", "CRANE TRUCK", "zeleni dizaličar", "dizalice za trupce",
+              "kupci drvna industrija", "pilana", "šumski put", "VOLVO FH 540 + LOGLIFT 251"]:
+        assert not SUMA.search(demo.brendiraj(t)), (t, demo.brendiraj(t))
+    assert demo.brendiraj("šumi ležaj") == "šumi ležaj"   # buka, ne šuma

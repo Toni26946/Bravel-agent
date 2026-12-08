@@ -4,7 +4,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { zamijeni } from './zamjene.mjs'
+import { zamijeni, ZABRANJENO_SUMA } from './zamjene.mjs'
 
 const DEMO = fileURLToPath(new URL('.', import.meta.url))
 const DIST = join(DEMO, '..', 'dist')
@@ -25,6 +25,8 @@ function prodji(dir) {
     const novo = zamijeni(staro)
     if (novo !== staro) writeFileSync(put, novo)
     if (/bravel/i.test(novo)) nadeno.push(put.slice(DIST.length + 1))
+    const s = ZABRANJENO_SUMA.exec(novo)
+    if (s) nadeno.push(`${put.slice(DIST.length + 1)} (šumarstvo: „${novo.slice(Math.max(0, s.index - 30), s.index + 30)}")`)
   }
 }
 prodji(DIST)
