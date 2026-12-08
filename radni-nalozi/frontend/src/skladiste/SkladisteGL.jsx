@@ -35,7 +35,8 @@ function ocisti(o) {
 
 // `uredi` = id regala koji se uređuje (način „Regali i police"): taj se regal mišem ili prstom
 // vuče po podu, a na kraju povlačenja javlja se `onPomakni(id, x, z)`. Povlačenje izvan njega okreće pogled.
-export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, nacin, onOdaberi, pogled, uredi, onPomakni }) {
+// `izvor` = {regal_id, polica} police s koje se artikl seli (narančasti okvir dok se bira nova polica).
+export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, nacin, onOdaberi, pogled, uredi, onPomakni, izvor }) {
   const mountRef = useRef(null)
   const ref = useRef({})
   const onRef = useRef(onOdaberi)
@@ -76,6 +77,10 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
     const okvir = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
       new THREE.LineBasicMaterial({ color: 0x0077ff, depthTest: false }))
     okvir.visible = false; okvir.renderOrder = 6; scene.add(okvir)
+    // narančasti okvir = polica s koje se artikl seli (dok se bira nova)
+    const okvirIzvor = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+      new THREE.LineBasicMaterial({ color: 0xff7a00, depthTest: false }))
+    okvirIzvor.visible = false; okvirIzvor.renderOrder = 6; scene.add(okvirIzvor)
 
     const pocetni = () => {
       const f = cam.aspect < 0.75 ? 1.6 : cam.aspect < 1 ? 1.25 : 1
@@ -183,7 +188,7 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
     tick()
     const leti = (poz, cilj) => { let_ = { od: cam.position.clone(), do_: poz, tOd: controls.target.clone(), tDo: cilj, t: 0 } }
     ref.current = {
-      scene, cam, controls, isticanje, okvir, leti, mete: [],
+      scene, cam, controls, isticanje, okvir, okvirIzvor, leti, mete: [],
       // tlocrt: cijela prostorija stane u platno (i na širokom ekranu), s mjestom za alat na dnu
       odozgo: () => {
         const tg = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))
@@ -258,8 +263,17 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
       const m = kljuc && s.mjesta ? s.mjesta[kljuc] : null
       // Prolazi su uski (~1,3 m): kad je nešto odabrano, ostali regali postanu prozirni.
       const sel = m ? s.grupe?.[odabrano.regal_id] : null
+      const mi = izvor && nacin !== 'regali' && s.mjesta ? s.mjesta[`${izvor.regal_id}:${izvor.polica}`] : null
+      if (s.okvirIzvor) {
+        s.okvirIzvor.visible = !!mi
+        if (mi) {
+          const g = mi.geometry.parameters
+          mi.getWorldPosition(s.okvirIzvor.position); mi.getWorldQuaternion(s.okvirIzvor.quaternion)
+          s.okvirIzvor.scale.set(g.width + 0.07, g.height + 0.05, g.depth + 0.07)
+        }
+      }
       for (const g of Object.values(s.grupe || {})) {
-        const p = !!sel && g !== sel
+        const p = !!sel && !mi && g !== sel   // dok se artikl seli, svi regali ostaju vidljivi (bira se cilj)
         g.traverse((o) => {
           if (!o.isMesh || o.userData.regal_id !== undefined) return
           if (o.material.transparent !== p) o.material.needsUpdate = true
@@ -279,7 +293,7 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
     }
     s.osvjeziIsticanje = () => istakni(false)
     istakni(!!odabrano?.leti)
-  }, [odabrano, nacin])
+  }, [odabrano, nacin, izvor?.regal_id, izvor?.polica])
 
   useEffect(() => {
     if (!pogled) return

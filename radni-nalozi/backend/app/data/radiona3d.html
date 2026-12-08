@@ -2040,7 +2040,11 @@ var SKL=(function(){
   var qEl=el.querySelector(".skl-q"), rezEl=el.querySelector(".skl-rez"), sadEl=el.querySelector(".skl-sad"), aktivno=false;
   el.querySelector(".nx").onclick=function(){ el.hidden=true; aktivno=false; makni(); };
   // Raspored se uređuje u Radnim nalozima (jedno mjesto za sve); u portalu poveznica vodi iz okvira na tu stranicu.
-  var UREDI=IZVOR.rn?"/skladiste/inventura?nacin=regali":"https://bravel-radni-nalozi.fly.dev/skladiste/inventura?nacin=regali";
+  var INV=IZVOR.rn?"/skladiste/inventura":"https://bravel-radni-nalozi.fly.dev/skladiste/inventura", UREDI=INV+"?nacin=regali";
+  // Artikli se sele i broje u Inventuri: poveznica otvara baš tu policu (?lok=R9-P5).
+  function linkPolice(oz){
+    return PRAVI?'<div style="margin-top:8px"><a class="skl-ur" href="'+INV+'?lok='+encodeURIComponent(oz)+'" target="'+(IZVOR.rn?"_top":"_blank")+'" rel="noopener">⇄ Premjesti artikl ili upiši brojanje</a></div>':'';
+  }
   function naslovi(){
     el.querySelector(".n-prim").textContent=PRAVI?"Skladište · inventura iz Radnih naloga":"Skladište · probni dijelovi";
     el.querySelector(".n-foot").innerHTML=PRAVI
@@ -2056,7 +2060,7 @@ var SKL=(function(){
     var m=MJ[oz], na=DIJ.filter(function(d){ return d.lok===oz; });
     sadEl.innerHTML='<div class="n-voz">'+esc(oz)+' · regal '+esc(m.r.id)+', polica '+m.p+'</div><div class="n-sub">'+(m.r.opis?esc(m.r.opis)+' · ':'')+'polica '+m.p+' od '+m.r.police+' (P1 = najviša)</div>'+
       (na.length?'<ul class="ops" style="margin-top:8px">'+na.map(function(d){ return '<li class="z"><span>•</span><span>'+esc(d.naziv)+' — <b>'+esc(kolTxt(d.kol))+' '+esc(d.jmj)+'</b><small>'+esc(d.sifra)+'</small></span></li>'; }).join("")+'</ul>'
-               :'<div class="n-sub" style="margin-top:8px">'+(PRAVI?'Na ovoj polici još ništa nije prebrojano.':'Nema upisanih dijelova na ovoj polici.')+'</div>');
+               :'<div class="n-sub" style="margin-top:8px">'+(PRAVI?'Na ovoj polici još ništa nije prebrojano.':'Nema upisanih dijelova na ovoj polici.')+'</div>')+linkPolice(oz);
   }
   qEl.addEventListener("input",function(){
     var t=norm(qEl.value.trim()); if(!t){ rezEl.innerHTML=""; return; }

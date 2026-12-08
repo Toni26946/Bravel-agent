@@ -350,6 +350,7 @@ export const api = {
   inventura: () => zahtjev('/inventura'),
   inventuraUpisi: (b) => zahtjev('/inventura/stavke', { method: 'POST', body: b }),
   inventuraObrisi: (id) => zahtjev(`/inventura/stavke/${id}`, { method: 'DELETE' }),
+  inventuraPremjesti: (id, b) => zahtjev(`/inventura/stavke/${id}/premjesti`, { method: 'PUT', body: b }),
   regalNovi: (b) => zahtjev('/inventura/regali', { method: 'POST', body: b }),
   regalUredi: (id, b) => zahtjev(`/inventura/regali/${id}`, { method: 'PUT', body: b }),
   regalObrisi: (id) => zahtjev(`/inventura/regali/${id}`, { method: 'DELETE' }),
