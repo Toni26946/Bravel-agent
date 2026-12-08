@@ -99,6 +99,26 @@ class _Brojac:
             r.append([od.isoformat(timespec="seconds"), do.isoformat(timespec="seconds")])
 
 
+# Sistemski upisi se NE broje (noćna provjera 08.12.2026., vlasnik: „samo upisi korisnika"):
+# - povijest statusa: „Nalog kreiran" / otvoren prijenosom (stari status prazan — nalog se već broji kao
+#   „otvoreni radni nalozi"), automatski status prema zadacima (posljedica gotovog zadatka), zadatak
+#   vraćen u plan, spajanje novog unosa u postojeći nalog i „promjena" bez promjene;
+# - prikapčanje: automatsko otkačivanje prethodne prikolice i „Spremno (radionica)" (posljedica statusa
+#   vozila) te prijenosi iz GS (servisni račun ih ionako ne broji).
+_AUTO_STATUS = ("Automatski status", "Zadatak vraćen u plan", "Spojen novi unos")
+_AUTO_PRIKAPCANJE = ("Automatski otkačeno", "Spremno (radionica)", "prijenos iz GS")
+
+
+def rucna_promjena_statusa(p) -> bool:
+    if p.stari_status is None or p.stari_status == p.novi_status:
+        return False
+    return not str(p.napomena or "").startswith(_AUTO_STATUS)
+
+
+def korisnicko_prikapcanje(napomena) -> bool:
+    return not str(napomena or "").startswith(_AUTO_PRIKAPCANJE)
+
+
 _FLOTA_AUTOR = re.compile(r"\(Flota OS · ([^)]+)\)\s*$")
 
 
@@ -260,6 +280,8 @@ def izracunaj(db: Session, sada: datetime | None = None) -> dict:
         b.reakcija(z.obradio_id, "rn_narudzbe", z.trazeno, z.naruceno)
     servis_id = {k.id for k in db.query(Korisnik).filter(Korisnik.korisnicko_ime.in_(SERVIS)).all()}
     for d in db.query(DnevnikPrikapcanja).filter(DnevnikPrikapcanja.vrijeme >= od).all():
+        if not korisnicko_prikapcanje(d.napomena):
+            continue
         opis = f"{'GB ' + d.kamion_gb + ' + ' if d.kamion_gb else ''}prikolica {d.prikolica_gb} " \
                f"({getattr(d.vrsta, 'value', d.vrsta)})"
         if d.kreirao_id in servis_id:
@@ -269,6 +291,8 @@ def izracunaj(db: Session, sada: datetime | None = None) -> dict:
         else:
             b.dodaj(d.kreirao_id, "rn_prikapcanje", d.vrijeme, opis)
     for p in db.query(PovijestPregleda).filter(PovijestPregleda.kreiran >= od).all():
+        if (p.izvor or "ekran") != "ekran":
+            continue      # prijenos iz GS / generirano iz naloga — nije upis korisnika
         b.dodaj(p.korisnik_id, "rn_pregledi", p.kreiran, f"GB {p.gb} · {p.polje}")
     for z in db.query(Zaduzenje).filter(Zaduzenje.kreiran >= od).all():
         b.dodaj(z.kreirao_id, "rn_zaduzenja", z.kreiran, f"{gbt(z.kamion_gb)} · {z.vozac or ''}")
@@ -282,6 +306,8 @@ def izracunaj(db: Session, sada: datetime | None = None) -> dict:
     brojevi = {i: br for i, br in db.query(Nalog.id, Nalog.broj)
                .filter(Nalog.id.in_({p.nalog_id for p in povijest if p.nalog_id} or {-1})).all()}
     for p in povijest:
+        if not rucna_promjena_statusa(p):
+            continue
         b.dodaj(p.promijenio_id, "rn_statusi", p.kreiran, f"{brojevi.get(p.nalog_id, '')} → {p.novi_status}")
     for z in db.query(Zadatak).filter(Zadatak.gotovo.is_(True), Zadatak.zavrseno >= od).all():
         b.dodaj(z.zavrsio_id, "rn_zadaci", z.zavrseno, z.opis)

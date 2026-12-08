@@ -23,6 +23,21 @@ const KORACI = {
 
 const dvije = (n) => String(n).padStart(2, '0')
 
+// Opisi upisa stižu iz Flote/RN-a kao hrvatski tekst s podacima („primka · FORCH d.o.o.",
+// „slobodan: Ivić Ivo", „prikolica 512 (prikaceno)") — riječi se prevode, podaci ostaju.
+const prevediOpis = (s, t) => (s == null ? s : String(s)
+  .replace(/^primka · /, `${t('TkoStoRadi.o.primka')} · `)
+  .replace(/^slobodan: /, `${t('TkoStoRadi.o.slobodan')}: `)
+  .replace(/^zatvoren: /, `${t('TkoStoRadi.o.zatvoren')}: `)
+  .replace(/^točenje → /, `${t('TkoStoRadi.o.tocenje')} → `)
+  .replace(/prikolica (\S+) \((prikaceno|otkaceno)\)/, (_, g, v) => `${t('TkoStoRadi.o.prikolica')} ${g} (${t('TkoStoRadi.o.' + v)})`)
+  .replace(/^skladište( · |$)/, (_, x) => `${t('TkoStoRadi.o.skladiste')}${x}`)
+  .replace(/^završio /, `${t('TkoStoRadi.o.zavrsio')} `)
+  .replace(/ · korisnik Flote$/, ` · ${t('TkoStoRadi.o.korisnikFlote')}`)
+  .replace(/ — treba u portal: /, ` — ${t('TkoStoRadi.o.trebaUPortal')}: `))
+const odgovorniTxt = (lista, t) => (lista || []).map((x) => (x.normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'vozaci' ? t('TkoStoRadi.vozaci') : x)).join(', ')
+const ukupnoDanas = (o) => o?.danas_ukupno ?? ((o?.trend || []).length ? o.trend[o.trend.length - 1].broj : 0)
+
 // Popis stavki jednog koraka (Toni 08.12.2026.: „kad stisnem na korak, skroz dolje se pokaže… ružno").
 // Na mobitelu se otvara ODMAH ISPOD stisnute kućice (harmonika), na računalu ispod reda kućica + skok do njega.
 // Kartica stavke: GB (reg) · broj naloga · kvar · 👤 tko drži · koliko stoji (crveno ako kasni). Dodir → nalog.
@@ -60,7 +75,7 @@ function StavkePopis({ tok, k, t, kad, trajanje, onZatvori, dolje }) {
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 700, fontSize: 15 }}>
-                        {naslov}{s.gb && s.reg ? <span className="meta" style={{ fontWeight: 400 }}> ({s.reg})</span> : null}
+                        {prevediOpis(naslov, t)}{s.gb && s.reg ? <span className="meta" style={{ fontWeight: 400 }}> ({s.reg})</span> : null}
                       </div>
                       {(s.broj || s.kvar) && (
                         <div style={{ fontSize: 13.5, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -68,7 +83,7 @@ function StavkePopis({ tok, k, t, kad, trajanje, onZatvori, dolje }) {
                           {s.broj && s.kvar ? ' · ' : ''}{s.kvar}
                         </div>
                       )}
-                      {s.tko && <div className="meta" style={{ marginTop: 1 }}>👤 {s.tko}</div>}
+                      {s.tko && <div className="meta" style={{ marginTop: 1 }}>👤 {prevediOpis(s.tko, t)}</div>}
                     </div>
                     {vrijeme && <span className={`tko-vrijeme${kasni ? ' kasni' : ''}`}>{kasni ? '⏳ ' : ''}{vrijeme}</span>}
                   </div>
@@ -110,7 +125,7 @@ function OsobaKartica({ o, d, t, kad, trajanje, mjera, razlog, onZatvori }) {
   const glavni = ['zaostaje', 'nista', 'radi'].includes(o.status)
   const boja = glavni ? BOJA[o.status] : BOJA.sivo
   const trend = o.trend || []
-  const danas = trend.length ? trend[trend.length - 1].broj : 0
+  const danas = ukupnoDanas(o)
   const prije = trend.slice(0, -1)
   const prosjek = prije.length ? Math.round(prije.reduce((a, x) => a + x.broj, 0) / prije.length) : 0
   const pon = (() => { const x = new Date(d.sada); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x.toISOString().slice(0, 10) })()
@@ -187,7 +202,7 @@ function OsobaKartica({ o, d, t, kad, trajanje, mjera, razlog, onZatvori }) {
                   <div key={i} style={{ display: 'flex', gap: 10, fontSize: 13.5, padding: '4px 0', borderBottom: '1px solid var(--rub)' }}>
                     <span className="meta" style={{ width: 44, margin: 0 }}>{(() => { const x = new Date(e.t); return `${dvije(x.getHours())}:${dvije(x.getMinutes())}` })()}</span>
                     <span>{IKONA_MJERE[e.m] || '•'}</span>
-                    <span style={{ flex: 1, minWidth: 0 }}>{e.o || mjera(e.m)}{e.o ? <span className="meta"> · {mjera(e.m)}</span> : null}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>{prevediOpis(e.o, t) || mjera(e.m)}{e.o ? <span className="meta"> · {mjera(e.m)}</span> : null}</span>
                   </div>
                 ))}
               </div>
@@ -208,7 +223,7 @@ function OsobaKartica({ o, d, t, kad, trajanje, mjera, razlog, onZatvori }) {
                     const kasni = s.sati != null && s.sati > (p?.prag_sati ?? 4)
                     return (
                       <div key={i} style={{ display: 'flex', gap: 8, fontSize: 13, padding: '5px 8px', marginTop: 4, borderRadius: 8, border: '1px solid var(--rub)' }}>
-                        <span style={{ flex: 1, minWidth: 0 }}>{s.opis}</span>
+                        <span style={{ flex: 1, minWidth: 0 }}>{prevediOpis(s.opis, t)}</span>
                         {s.sati != null && <span style={{ whiteSpace: 'nowrap', fontWeight: 700, fontSize: 12, borderRadius: 5, padding: '1px 6px',
                           color: kasni ? '#fff' : '#b26a00', background: kasni ? BOJA.zaostaje : '#f9a82522' }}>⏳ {trajanje(s.sati)}</span>}
                       </div>
@@ -278,7 +293,8 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
   const steka = []
   for (const tok of d.tokovi || []) for (const k of tok.koraci || []) if (k.stanje === 'steka') steka.push({ tok, k })
   const sati = Array.from({ length: SAT_DO - SAT_OD + 1 }, (_, i) => SAT_OD + i)
-  const hm = (h) => ({ h: Math.floor(h), m: dvije(Math.round((h % 1) * 60)) })
+  // zaokruži na cijele minute PRIJE dijeljenja (inače „5 h 60 min”)
+  const hm = (h) => { const m = Math.round(h * 60); return { h: Math.floor(m / 60), m: dvije(m % 60) } }
   return (
     <>
       <div className="karta">
@@ -289,7 +305,7 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
               <div key={`${tok.id}:${k.kljuc}`} style={{ border: `2px solid ${BOJA.zaostaje}`, background: '#d32f2f0d', borderRadius: 10, padding: '7px 12px', fontSize: 14 }}>
                 <b style={{ color: BOJA.zaostaje, fontSize: 17 }}>{k.broj}</b> {t(`TkoStoRadi.k.${tok.id}.${k.kljuc}`)}
                 {k.najdulje_sati != null && <span className="meta"> · {t('TkoStoRadi.najdulje', { v: trajanje(k.najdulje_sati) })}</span>}
-                {(k.odgovorni || []).length > 0 && <span> · 👤 {k.odgovorni.join(', ')}</span>}
+                {(k.odgovorni || []).length > 0 && <span> · 👤 {odgovorniTxt(k.odgovorni, t)}</span>}
               </div>
             ))}
           </div>
@@ -312,7 +328,7 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
             const rupe = praznine(o, d)
             const prijava = o.zadnja_prijava && istiDan(new Date(o.zadnja_prijava), sada) ? new Date(o.zadnja_prijava) : null
             const trend = o.trend || []
-            const danas = trend.length ? trend[trend.length - 1].broj : 0
+            const danas = ukupnoDanas(o)
             const prije = trend.slice(0, -1)
             const prosjek = prije.length ? Math.round(prije.reduce((a, x) => a + x.broj, 0) / prije.length) : 0
             const max = Math.max(1, ...trend.map((x) => x.broj))
@@ -346,14 +362,15 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
                     {rupe.map((x, i) => (
                       <div key={i} title={t('TkoStoRadi.rupa', hm(x.h))} style={{ position: 'absolute', left: `${naCrti(x.od)}%`, width: `${naCrti(x.do) - naCrti(x.od)}%`, top: 12, height: 18,
                         borderRadius: 4, border: `1px solid ${bojaRupe}88`, background: SRAF(bojaRupe), display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
-                        {naCrti(x.do) - naCrti(x.od) > 18 && <span style={{ fontSize: 10.5, background: 'rgba(255,255,255,0.85)', padding: '0 5px', borderRadius: 3, whiteSpace: 'nowrap' }}>
-                          {t('TkoStoRadi.prazninaTekst', hm(x.h))}</span>}
+                        {/* kraći natpis kad je rupa uska — da se tekst ne odreže (puni tekst je u title) */}
+                        {naCrti(x.do) - naCrti(x.od) > 10 && <span style={{ fontSize: 10.5, background: 'rgba(255,255,255,0.85)', padding: '0 5px', borderRadius: 3, whiteSpace: 'nowrap' }}>
+                          {naCrti(x.do) - naCrti(x.od) > 30 ? t('TkoStoRadi.prazninaTekst', hm(x.h)) : `${hm(x.h).h} h ${hm(x.h).m} min`}</span>}
                       </div>
                     ))}
                     {prijava && <span title={`${t('TkoStoRadi.otvorioPortal')} ${satMin(prijava)}`} style={{ position: 'absolute', left: `${naCrti(prijava)}%`, top: 15, width: 10, height: 10,
                       background: '#7c8aa5', transform: 'translateX(-50%) rotate(45deg)' }} />}
                     {danasnji.map((e, i) => (
-                      <span key={i} title={`${satMin(new Date(e.t))} · ${mjera(e.m)}${e.o ? ` · ${e.o}` : ''}`}
+                      <span key={i} title={`${satMin(new Date(e.t))} · ${mjera(e.m)}${e.o ? ` · ${prevediOpis(e.o, t)}` : ''}`}
                         style={{ position: 'absolute', left: `${naCrti(new Date(e.t))}%`, top: 9, transform: 'translateX(-50%)', width: 22, height: 22, borderRadius: '50%',
                           border: `2px solid ${e.m === 'x_stara_tablica' ? '#d32f2f' : '#1976d2'}`, background: e.m === 'x_stara_tablica' ? '#fde7e7' : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11 }}>
                         {IKONA_MJERE[e.m] || '•'}
@@ -379,7 +396,7 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
                           style={{ width: 9, height: Math.max(2, (x.broj / max) * 26), borderRadius: '2px 2px 0 0', background: i === trend.length - 1 ? '#ed6c02' : '#1976d288' }} />
                       ))}
                     </div>
-                    <span className="meta" style={{ margin: 0 }}>{t('TkoStoRadi.danas')} <b style={{ color: 'var(--tekst)' }}>{danas}</b> · {t('TkoStoRadi.prosjDan', { n: prosjek })}</span>
+                    <span className="meta" style={{ margin: 0 }}>{t('TkoStoRadi.danas')} <b style={{ color: 'var(--tekst)' }}>{danas}</b> {t('TkoStoRadi.upisa')} · {t('TkoStoRadi.prosjDan', { n: prosjek })}</span>
                   </div>
                   <div className="meta" style={{ margin: 0 }}>
                     {r ? <>⏱ {t('TkoStoRadi.rk.' + r.kljuc)}: {t('TkoStoRadi.prosj')} <b style={{ color: r.los ? BOJA.zaostaje : BOJA.radi }}>{trajanje(r.sati)}</b> ({t('TkoStoRadi.cilj', { v: trajanje(r.cilj_sati) })})</>
@@ -456,6 +473,7 @@ export default function TkoStoRadi() {
       case 'danas':
         return t('TkoStoRadi.rDanas', { sto: (r.mjere || []).map((m) => `${m.danas} ${mjera(m.kljuc)}`).join(' · ') })
       case 'nista':
+        if ((o.ostalo || []).length) return t('TkoStoRadi.rNistaOstalo', { sto: o.ostalo.map((m) => `${m.danas} ${mjera(m.kljuc)}`).join(' · ') })
         return r.zadnje ? t('TkoStoRadi.rNistaZadnje', { v: kad(r.zadnje) }) : t('TkoStoRadi.rNistaTjedan')
       case 'odsutan':
         return t('TkoStoRadi.rOdsutan', { v: t('TkoStoRadi.ods.' + (['GO', 'BO', 'PD', 'RD'].includes(r.kod) ? r.kod : 'OS')) })
@@ -560,7 +578,7 @@ export default function TkoStoRadi() {
                             <span style={{ fontSize: 26, fontWeight: 800, color: k.broj ? b : 'var(--sivo)', lineHeight: 1, minWidth: 34 }}>{k.broj}</span>
                             <span style={{ flex: 1, minWidth: 0 }}>
                               <span style={{ display: 'block', fontSize: 13.5, fontWeight: 600 }}>{t(`TkoStoRadi.k.${tok.id}.${k.kljuc}`)}</span>
-                              {(k.odgovorni || []).length > 0 && <span className="meta" style={{ display: 'block', color: '#1976d2' }}>👤 {k.odgovorni.join(', ')}</span>}
+                              {(k.odgovorni || []).length > 0 && <span className="meta" style={{ display: 'block', color: '#1976d2' }}>👤 {odgovorniTxt(k.odgovorni, t)}</span>}
                               {k.najdulje_sati != null && k.broj > 0 && (
                                 <span className="meta" style={{ display: 'block', color: k.stanje === 'steka' ? '#d32f2f' : undefined, fontWeight: k.stanje === 'steka' ? 700 : 400 }}>
                                   {t('TkoStoRadi.najdulje', { v: trajanje(k.najdulje_sati) })}{k.stanje === 'steka' ? ' · ' + t('TkoStoRadi.tuSteka') : ''}
@@ -619,6 +637,12 @@ export default function TkoStoRadi() {
                       {o.mjere.map((m) => t('TkoStoRadi.mjeraRed', { sto: mjera(m.kljuc), d: m.danas ?? '?', w: m.tjedan ?? '?' })).join(' · ')}
                     </p>
                   )
+                )}
+                {(o.ostalo || []).length > 0 && o.razlog?.tip !== 'nista' && (
+                  <p className="meta">{t(o.grupa ? 'TkoStoRadi.ostaliUpisi' : 'TkoStoRadi.izvanZaduzenja', { sto: o.ostalo.map((m) => `${m.danas} ${mjera(m.kljuc)}`).join(' · ') })}</p>
+                )}
+                {!['odsutan', 'nema_mjerenja'].includes(o.status) && (
+                  <p className="meta">{t('TkoStoRadi.ukupnoDanas', { n: ukupnoDanas(o) })}</p>
                 )}
                 {(glavni ? o.ceka || [] : []).filter((c) => !(o.razlog?.tip === 'ceka' && o.razlog.kljuc === c.kljuc)).map((c) => (
                   <p key={c.kljuc} className="meta" style={{ color: c.kasni ? '#d32f2f' : '#ed6c02' }}>⏳ {c.broj} × {t('TkoStoRadi.c.' + c.kljuc)}{c.sati != null ? ' · ' + trajanje(c.sati) : ''}</p>
