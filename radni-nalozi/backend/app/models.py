@@ -656,6 +656,29 @@ class CjenikStavka(Base):
     uvezeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
 
+# Uvezena povijest nabave (Apross „artikli po dobavljačima", Toni 08.12.2026.) — podloga za
+# pregovaranje s dobavljačima. POVJERLJIVO: nikad se ne prikazuje ni šalje dobavljačima.
+# Izvoz ima ukupnu vrijednost retka (NV ulaza); ako nema količine, jedinična cijena je PROCJENA.
+class NabavaStavka(Base):
+    __tablename__ = "nabava_stavke"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    uvoz_id: Mapped[str] = mapped_column(String(40), index=True)
+    datum: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    dobavljac: Mapped[str] = mapped_column(String(200))
+    dobavljac_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    artikl_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)   # Apross šifra
+    naziv: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    kat: Mapped[str | None] = mapped_column(String(100), nullable=True)      # normaliziran, ako je u nazivu
+    vrijednost: Mapped[float] = mapped_column(Float)                          # NV retka bez PDV-a
+    kolicina: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cijena: Mapped[float] = mapped_column(Float)                              # jedinična (EUR)
+    procjena: Mapped[bool] = mapped_column(Boolean, default=False)            # cijena procijenjena (nema količine)
+    izvor: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    uvezao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    uvezeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 # Zamjenski brojevi: dva kataloška broja (ili ključa dijela) su ISTI dio kod različitih
 # dobavljača — korisnik ih spoji na ekranu „Cijene dijelova" pa se cijene uspoređuju.
 class ZamjenskiBroj(Base):

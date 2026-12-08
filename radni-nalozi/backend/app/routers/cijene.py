@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from .. import cijene as C
 from ..ai import ai_dostupan, parsiraj_cjenik
 from ..database import SessionLocal, get_db
-from ..models import CjenikStavka, Korisnik, Uloga
+from ..models import CjenikStavka, Korisnik, NabavaStavka, Uloga
 from ..auth import zahtijevaj_uloge
 from .primke import _parse_datum, _xlsx_odgovor
 
@@ -69,6 +69,7 @@ def cjenici(_: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
 @router.delete("/cjenik/{uvoz_id}")
 def obrisi_cjenik(uvoz_id: str, _: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
     n = db.query(CjenikStavka).filter(CjenikStavka.uvoz_id == uvoz_id).delete(synchronize_session=False)
+    n += db.query(NabavaStavka).filter(NabavaStavka.uvoz_id == uvoz_id).delete(synchronize_session=False)
     db.commit()
     return {"obrisano": n}
 
@@ -145,14 +146,25 @@ async def uvezi_cjenik(datoteka: UploadFile = File(...), dobavljac: str = Form(d
             _POSLOVI[posao_id] = {"status": "radi", "ts": time.time()}
         threading.Thread(target=_ai_uvoz, args=(posao_id, data, mt, ime, dobavljac, vod, k.id), daemon=True).start()
         return {"posao_id": posao_id}
-    if not dobavljac.strip():
-        raise HTTPException(status_code=400, detail="Upiši dobavljača.")
     try:
-        stavke, presk = C.parse_tablicu(C.redovi_iz_datoteke(ime, data))
+        redovi = C.redovi_iz_datoteke(ime, data)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception:  # noqa: BLE001 — oštećena / nije pravi Excel
         raise HTTPException(status_code=400, detail="Datoteku nije moguće pročitati.")
+    if C.zaglavlje_povijesti(redovi):
+        # Povijest nabave (datum, dobavljač, artikl, vrijednost) — dobavljač je u svakom retku
+        stavke, presk = C.parse_povijest(redovi)
+        if not stavke:
+            raise HTTPException(status_code=400, detail="U datoteci nisu pronađeni stupci kataloški broj/šifra i cijena.")
+        uvoz_id = C.spremi_povijest(db, stavke, ime, k.id)
+        return {"status": "gotovo", "vrsta": "povijest", "uvoz_id": uvoz_id, "stavki": len(stavke),
+                "preskoceno": presk, "dobavljaca": len({s["dobavljac"] for s in stavke}),
+                "od": min(s["datum"] for s in stavke).isoformat(), "do": max(s["datum"] for s in stavke).isoformat(),
+                "procjena": sum(1 for s in stavke if s["procjena"])}
+    if not dobavljac.strip():
+        raise HTTPException(status_code=400, detail="Upiši dobavljača.")
+    stavke, presk = C.parse_tablicu(redovi)
     if not stavke:
         raise HTTPException(status_code=400, detail="U datoteci nisu pronađeni stupci kataloški broj/šifra i cijena.")
     naziv, sifra = _dobavljac(dobavljac)
@@ -182,19 +194,21 @@ def izvoz(q: str = Query(default=""), _: Korisnik = Depends(nabava), db: Session
     ws.title = "Dijelovi"
     ws.append(["Kataloški broj", "Naziv", "Brand", "Kupnji", "Količina", "Ukupno (EUR)", "Zadnja cijena",
                "Zadnji datum", "Najniža cijena", "Najjeftiniji dobavljač", "Prosjek", "Trend %", "Dobavljača",
-               "Ciak skuplji %", "Ciak cijena", "Najbolji drugi", "GB"])
+               "Ciak skuplji %", "Ciak cijena", "Najbolji drugi", "Ciljna cijena", "Ciljna — kod koga", "Ciljna — datum",
+               "Procjena cijene", "GB"])
     crveno = PatternFill("solid", fgColor="FDE2E1")
     for s in dd:
         c = s["ciak"] or {}
         ws.append([s["kat"], s["naziv"], s["brand"], s["kupnji"], s["kolicina"], s["iznos"], s["zadnja"],
                    s["zadnji_datum"], s["najniza"], s["najniza_dobavljac"], s["prosjek"], s["trend"], s["dobavljaca"],
-                   c.get("posto"), c.get("ciak"), c.get("drugi_dobavljac"), ", ".join(s["gb"])])
+                   c.get("posto"), c.get("ciak"), c.get("drugi_dobavljac"), s["ciljna"], s["ciljna_dobavljac"],
+                   s["ciljna_datum"], "DA" if s["procjena"] else "", ", ".join(s["gb"])])
         if (c.get("posto") or 0) > 0:
             for cel in ws[ws.max_row]:
                 cel.fill = crveno
     w2 = wb.create_sheet("Povijest")
     w2.append(["Datum", "Kataloški broj", "Naziv", "Dobavljač", "Cijena bez PDV (EUR)", "Količina", "Jedinica",
-               "Rabat %", "Izvor", "Otpremnica", "GB", "Nalog"])
+               "Rabat %", "Izvor", "Otpremnica", "GB", "Nalog", "Procjena cijene"])
     svi = C.zapisi(db)
     kljucevi = {s["kljuc"] for s in dd}
     grupe = C._grupiraj(db, svi)
@@ -202,13 +216,20 @@ def izvoz(q: str = Query(default=""), _: Korisnik = Depends(nabava), db: Session
         for z in sorted(grupe.get(kljuc, []), key=lambda z: z["datum"] or ""):
             w2.append([z["datum"], z["kat"], z["naziv"], z["dobavljac"], z["cijena"], z["kolicina"], z["jedinica"],
                        z["rabat"], z["izvor"], z.get("broj_otpremnice") or z.get("izvor_datoteka"), ", ".join(z["gb"]),
-                       ", ".join(str(n["broj"] or n["id"]) for n in z["nalozi"])])
+                       ", ".join(str(n["broj"] or n["id"]) for n in z["nalozi"]), "DA" if z.get("procjena") else ""])
     w3 = wb.create_sheet("Dobavljači")
     w3.append(["Dobavljač", "Ukupno (EUR)", "Stavki", "Dijelova", "Usporedivih dijelova", "Najjeftiniji (puta)",
                "Prosječno skuplji %", "Stavki u cjeniku", "Zadnja kupnja"])
     for a in C.dobavljaci(db):
         w3.append([a["dobavljac"], a["ukupno"], a["stavki"], a["dijelova"], a["usporedivih"], a["najjeftiniji"],
                    a["prosjecno_skuplji"], a["cjenik_stavki"], a["zadnja_kupnja"]])
+    w4 = wb.create_sheet("Napomena")
+    w4.append(["POVJERLJIVO — interna podloga za pregovaranje. Ne prikazivati i ne slati dobavljačima."])
+    w4.append(["Cijene su jedinične, bez PDV-a, EUR. „Procjena cijene = DA“: izvoz nije imao količinu, "
+               "jedinična je procijenjena iz vrijednosti retka."])
+    w4.append(["Ciljna cijena = najniža jedinična cijena kod bilo kojeg dobavljača u zadnjih 12 mjeseci."])
+    w4["A1"].font = Font(bold=True, color="B3261E")
+    w4.column_dimensions["A"].width = 110
     for w in (ws, w2, w3):
         for cel in w[1]:
             cel.font = Font(bold=True)

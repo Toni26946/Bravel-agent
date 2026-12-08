@@ -12,11 +12,11 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from .models import CjenikStavka, Izdatnica, Nalog, NarudzbaDio, Primka, ZamjenskiBroj
+from .models import CjenikStavka, Izdatnica, NabavaStavka, Nalog, NarudzbaDio, Primka, ZamjenskiBroj
 
 # Poznati proizvođači dijelova — brand se pogađa iz naziva kad ga dokument ne navodi.
 BRANDOVI = (
@@ -169,6 +169,34 @@ def zapisi(db: Session) -> list[dict]:
                 "nalozi": [{"id": n, "broj": brojevi.get(n)} for n in nalozi],
                 "primka_id": p.id, "idx": idx, "broj_otpremnice": p.broj_otpremnice,
             })
+    # Uvezena povijest nabave (Apross) — preskoči retke koji su ista kupnja kao primka u RN-u
+    # (isti artikl, dobavljač, ±10 dana, ista vrijednost), da se ne broje dvaput.
+    primke_po_sifri: dict[tuple[str, str], list[tuple]] = defaultdict(list)
+    for z in out:
+        for kk in z["kljucevi"]:
+            if kk.startswith("S:") and z["datum"]:
+                primke_po_sifri[(kk, z["dob"])].append((date.fromisoformat(z["datum"]), z["cijena"] * (z["kolicina"] or 1)))
+    for n in db.query(NabavaStavka).all():
+        kljucevi = []
+        if n.artikl_sifra:
+            kljucevi.append(f"S:{n.artikl_sifra}")
+        if n.kat:
+            kljucevi.append("K:" + n.kat)
+        if not kljucevi:
+            kljucevi.append("N:" + _norm_naziv(n.naziv or ""))
+        dob = dk(n.dobavljac, n.dobavljac_sifra)
+        if n.artikl_sifra and n.datum and any(
+                abs((d - n.datum).days) <= 10 and abs(v - n.vrijednost) <= max(0.05, 0.02 * n.vrijednost)
+                for d, v in primke_po_sifri.get((f"S:{n.artikl_sifra}", dob), [])):
+            continue
+        out.append({
+            "izvor": "nabava", "kljucevi": kljucevi, "kat": n.kat, "naziv": n.naziv or "?",
+            "brand": pogodi_brand(n.naziv), "dobavljac": n.dobavljac, "dob": dob,
+            "datum": n.datum.isoformat() if n.datum else None, "cijena": round(n.cijena, 4),
+            "kolicina": n.kolicina, "vrijednost": n.vrijednost, "procjena": bool(n.procjena),
+            "jedinica": "kom", "rabat": None, "gb": [], "nalozi": [], "sifra": n.artikl_sifra,
+            "uvoz_id": n.uvoz_id, "izvor_datoteka": n.izvor,
+        })
     for c in db.query(CjenikStavka).all():
         d = c.vrijedi_od or (c.uvezeno.date() if c.uvezeno else None)
         out.append({
@@ -197,42 +225,72 @@ def _grupiraj(db: Session, svi: list[dict]) -> dict[str, list[dict]]:
     return grupe
 
 
+KUPNJE = ("primka", "nabava")   # stvarne kupnje (RN primke + uvezena povijest nabave)
+
+
+def _iznos(z: dict) -> float:
+    """Vrijednost kupnje: iz izvoza točna NV retka, inače cijena × količina."""
+    if z.get("vrijednost") is not None:
+        return z["vrijednost"]
+    return z["cijena"] * (z["kolicina"] or 0)
+
+
 def _posto(a: float, b: float) -> float | None:
     return round((a - b) / b * 100, 1) if b else None
 
 
 def sazetak_dijela(kljuc: str, zz: list[dict]) -> dict:
-    kupnje = sorted([z for z in zz if z["izvor"] == "primka"], key=lambda z: (z["datum"] or "", z.get("primka_id") or 0))
+    kupnje = sorted([z for z in zz if z["izvor"] in KUPNJE], key=lambda z: (z["datum"] or "", z.get("primka_id") or 0))
     # po dobavljaču: zadnja kupovna, najniža, broj kupnji, cjenik; „tekuća" = najnovija od toga
     po_dob: dict[str, dict] = {}
     for z in sorted(zz, key=lambda z: (z["datum"] or "", 0 if z["izvor"] == "cjenik" else 1)):
         d = po_dob.setdefault(z["dob"], {"dobavljac": z["dobavljac"], "kljuc": z["dob"], "ciak": je_ciak(z["dobavljac"]),
                                          "zadnja": None, "zadnji_datum": None, "najniza": None, "kupnji": 0,
                                          "kolicina": 0.0, "iznos": 0.0, "cjenik": None, "cjenik_datum": None,
-                                         "tekuca": None, "tekuca_izvor": None})
+                                         "tekuca": None, "tekuca_izvor": None, "procjena": False})
         d["dobavljac"] = z["dobavljac"]
-        if z["izvor"] == "primka":
+        if z["izvor"] in KUPNJE:
             d["zadnja"], d["zadnji_datum"] = z["cijena"], z["datum"]
             d["najniza"] = z["cijena"] if d["najniza"] is None else min(d["najniza"], z["cijena"])
             d["kupnji"] += 1
             d["kolicina"] += z["kolicina"] or 0
-            d["iznos"] = round(d["iznos"] + z["cijena"] * (z["kolicina"] or 0), 2)
+            d["iznos"] = round(d["iznos"] + _iznos(z), 2)
         else:
             d["cjenik"], d["cjenik_datum"] = z["cijena"], z["datum"]
         d["tekuca"], d["tekuca_izvor"] = z["cijena"], z["izvor"]   # zadnji po datumu pobjeđuje
+        d["procjena"] = bool(z.get("procjena"))
+        if not z.get("procjena"):   # pouzdana cijena (primka, cjenik, izvoz s količinom)
+            d["pouzdana"] = z["cijena"]
     dob = sorted(po_dob.values(), key=lambda d: (d["tekuca"] is None, d["tekuca"] or 0))
     s_cijenom = [d for d in dob if d["tekuca"] is not None]
     najj = s_cijenom[0] if s_cijenom else None
     kol = sum(z["kolicina"] or 0 for z in kupnje)
-    prosjek = round(sum(z["cijena"] * (z["kolicina"] or 0) for z in kupnje) / kol, 2) if kol else None
+    prosjek = round(sum(_iznos(z) for z in kupnje) / kol, 2) if kol else None
+    # Ciljna cijena za pregovaranje: najniža jedinična cijena kod BILO KOJEG dobavljača u zadnjih
+    # 12 mjeseci — iz pouzdanih cijena; procijenjene samo ako drugih nema. Povjerljivo, samo za nas.
+    granica = (date.today() - timedelta(days=365)).isoformat()
+    nedavno = [z for z in zz if (z["datum"] or "") >= granica] or zz
+    pouzdano = [z for z in nedavno if not z.get("procjena")]
+    cilj_z = min(pouzdano or nedavno, key=lambda z: z["cijena"]) if nedavno else None
     trend = _posto(kupnje[-1]["cijena"], kupnje[0]["cijena"]) if len(kupnje) >= 2 else None
-    ciak = next((d for d in s_cijenom if d["ciak"]), None)
-    ostali = [d for d in s_cijenom if not d["ciak"]]
+    # Ciak naspram najboljeg drugog: pouzdane cijene; inače procjena (bez količine u izvozu)
+    # samo kad su cijene istog reda veličine (≤ 3×) — inače su to vjerojatno različita pakiranja.
     ciak_razlika = None
-    if ciak and ostali:
-        najb = min(ostali, key=lambda d: d["tekuca"])
-        ciak_razlika = {"posto": _posto(ciak["tekuca"], najb["tekuca"]), "ciak": ciak["tekuca"],
-                        "drugi": najb["tekuca"], "drugi_dobavljac": najb["dobavljac"]}
+    ciak = next((d for d in s_cijenom if d["ciak"]), None)
+    if ciak:
+        ostali_p = [d for d in s_cijenom if not d["ciak"] and d.get("pouzdana") is not None]
+        if ciak.get("pouzdana") is not None and ostali_p:
+            najb = min(ostali_p, key=lambda d: d["pouzdana"])
+            ciak_razlika = {"posto": _posto(ciak["pouzdana"], najb["pouzdana"]), "ciak": ciak["pouzdana"],
+                            "drugi": najb["pouzdana"], "drugi_dobavljac": najb["dobavljac"], "procjena": False}
+        else:
+            ostali = [d for d in s_cijenom if not d["ciak"]]
+            if ostali:
+                najb = min(ostali, key=lambda d: d["tekuca"])
+                omjer = ciak["tekuca"] / najb["tekuca"] if najb["tekuca"] else 0
+                if 1 / 3 <= omjer <= 3:
+                    ciak_razlika = {"posto": _posto(ciak["tekuca"], najb["tekuca"]), "ciak": ciak["tekuca"],
+                                    "drugi": najb["tekuca"], "drugi_dobavljac": najb["dobavljac"], "procjena": True}
     zadnji = (kupnje or sorted(zz, key=lambda z: z["datum"] or ""))[-1]
     kat = next((z["kat"] for z in reversed(kupnje) if z["kat"]), None) or next((z["kat"] for z in zz if z["kat"]), None)
     gbs: list[str] = []
@@ -246,7 +304,12 @@ def sazetak_dijela(kljuc: str, zz: list[dict]) -> dict:
         "kat_brojevi": sorted({z["kat"] for z in zz if z["kat"]})[:8],
         "brand": next((z["brand"] for z in reversed(zz) if z["brand"]), None),
         "kupnji": len(kupnje), "kolicina": round(kol, 3),
-        "iznos": round(sum(z["cijena"] * (z["kolicina"] or 0) for z in kupnje), 2),
+        "iznos": round(sum(_iznos(z) for z in kupnje), 2),
+        "ciljna": cilj_z["cijena"] if cilj_z else None,
+        "ciljna_dobavljac": cilj_z["dobavljac"] if cilj_z else None,
+        "ciljna_datum": cilj_z["datum"] if cilj_z else None,
+        "ciljna_procjena": bool(cilj_z and cilj_z.get("procjena")),
+        "procjena": any(z.get("procjena") for z in zz),
         "zadnja": kupnje[-1]["cijena"] if kupnje else None,
         "zadnji_datum": kupnje[-1]["datum"] if kupnje else zadnji["datum"],
         "najniza": najj["tekuca"] if najj else None, "najniza_dobavljac": najj["dobavljac"] if najj else None,
@@ -274,7 +337,7 @@ def dijelovi(db: Session, q: str = "", samo_kupljeno: bool = True, dobavljac: st
     grupe = _grupiraj(db, zapisi(db))
     out = []
     for k, zz in grupe.items():
-        if samo_kupljeno and not q and not any(z["izvor"] == "primka" for z in zz):
+        if samo_kupljeno and not q and not any(z["izvor"] in KUPNJE for z in zz):
             continue   # dio samo iz cjenika (nikad kupljen) — vidi se tek pretragom
         sz = sazetak_dijela(k, zz)
         if not _odgovara(sz, zz, q):
@@ -456,6 +519,23 @@ def parse_tablicu(redovi: list[list]) -> tuple[list[dict], int]:
 
 def redovi_iz_datoteke(ime: str, data: bytes) -> list[list]:
     ime = (ime or "").lower()
+    if ime.endswith(".xls"):   # stari Excel (Apross izvoz)
+        import xlrd
+        wb = xlrd.open_workbook(file_contents=data)
+        najbolji: list[list] = []
+        for sh in wb.sheets():
+            redovi = []
+            for i in range(sh.nrows):
+                red = []
+                for c in sh.row(i):
+                    if c.ctype == xlrd.XL_CELL_DATE:
+                        red.append(xlrd.xldate.xldate_as_datetime(c.value, wb.datemode).date())
+                    else:
+                        red.append(c.value)
+                redovi.append(red)
+            if len(redovi) > len(najbolji):
+                najbolji = redovi
+        return najbolji
     if ime.endswith((".xlsx", ".xlsm")):
         from io import BytesIO
 
@@ -482,6 +562,120 @@ def redovi_iz_datoteke(ime: str, data: bytes) -> list[list]:
     raise ValueError("Podržani su Excel (.xlsx), CSV i PDF/slika.")
 
 
+# --- Uvoz povijesti nabave (Apross „artikli po dobavljačima") --------------------------
+_RE_SIFRA_KRAJ = re.compile(r"^(.*?)\s*\((\d+)\)\s*$")
+
+
+def _datum_celije(v) -> date | None:
+    if isinstance(v, date):
+        return v
+    if isinstance(v, (int, float)) and 20000 < v < 80000:   # Excel serijski datum
+        return date(1899, 12, 30) + timedelta(days=int(v))
+    if isinstance(v, str) and v.strip():
+        for fmt in ("%d.%m.%Y", "%d.%m.%Y.", "%Y-%m-%d", "%d.%m.%y"):
+            try:
+                from datetime import datetime
+                return datetime.strptime(v.strip(), fmt).date()
+            except ValueError:
+                continue
+    return None
+
+
+def zaglavlje_povijesti(redovi: list[list]) -> tuple[int, dict] | None:
+    """Prepoznaj izvoz povijesti nabave: stupci Datum, Dobavljač, Artikl i vrijednost (NV/iznos)."""
+    for i, red in enumerate(redovi[:25]):
+        u: dict[str, int] = {}
+        for j, c in enumerate(red):
+            h = _bez_kvacica(c) if isinstance(c, str) else ""
+            if not h:
+                continue
+            if "datum" in h and "datum" not in u:
+                u["datum"] = j
+            elif ("dobavlja" in h or "partner" in h) and "dob" not in u:
+                u["dob"] = j
+            elif ("artikl" in h or "naziv" in h) and "art" not in u:
+                u["art"] = j
+            elif (h.startswith("nv") or "vrijednost" in h or "iznos" in h or "nabavna" in h) and "nv" not in u:
+                u["nv"] = j
+            elif h.startswith("kol") and "kol" not in u:
+                u["kol"] = j
+            elif "cijena" in h and "cij" not in u:
+                u["cij"] = j
+        if {"datum", "dob", "art"} <= set(u) and ({"nv", "cij"} & set(u)):
+            return i, u
+    return None
+
+
+def _procijeni_jedinicnu(vrijednosti: list[float]) -> float:
+    """Bez količine: jedinična cijena = najveći iznos kojem su sve vrijednosti višekratnik
+    (npr. 32,10 / 96,30 / 160,50 → 32,10). Ne uspije li, najmanja vrijednost."""
+    m = min(vrijednosti)
+    for k in range(1, 13):
+        u = m / k
+        if u < 0.01:
+            break
+        if all(abs(x - round(x / u) * u) <= max(0.011, 0.004 * x) and round(x / u) <= 500 for x in vrijednosti):
+            return u
+    return m
+
+
+def parse_povijest(redovi: list[list], preskoci: tuple[str, ...] = ()) -> tuple[list[dict], int]:
+    z = zaglavlje_povijesti(redovi)
+    if not z:
+        return [], len(redovi)
+    hi, u = z
+    sirovi, presk = [], 0
+    for red in redovi[hi + 1:]:
+        def pol(k):
+            j = u.get(k)
+            return red[j] if j is not None and j < len(red) else None
+        d = _datum_celije(pol("datum"))
+        dob_txt, art_txt = str(pol("dob") or "").strip(), str(pol("art") or "").strip()
+        nv, kol, cij = parse_broj(pol("nv")), parse_broj(pol("kol")), parse_broj(pol("cij"))
+        if not d or not dob_txt or not art_txt or any(p.upper() in (art_txt + " " + dob_txt).upper() for p in preskoci):
+            presk += 1
+            continue
+        if nv is None and cij is not None and kol:
+            nv = round(cij * kol, 2)
+        if not nv or nv <= 0:   # povrat / storno / nula
+            presk += 1
+            continue
+        md, ma = _RE_SIFRA_KRAJ.match(dob_txt), _RE_SIFRA_KRAJ.match(art_txt)
+        naziv = ma.group(1).strip() if ma else art_txt
+        naziv_bez, kat = kat_iz_naziva(naziv)
+        sirovi.append({"datum": d, "dobavljac": md.group(1).strip() if md else dob_txt,
+                       "dobavljac_sifra": int(md.group(2)) if md else None,
+                       "artikl_sifra": int(ma.group(2)) if ma else None, "naziv": naziv[:300],
+                       "kat": norm_kat(kat) if kat else None, "vrijednost": round(nv, 2),
+                       "kolicina": kol if kol and kol > 0 else None,
+                       "cijena": cij if cij and cij > 0 else None})
+    # jedinična cijena: iz stupca, iz NV ÷ količina, ili PROCJENA po artiklu i dobavljaču
+    grupe: dict[tuple, list[dict]] = defaultdict(list)
+    for s in sirovi:
+        if s["cijena"] is None and s["kolicina"]:
+            s["cijena"] = round(s["vrijednost"] / s["kolicina"], 4)
+        if s["cijena"] is None:
+            grupe[(s["artikl_sifra"] or s["naziv"], s["dobavljac"])].append(s)
+        s["procjena"] = s["cijena"] is None
+    for zz in grupe.values():
+        jed = _procijeni_jedinicnu([s["vrijednost"] for s in zz])
+        for s in zz:
+            k = max(1, round(s["vrijednost"] / jed))
+            s["kolicina"], s["cijena"] = float(k), round(s["vrijednost"] / k, 4)
+    return sirovi, presk
+
+
+def spremi_povijest(db: Session, stavke: list[dict], izvor: str | None, korisnik_id: int | None) -> str:
+    import uuid
+    uvoz_id = uuid.uuid4().hex[:16]
+    db.bulk_save_objects([NabavaStavka(uvoz_id=uvoz_id, izvor=(izvor or "")[:300] or None, uvezao_id=korisnik_id,
+                                       **{k: s[k] for k in ("datum", "dobavljac", "dobavljac_sifra", "artikl_sifra",
+                                                             "naziv", "kat", "vrijednost", "kolicina", "cijena",
+                                                             "procjena")}) for s in stavke])
+    db.commit()
+    return uvoz_id
+
+
 def spremi_cjenik(db: Session, stavke: list[dict], dobavljac: str, dobavljac_sifra: int | None,
                   izvor: str | None, vrijedi_od: date | None, korisnik_id: int | None) -> str:
     import uuid
@@ -502,6 +696,13 @@ def cjenici(db: Session) -> list[dict]:
     redovi = (db.query(CjenikStavka.uvoz_id, CjenikStavka.dobavljac, CjenikStavka.izvor,
                        func.min(CjenikStavka.vrijedi_od), func.min(CjenikStavka.uvezeno), func.count(CjenikStavka.id))
               .group_by(CjenikStavka.uvoz_id, CjenikStavka.dobavljac, CjenikStavka.izvor).all())
-    return sorted([{"uvoz_id": u, "dobavljac": d, "izvor": i, "vrijedi_od": v.isoformat() if v else None,
-                    "uvezeno": t.isoformat() if t else None, "stavki": n} for u, d, i, v, t, n in redovi],
-                  key=lambda x: x["uvezeno"] or "", reverse=True)
+    out = [{"uvoz_id": u, "vrsta": "cjenik", "dobavljac": d, "izvor": i, "vrijedi_od": v.isoformat() if v else None,
+            "uvezeno": t.isoformat() if t else None, "stavki": n} for u, d, i, v, t, n in redovi]
+    for u, i, od, do, t, n, nd in (db.query(NabavaStavka.uvoz_id, NabavaStavka.izvor, func.min(NabavaStavka.datum),
+                                            func.max(NabavaStavka.datum), func.min(NabavaStavka.uvezeno),
+                                            func.count(NabavaStavka.id), func.count(func.distinct(NabavaStavka.dobavljac)))
+                                   .group_by(NabavaStavka.uvoz_id, NabavaStavka.izvor).all()):
+        out.append({"uvoz_id": u, "vrsta": "povijest", "dobavljac": None, "dobavljaca": nd, "izvor": i,
+                    "od": od.isoformat() if od else None, "do": do.isoformat() if do else None,
+                    "uvezeno": t.isoformat() if t else None, "stavki": n})
+    return sorted(out, key=lambda x: x["uvezeno"] or "", reverse=True)
