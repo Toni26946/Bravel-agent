@@ -14,6 +14,8 @@ export default function PregledVozila() {
   const [sort, setSort] = useState({ col: null, dir: 1 })   // col: null=hitnost | 'broj' | k provjere
   const [aktivna, setAktivna] = useState(null)              // "<gb>|<k>" ćelija koja se trenutno uređuje
   const [odjavljena, setOdjavljena] = useState(false)       // prikaz samo odjavljenih (za vraćanje)
+  const [mich, setMich] = useState('sve')                   // 🛞 filtar: sve | da | ne | bez
+  const [poruka, setPoruka] = useState('')
 
   const ucitaj = () => api.pregledi(odjavljena).then(setLista).catch((e) => { setGreska(e.message); setLista([]) })
   useEffect(() => { setLista(null); ucitaj() }, [odjavljena])
@@ -26,6 +28,18 @@ export default function PregledVozila() {
     try {
       await api.odjaviVozilo(v.gb, da)
       setLista((l) => l.filter((x) => x.gb !== v.gb))
+    } catch (e) { setGreska(e.message) }
+  }
+
+  // 🛞 Michelin DA/NE (Toni 08.12.2026.) — isti zapis kao Vozila → Michelin ugovor; sprema odmah.
+  const ugovor = (v) => (v.michelin || {}).ugovor
+  const promijeniMichelin = async (v, vrijednost) => {
+    const u = vrijednost === 'da' ? true : vrijednost === 'ne' ? false : null
+    setGreska(''); setPoruka('')
+    try {
+      const z = await api.michelinIzPregleda(v.gb, u)
+      spremiLokalno(v.gb, { michelin: z.ugovor == null ? null : z })
+      setPoruka(t('pv.michSpremljeno', { gb: v.gb, ug: u === true ? t('mu.da') : u === false ? t('mu.ne') : '—' }))
     } catch (e) { setGreska(e.message) }
   }
 
@@ -46,6 +60,8 @@ export default function PregledVozila() {
     let r = lista.slice()
     if (q) r = r.filter((v) => (`${v.vozilo || ''} ${v.gb} ${v.registracija || ''} ${v.vozac || ''}`).toLowerCase().includes(q))
     if (samoIstek) r = r.filter((v) => hitnost(v) <= 30)
+    if (mich !== 'sve') r = r.filter((v) => (mich === 'da' && ugovor(v) === true)
+      || (mich === 'ne' && ugovor(v) === false) || (mich === 'bez' && ugovor(v) == null))
     if (sort.col == null) {
       r.sort((a, b) => hitnost(a) - hitnost(b))
     } else {
@@ -56,7 +72,7 @@ export default function PregledVozila() {
       })
     }
     return r
-  }, [lista, trazi, samoIstek, sort])
+  }, [lista, trazi, samoIstek, sort, mich])
 
   const Sorter = ({ col, children }) => (
     <th className={col === 'broj' ? 'pv-vozilo pv-th' : 'pv-th'} onClick={() => sortiraj(col)}>
@@ -69,6 +85,7 @@ export default function PregledVozila() {
   return (
     <Layout naslov={t('pv.naslov')}>
       {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
+      {poruka && <div className="meta" style={{ color: '#1f8a5b', marginBottom: 8 }} onClick={() => setPoruka('')}>✓ {poruka}</div>}
       <div className="pv-alati">
         <input className="pv-trazi" placeholder={t('pv.trazi')} value={trazi} onChange={(e) => setTrazi(e.target.value)} />
         <label className="pv-samo">
@@ -79,6 +96,12 @@ export default function PregledVozila() {
           <input type="checkbox" checked={odjavljena} onChange={(e) => setOdjavljena(e.target.checked)} />
           {t('pv.prikaziOdjavljena')}
         </label>
+        <select className="mu-filtar pv-mich-filtar" value={mich} onChange={(e) => setMich(e.target.value)}>
+          <option value="sve">{t('pv.michSva')}</option>
+          <option value="da">{t('pv.michDa')}</option>
+          <option value="ne">{t('pv.michNe')}</option>
+          <option value="bez">{t('pv.michBez')}</option>
+        </select>
         <span className="pv-brojilo">{redci.length}</span>
       </div>
 
@@ -101,6 +124,16 @@ export default function PregledVozila() {
                   <div className="pv-meta">{[v.vozilo, v.registracija].filter(Boolean).join(' · ')}</div>
                   {v.vozac && <div className="pv-vozac">🧑 {v.vozac}</div>}
                   {odjavljena && v.napomena && <div className="pv-meta">{v.napomena}</div>}
+                  <select
+                    className={'pv-mich ' + (ugovor(v) === true ? 'mu-da' : ugovor(v) === false ? 'mu-ne' : '')}
+                    title={t('pv.michelin')} aria-label={t('pv.michelin')}
+                    value={ugovor(v) === true ? 'da' : ugovor(v) === false ? 'ne' : ''}
+                    onChange={(e) => promijeniMichelin(v, e.target.value)}
+                  >
+                    <option value="da">🛞 Michelin {t('mu.da')}</option>
+                    <option value="ne">🛞 Michelin {t('mu.ne')}</option>
+                    <option value="">🛞 Michelin —</option>
+                  </select>
                   <button className="pv-odjava" onClick={() => odjava(v, !odjavljena)}>
                     {odjavljena ? t('pv.vrati') : t('pv.odjavljeno')}
                   </button>

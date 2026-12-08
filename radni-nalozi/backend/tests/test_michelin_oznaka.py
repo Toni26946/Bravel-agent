@@ -108,6 +108,25 @@ def test_popis_i_oznaka_u_pregledima():
     assert out["9075"].michelin is None
 
 
+def test_promjena_iz_pregleda_vozila_cuva_ostala_polja():
+    """Pregledi vozila mijenjaju SAMO DA/NE; broj/od–do/napomena ostaju; isti zapis kao kartica Michelin."""
+    from app.routers.vozila import MichelinOznakaUnos, pregledi_michelin
+    db = _session()
+    k = _voditelj(db)
+    db.add(RegistarVozila(gb="045", kategorija="prikolica"))
+    db.commit()
+    michelin.postavi(db, "45", True, broj="M-1", od="2026-01-01", do="2026-12-31", napomena="x", autor="K")
+    r = pregledi_michelin("045", MichelinOznakaUnos(ugovor=False), korisnik=k, db=db)
+    assert r["promijenjeno"] and r["gb"] == "45" and r["ugovor"] is False
+    assert (r["broj"], r["od"], r["do"], r["napomena"]) == ("M-1", "2026-01-01", "2026-12-31", "x")
+    assert michelin_popis(_=k, db=db)["vozila"][0]["michelin"]["ugovor"] is False
+    assert {o.gb: o for o in pregledi(korisnik=k, db=db)}["045"].michelin["ugovor"] is False
+    assert michelin_povijest("45", _=k, db=db)[0]["novo"]["ugovor"] is False
+    # Novo vozilo bez zapisa, i vraćanje na „neoznačeno"
+    assert pregledi_michelin("777", MichelinOznakaUnos(ugovor=True), korisnik=k, db=db)["ugovor"] is True
+    assert pregledi_michelin("777", MichelinOznakaUnos(ugovor=None), korisnik=k, db=db)["ugovor"] is None
+
+
 def test_ovlast_po_modulu():
     radnik = Korisnik(ime="R", korisnicko_ime="r", lozinka_hash="x", uloga=Uloga.radnik)
     with pytest.raises(HTTPException):

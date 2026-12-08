@@ -151,6 +151,7 @@ export const api = {
   // 🛞 Michelin ugovor (od 08.12.2026. glavni izvor RN, Vozila → Michelin ugovor)
   michelin: () => zahtjev('/vozila/michelin'),
   urediMichelin: (gb, b) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}`, { method: 'PUT', body: b }),
+  michelinIzPregleda: (gb, ugovor) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}/michelin`, { method: 'PATCH', body: { ugovor } }),
   povijestMichelin: (gb) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}/povijest`),
   parkinzi: () => zahtjev('/vozila/parkinzi'),
   dodajParking: (naziv) => zahtjev('/vozila/parkinzi', { method: 'POST', body: { naziv } }),
