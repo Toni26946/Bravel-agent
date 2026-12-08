@@ -703,6 +703,24 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .di-tab th, .di-tab td { border: 1px solid var(--rub); padding: 6px 8px; text-align: left; font-size: 12.5px; }
 .di-tab th { background: #f1f5f9; }
 @media print { .di-tab th, .di-tab td { border-color: #999; } .di-naslov { text-align: center; } }
+/* Prikapčanje „Trenutno” na mobitelu = KARTICE (Toni 08.12.2026.: tablica je virila desno, „Na parking” odrezan).
+   Uređivač (vozač ✎ / 🅿️) ostaje odmah ispod svoje kartice. Ispis i dalje ide kao tablica. */
+@media screen and (max-width: 640px) {
+  .pk-trenutno, .pk-trenutno tbody { display: block; width: 100%; }
+  .pk-trenutno thead { display: none; }
+  .pk-trenutno tr.pk-red {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-items: center;
+    border: 1px solid var(--rub); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: #fff;
+  }
+  .pk-trenutno tr.pk-red.pk-otvoren { border-color: var(--plava, #1d4ed8); border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+  .pk-trenutno tr.pk-red td { border: none; padding: 0; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+  .pk-trenutno td.pk-vozac { grid-column: 1 / -1; }
+  .pk-trenutno td.pk-od::before { content: attr(data-label) ": "; color: var(--siva, #64748b); }
+  .pk-trenutno td.pk-akcija { text-align: right; }
+  .pk-trenutno tr.pk-uredi { display: block; border: 1px solid var(--plava, #1d4ed8); border-top: none;
+    border-radius: 0 0 10px 10px; padding: 10px 12px; background: #f8fafc; }
+  .pk-trenutno tr.pk-uredi td { display: block; border: none; padding: 0; }
+}
 .parking-ispis .np-head { display: flex; border-bottom: 2px solid #000; padding-bottom: 8px; }
 .parking-ispis .np-logo-img { height: 46px; width: auto; display: block; }
 .parking-ispis .np-adresa { font-size: 11px; margin-top: 2px; }

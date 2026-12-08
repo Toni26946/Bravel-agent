@@ -59,7 +59,7 @@ export default function EvidencijaPrikapcanja() {
               ) : filtrirano.length === 0 ? (
                 <p className="meta" style={{ margin: 0 }}>{t('prikapcanje.nemaRezultata')}</p>
               ) : (
-                <table className="di-tab">
+                <table className="di-tab pk-trenutno">
                   <thead>
                     <tr><th>{t('spremne.kamion')}</th><th>{t('spremne.prikolica')}</th>
                       <th>{t('spremne.vozac')}</th><th>{t('spremne.od')}</th><th className="no-print"></th></tr>
@@ -270,10 +270,10 @@ function RedakTrenutno({ x, parkinzi, datumKratko, otvoreno, onOtvori, onGotovo 
 
   return (
     <>
-      <tr>
-        <td><strong>🚚 {x.kamion_gb || '—'}</strong>{x.kamion_reg ? <span className="meta"> · {x.kamion_reg}</span> : ''}</td>
-        <td>🛻 {x.prikolica_gb}{x.reg ? <span className="meta"> · {x.reg}</span> : ''}</td>
-        <td>
+      <tr className={'pk-red' + (vozacOtvoren || otvoren ? ' pk-otvoren' : '')}>
+        <td className="pk-kamion"><strong>🚚 {x.kamion_gb || '—'}</strong>{x.kamion_reg ? <span className="meta"> · {x.kamion_reg}</span> : ''}</td>
+        <td className="pk-prikolica">🛻 {x.prikolica_gb}{x.reg ? <span className="meta"> · {x.reg}</span> : ''}</td>
+        <td className="pk-vozac">
           {x.vozac || '—'}
           {smijeVozaca && x.kamion_gb && (
             <button className="btn sekund mali no-print" style={{ marginLeft: 6 }} title={t('vozacKam.uredi')}
@@ -285,8 +285,8 @@ function RedakTrenutno({ x, parkinzi, datumKratko, otvoreno, onOtvori, onGotovo 
             </div>
           )}
         </td>
-        <td>{x.vrijeme ? datumKratko(x.vrijeme) : '—'}</td>
-        <td className="no-print">
+        <td className="pk-od" data-label={t('spremne.od')}>{x.vrijeme ? datumKratko(x.vrijeme) : '—'}</td>
+        <td className="no-print pk-akcija">
           <button className="btn sekund mali" onClick={() => onOtvori('parking')}>🅿️ {t('prikapcanje.naParking')}</button>
         </td>
       </tr>
@@ -294,7 +294,7 @@ function RedakTrenutno({ x, parkinzi, datumKratko, otvoreno, onOtvori, onGotovo 
         <VozacKamiona x={x} onZatvori={() => onOtvori(null)} onGotovo={onGotovo} />
       )}
       {otvoren && (
-        <tr className="no-print">
+        <tr className="no-print pk-uredi">
           <td colSpan={5}>
             <div className="meta" style={{ marginBottom: 6 }}>
               {t('prikapcanje.naParkingOpis', { prikolica: x.prikolica_gb, kamion: x.kamion_gb || '—' })}
@@ -382,7 +382,7 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
   }
 
   return (
-    <tr className="no-print">
+    <tr className="no-print pk-uredi">
       <td colSpan={5}>
         <div className="meta" style={{ marginBottom: 2 }}>{t('vozacKam.opis', { kamion: x.kamion_gb })}</div>
         <div className="meta" style={{ marginBottom: 6 }}>
