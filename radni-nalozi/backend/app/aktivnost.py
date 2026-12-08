@@ -15,7 +15,7 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from .models import (
     DnevnikPrikapcanja, Dodjela, Izdatnica, Korisnik, Nalog, NarudzbaDio, PovijestPregleda,
@@ -130,9 +130,11 @@ def _gb(n: Nalog) -> str:
 def tok_radiona(db: Session, sada: datetime) -> list[dict]:
     """Vozilo prijavljeno → nalog otvoren → dodijeljen → u radu → čeka dio → gotovo (čeka zatvaranje)."""
     prijave = [_stavka(f"GB {p.vozilo.gb if getattr(p, 'vozilo', None) else '?'} · {p.opis or ''}", p.kreirana, sada)
-               for p in db.query(Prijava).filter(Prijava.status == StatusPrijave.nova).all()]
+               for p in db.query(Prijava).options(joinedload(Prijava.vozilo))
+               .filter(Prijava.status == StatusPrijave.nova).all()]
     s_dodjelom = {r[0] for r in db.query(Dodjela.nalog_id).distinct().all()}
-    aktivni = db.query(Nalog).filter(Nalog.status.in_([StatusNaloga.otvoren, StatusNaloga.u_radu,
+    # joinedload: bez njega je svaki n.vozilo novi upit (N+1) — na Postgresu je odgovor trajao ~50 s
+    aktivni = db.query(Nalog).options(joinedload(Nalog.vozilo)).filter(Nalog.status.in_([StatusNaloga.otvoren, StatusNaloga.u_radu,
                                                         StatusNaloga.ceka_dijelove, StatusNaloga.gotov])).all()
     po: dict[str, list] = {"otvoren": [], "dodijeljen": [], "u_radu": [], "ceka_dio": [], "gotov": []}
     for n in aktivni:
@@ -208,14 +210,16 @@ def izracunaj(db: Session, sada: datetime | None = None) -> dict:
     for z in db.query(Zaduzenje).filter(Zaduzenje.kreiran >= od).all():
         b.dodaj(z.kreirao_id, "rn_zaduzenja", z.kreiran, f"{gbt(z.kamion_gb)} · {z.vozac or ''}")
     prijave = {p.id: p.kreirana for p in db.query(Prijava).filter(Prijava.kreirana >= od30 - timedelta(days=30)).all()}
-    for n in db.query(Nalog).filter(Nalog.kreiran >= min(od, od30)).all():
+    for n in db.query(Nalog).options(joinedload(Nalog.vozilo)).filter(Nalog.kreiran >= min(od, od30)).all():
         if utc(n.kreiran) >= utc(od):
             b.dodaj(n.kreirao_id, "rn_nalozi", n.kreiran, f"{n.broj} · GB {_gb(n)} · {n.naslov or ''}")
         if n.prijava_id in prijave:
             b.reakcija(n.kreirao_id, "rn_nalozi", prijave[n.prijava_id], n.kreiran)
-    for p in db.query(PovijestStatusa).filter(PovijestStatusa.kreiran >= od).all():
-        b.dodaj(p.promijenio_id, "rn_statusi", p.kreiran,
-                f"{p.nalog.broj if p.nalog else ''} → {p.novi_status}")
+    povijest = db.query(PovijestStatusa).filter(PovijestStatusa.kreiran >= od).all()
+    brojevi = {i: br for i, br in db.query(Nalog.id, Nalog.broj)
+               .filter(Nalog.id.in_({p.nalog_id for p in povijest if p.nalog_id} or {-1})).all()}
+    for p in povijest:
+        b.dodaj(p.promijenio_id, "rn_statusi", p.kreiran, f"{brojevi.get(p.nalog_id, '')} → {p.novi_status}")
     for z in db.query(Zadatak).filter(Zadatak.gotovo.is_(True), Zadatak.zavrseno >= od).all():
         b.dodaj(z.zavrsio_id, "rn_zadaci", z.zavrseno, z.opis)
 
