@@ -1333,3 +1333,12 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   .gm-kotac { width: 40px; height: 56px; }
   .gm-osovina { grid-template-columns: auto 56px auto; }
 }
+
+/* 🔩 Predloženi dijelovi + stanje u skladištu na nalogu (08.12.2026.) */
+.sd-blok { display: grid; gap: 8px; }
+.sd-lista { display: grid; gap: 6px; }
+.sd-dio { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 8px; background: var(--karta, #fff); cursor: pointer; }
+.sd-dio:hover, .sd-dio.sd-odabran { border-color: #1d4ed8; }
+.sd-stanje { display: grid; gap: 4px; padding: 8px 10px; border: 1px dashed #1d4ed8; border-radius: 8px; max-width: 560px; }
+.sd-red { display: flex; justify-content: space-between; gap: 10px; }
+.sd-pod { padding-left: 10px; }
