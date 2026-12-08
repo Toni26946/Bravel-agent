@@ -261,6 +261,8 @@ const HR = {
   'nalog.lokacija': 'Lokacija', 'nalog.odRadione': 'od radione',
   'nalog.servisDospio': 'SERVIS DOSPIO', 'nalog.servisUskoro': 'Servis uskoro', 'nalog.servis': 'Servis',
   'nalog.pregledi': 'Pregledi', 'nalog.pregledDospio': 'PREGLED DOSPIO', 'nalog.pregledUskoro': 'Pregled uskoro',
+  'mich.da': 'MICHELIN ugovor', 'mich.ne': 'Van Michelin ugovora', 'mich.broj': 'br.', 'mich.do': 'do',
+  'mich.naslov': 'Gume: vozilo je u Michelin ugovoru', 'mich.naslovNe': 'Gume: vozilo NIJE u Michelin ugovoru',
   'nalog.jos': 'još', 'nalog.doServisa': 'do servisa',
   'nalog.spojeno': '🔗 Novi unos je spojen u ovaj postojeći nalog (kamion je već imao aktivan nalog).',
   // operacije/zadaci
@@ -652,6 +654,8 @@ const EN = {
   'nalog.lokacija': 'Location', 'nalog.odRadione': 'from workshop',
   'nalog.servisDospio': 'SERVICE DUE', 'nalog.servisUskoro': 'Service soon', 'nalog.servis': 'Service',
   'nalog.pregledi': 'Inspections', 'nalog.pregledDospio': 'INSPECTION DUE', 'nalog.pregledUskoro': 'Inspection soon',
+  'mich.da': 'MICHELIN contract', 'mich.ne': 'Not in Michelin contract', 'mich.broj': 'no.', 'mich.do': 'until',
+  'mich.naslov': 'Tyres: vehicle is in the Michelin contract', 'mich.naslovNe': 'Tyres: vehicle is NOT in the Michelin contract',
   'nalog.jos': 'in', 'nalog.doServisa': 'to service',
   'nalog.spojeno': '🔗 The new entry was merged into this existing order (the truck already had an active order).',
   'op.operacija': 'Operation', 'op.radnik': 'Mechanic', 'op.nemaOperacija': 'No operations yet.',

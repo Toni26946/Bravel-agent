@@ -423,6 +423,20 @@ async def vozila_flota() -> list | None:
     return vozila
 
 
+def michelin_mapa() -> dict:
+    """{GB: {ugovor, broj, od, do}} — Michelin ugovor za gume iz zadnjeg Flotinog popisa vozila
+    (keš `vozila_flota`). Vozila bez oznake nisu u mapi. Bez mreže: čita samo keš."""
+    out: dict = {}
+    for v in _vozila_kes.get("podaci") or []:
+        m = v.get("michelin") if isinstance(v, dict) else None
+        if isinstance(m, dict) and m.get("ugovor") is not None:
+            gb = str(v.get("gb") or "").strip()
+            if gb:
+                out[gb] = m
+                out.setdefault(gb.lstrip("0") or gb, m)
+    return out
+
+
 async def dodaj_vozilo(podaci: dict) -> dict | None:
     """Novo vozilo → Flota OS šifrarnik Garažni brojevi (POST /api/flota/vozila/novo).
     Flota samo DODAJE (postojeći GB vrati postoji=True), pa je ponavljanje bezopasno.

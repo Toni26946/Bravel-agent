@@ -13,6 +13,7 @@ import { CrtezOsovina } from './TestoviKocnica'
 import { usePonisti } from '../ponisti'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
+import MichelinOznaka from '../MichelinOznaka'
 
 // Dozvoljeni sljedeći statusi po ulozi i trenutnom statusu.
 function ciljeviStatusa(uloga, status) {
@@ -121,6 +122,9 @@ export default function NalogDetalj() {
       <TestoviZaRazvrstati nalog={n} jeUrednik={jeUrednik} nakon={() => { setGreska(''); ucitaj() }} naGresku={setGreska} />
       <ServisBanner s={servis} />
       <PreglediBanner v={pregled} />
+      {pregled?.michelin?.ugovor != null && (
+        <div style={{ margin: '0 0 8px' }}><MichelinOznaka m={pregled.michelin} veliko /></div>
+      )}
       <div className="karta">
         <div className="naslov-red">
           {uredi

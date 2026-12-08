@@ -8,6 +8,7 @@ import { useT } from '../i18n'
 import { imeZadnjegVozaca, useZadnjiVozaci } from '../ZadnjiVozac'
 import PovijestVozaca from '../PovijestVozaca'
 import PovijestRadnika from '../PovijestRadnika'
+import MichelinOznaka from '../MichelinOznaka'
 
 // Operativni statusi (mjerodavni — „sveto pismo"). Redoslijed = redoslijed u izborniku.
 const STATUSI = ['aktivno', 'u_radionici', 'pokvareno', 'spremno', 'nezaduzeno', 'u_najmu', 'prodano']
@@ -66,7 +67,9 @@ export default function Vozila() {
         else if (v.status !== stat) return false
       }
       if (!p) return true
-      return [v.gb, v.registracija, v.tip, v.vozilo, v.vrsta, v.broj_sasije, imeZadnjegVozaca(vozaci, v.gb)]
+      // „michelin" u tražilici = vozila u Michelin ugovoru
+      return [v.gb, v.registracija, v.tip, v.vozilo, v.vrsta, v.broj_sasije, imeZadnjegVozaca(vozaci, v.gb),
+        v.michelin?.ugovor ? 'michelin' : '']
         .some((x) => (x || '').toLowerCase().includes(p))
     })
   }, [d, pretraga, kat, stat, vozaci])
@@ -152,6 +155,7 @@ export default function Vozila() {
           <div className="karta vz-red">
             <div className="vz-info" onClick={() => v.nalog_id && nav(`/nalozi/${v.nalog_id}`)}>
               <div className="vz-gb">{v.gb}{v.vozilo ? ` · ${v.vozilo}` : ''}</div>
+              {v.michelin?.ugovor != null && <div style={{ margin: '2px 0' }}><MichelinOznaka m={v.michelin} /></div>}
               {imeZadnjegVozaca(vozaci, v.gb) && (
                 <div className="meta vz-vozac">
                   <button type="button" className="vz-vozac-btn" title={t('Vozila.povijestVozacaTitle')}

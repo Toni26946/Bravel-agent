@@ -219,6 +219,8 @@ class RegistarVozilaOut(ORM):
     # Izvedeno „u radionici": ručni/Mobilisis status u_radionici ILI (GPS u krugu
     # radione I ima otvoren nalog). Puni router.
     u_radionici: bool = False
+    # Michelin ugovor za gume (iz Flota OS-a, po GB-u): {ugovor: bool|None, broj, od, do}.
+    michelin: dict | None = None
 
 
 class ParkingOut(ORM):
