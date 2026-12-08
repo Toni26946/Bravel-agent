@@ -40,6 +40,7 @@ class TestOdluke(unittest.TestCase):
         self.assertEqual(ga.brza_odluka("da, 81", s), ("da", "81"))
         self.assertEqual(ga.brza_odluka("Bez prikolice!", s), ("bez", None))
         self.assertEqual(ga.brza_odluka("no trailer", s), ("bez", None))
+        self.assertEqual(ga.brza_odluka("Ne.", s), ("druga", None))     # → „koji je broj?”
         self.assertIsNone(ga.brza_odluka("363", s))          # broj kamiona nije prikolica
         self.assertIsNone(ga.brza_odluka("pa ne znam baš", s))  # → model
 
