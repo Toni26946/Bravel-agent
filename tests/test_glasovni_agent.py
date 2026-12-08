@@ -170,6 +170,14 @@ class TestPraviUpis(unittest.TestCase):
             self.assertTrue(a.called)
 
 
+try:
+    import aiohttp  # noqa: F401  (CI runner ga nema — tada se test preskače)
+    _AIOHTTP = True
+except ImportError:
+    _AIOHTTP = False
+
+
+@unittest.skipUnless(_AIOHTTP, "aiohttp nije instaliran")
 class TestWebSocket(unittest.TestCase):
     """Cijeli tok preko aiohttp test klijenta: prompt → odgovor → end."""
 
