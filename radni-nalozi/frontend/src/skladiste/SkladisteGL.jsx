@@ -33,11 +33,16 @@ function ocisti(o) {
   })
 }
 
-export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, nacin, onOdaberi, pogled }) {
+// `uredi` = id regala koji se uređuje (način „Regali i police"): taj se regal mišem ili prstom
+// vuče po podu, a na kraju povlačenja javlja se `onPomakni(id, x, z)`. Povlačenje izvan njega okreće pogled.
+export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, nacin, onOdaberi, pogled, uredi, onPomakni }) {
   const mountRef = useRef(null)
   const ref = useRef({})
   const onRef = useRef(onOdaberi)
   onRef.current = onOdaberi
+  const onPomRef = useRef(onPomakni)
+  onPomRef.current = onPomakni
+  ref.current.urediId = uredi ?? null
 
   // Scena, kamera, kontrole — jednom.
   useEffect(() => {
@@ -78,18 +83,81 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
       cam.position.set(CX + 5 * f, 7.5 * f, 8.6 - 6.5 * f)
     }
     const ray = new THREE.Raycaster()
-    let dolje = null
-    const naDown = (e) => { dolje = { x: e.clientX, y: e.clientY } }
+    const platno = renderer.domElement
+    const zraka = (e) => {
+      const b = platno.getBoundingClientRect()
+      ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1), cam)
+    }
+    // --- povlačenje regala koji se uređuje (miš ili prst) ---
+    const ravnina = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), tocka = new THREE.Vector3()
+    const uSobi = (v, pola, max) => {
+      const k = Math.round(v * 20) / 20   // korak 5 cm
+      return pola * 2 >= max ? Math.min(max, Math.max(0, k)) : Math.min(max - pola, Math.max(pola, k))
+    }
+    const metaUredi = () => {
+      const s = ref.current
+      return s.urediId != null && s.mjesta ? s.mjesta[`${s.urediId}:0`] : null
+    }
+    let dolje = null, vuci = null
+    const naDown = (e) => {
+      dolje = { x: e.clientX, y: e.clientY }
+      const m = metaUredi()
+      if (!m || vuci || e.button > 0) return
+      zraka(e)
+      const hit = ray.intersectObject(m, false)[0]
+      if (!hit) return
+      // ravnina kroz točku hvata → regal ostaje „zalijepljen" za prst/miš
+      ravnina.constant = -hit.point.y
+      const g = m.parent, p = m.geometry.parameters, bocno = Math.abs(Math.sin(g.rotation.y)) > 0.5
+      vuci = {
+        id: ref.current.urediId, g, pid: e.pointerId, pomak: false,
+        x0: g.position.x, z0: g.position.z, dx: g.position.x - hit.point.x, dz: g.position.z - hit.point.z,
+        hx: (bocno ? p.depth - 0.04 : p.width) / 2, hz: (bocno ? p.width : p.depth - 0.04) / 2,
+      }
+      controls.enabled = false   // ovaj slušač ide prije OrbitControls (capture) → pogled se ne okreće
+      try { platno.setPointerCapture(e.pointerId) } catch { /* nije bitno */ }
+    }
+    const naMove = (e) => {
+      if (vuci) {
+        if (e.pointerId !== vuci.pid) return
+        if (!vuci.pomak && Math.hypot(e.clientX - dolje.x, e.clientY - dolje.y) < 6) return
+        vuci.pomak = true; platno.style.cursor = 'grabbing'
+        zraka(e)
+        if (!ray.ray.intersectPlane(ravnina, tocka)) return
+        vuci.g.position.x = uSobi(tocka.x + vuci.dx, vuci.hx, W)
+        vuci.g.position.z = uSobi(tocka.z + vuci.dz, vuci.hz, D)
+        ref.current.osvjeziIsticanje?.()
+        return
+      }
+      if (e.pointerType !== 'mouse') return
+      const m = metaUredi()
+      let nad = false
+      if (m) { zraka(e); nad = ray.intersectObject(m, false).length > 0 }
+      platno.style.cursor = nad ? 'grab' : ''
+    }
+    const pustiVuci = (e, vrati) => {
+      const v = vuci
+      vuci = null; controls.enabled = true; platno.style.cursor = ''
+      try { platno.releasePointerCapture(e.pointerId) } catch { /* nije bitno */ }
+      if (vrati) { v.g.position.x = v.x0; v.g.position.z = v.z0; ref.current.osvjeziIsticanje?.() }
+      return v
+    }
     const naUp = (e) => {
+      if (vuci && e.pointerId === vuci.pid) {
+        const v = pustiVuci(e, false)
+        if (v.pomak) { dolje = null; onPomRef.current?.(v.id, v.g.position.x, v.g.position.z); return }
+      }
       if (!dolje || Math.hypot(e.clientX - dolje.x, e.clientY - dolje.y) > 7) { dolje = null; return }
       dolje = null
-      const b = renderer.domElement.getBoundingClientRect()
-      ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1), cam)
+      zraka(e)
       const hit = ray.intersectObjects(ref.current.mete || [], false)[0]
       if (hit) onRef.current?.(hit.object.userData)
     }
-    renderer.domElement.addEventListener('pointerdown', naDown)
-    renderer.domElement.addEventListener('pointerup', naUp)
+    const naCancel = (e) => { if (vuci && e.pointerId === vuci.pid) pustiVuci(e, true); dolje = null }
+    platno.addEventListener('pointerdown', naDown, true)
+    platno.addEventListener('pointermove', naMove)
+    platno.addEventListener('pointerup', naUp)
+    platno.addEventListener('pointercancel', naCancel)
 
     let prvi = true
     const resize = () => {
@@ -121,8 +189,10 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
     }
     return () => {
       cancelAnimationFrame(raf); ro.disconnect()
-      renderer.domElement.removeEventListener('pointerdown', naDown)
-      renderer.domElement.removeEventListener('pointerup', naUp)
+      platno.removeEventListener('pointerdown', naDown, true)
+      platno.removeEventListener('pointermove', naMove)
+      platno.removeEventListener('pointerup', naUp)
+      platno.removeEventListener('pointercancel', naCancel)
       controls.dispose(); ocisti(scene); renderer.dispose()
       if (renderer.domElement.parentNode) renderer.domElement.parentNode.removeChild(renderer.domElement)
     }
@@ -165,9 +235,9 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
       const cijeli = kutija(r.sirina, r.visina, r.dubina + 0.04, 0xffffff, 0)
       cijeli.position.set(0, r.visina / 2, 0); cijeli.material.depthWrite = false; cijeli.visible = false
       cijeli.userData = { regal_id: r.id, polica: null, cijeli: true }; g.add(cijeli); mjesta[`${r.id}:0`] = cijeli
+      // natpis je dijete regala → pri povlačenju ide s njim
+      const nat = natpis(r.oznaka); nat.position.set(0, r.visina + 0.22, -0.3); g.add(nat)
       g.updateMatrixWorld(true)
-      const vrh = new THREE.Vector3(0, r.visina + 0.22, -0.3); g.localToWorld(vrh)
-      const nat = natpis(r.oznaka); nat.position.copy(vrh); grupa.add(nat)
     }
     s.mete = mete; s.mjesta = mjesta; s.grupe = grupe
     s.osvjeziIsticanje?.()
