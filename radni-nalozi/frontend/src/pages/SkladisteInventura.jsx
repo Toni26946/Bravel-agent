@@ -12,15 +12,27 @@ const SkladisteGL = lazy(() => import('../skladiste/SkladisteGL'))
 const broj = (n) => (n == null || isNaN(Number(n)) ? '' : Number(n).toLocaleString('hr-HR'))
 const zaokr = (v) => Math.round(v * 100) / 100
 const STRANE = ['E', 'S', 'W', 'N']   // redoslijed za „↻ okreni"
+// Uređivanje rasporeda regala (Toni 08.12.2026.): regal se u 3D-u vuče mišem ili prstom; „Poništi" vraća korak unatrag.
+const POLJA = ['oznaka', 'opis', 'x', 'z', 'sirina', 'dubina', 'visina', 'police', 'okrenut', 'vrsta']
+const isti = (a, b) => POLJA.every((k) => String(a?.[k] ?? '') === String(b?.[k] ?? ''))
+const tijelo = (n) => ({
+  oznaka: n.oznaka, opis: n.opis || null, okrenut: n.okrenut, vrsta: n.vrsta,
+  x: parseFloat(n.x), z: parseFloat(n.z), sirina: parseFloat(n.sirina), dubina: parseFloat(n.dubina),
+  visina: parseFloat(n.visina), police: parseInt(n.police, 10),
+})
+// Koraci nespremljenog nacrta su uvijek na vrhu povijesti; kad se nacrt spremi ili odbaci, miču se.
+const bezNacrta = (p) => { let i = p.length; while (i && p[i - 1].v === 'nacrt') i--; return p.slice(0, i) }
 
 export default function SkladisteInventura() {
   const { t } = useT()
   const [podaci, setPodaci] = useState(null)
   const [greska, setGreska] = useState('')
   const [poruka, setPoruka] = useState('')
-  const [nacin, setNacin] = useState('brojanje')   // brojanje | regali
+  // /skladiste/inventura?nacin=regali otvara odmah uređivanje rasporeda (poveznica iz 3D radione)
+  const odmahRegali = new URLSearchParams(window.location.search).get('nacin') === 'regali'
+  const [nacin, setNacin] = useState(odmahRegali ? 'regali' : 'brojanje')   // brojanje | regali
   const [odabrano, setOdabrano] = useState(null)   // {regal_id, polica, leti}
-  const [pogled, setPogled] = useState(null)
+  const [pogled, setPogled] = useState(odmahRegali ? { vrsta: 'odozgo', t: 0 } : null)
   // brojanje
   const [sifra, setSifra] = useState('')
   const [artikl, setArtikl] = useState(null)       // {naziv,…} | 'trazim' | 'nema' | null
@@ -30,9 +42,22 @@ export default function SkladisteInventura() {
   const sifraRef = useRef(null)
   // regali
   const [nacrt, setNacrt] = useState(null)         // regal koji se uređuje (lokalno, prije spremanja)
+  const [povijest, setPovijest] = useState([])     // za „Poništi": {v:'nacrt'|'spremljeno'|'obrisano', …}
+  const nacrtRef = useRef(null)
+  nacrtRef.current = nacrt
 
   const ucitaj = () => api.inventura().then(setPodaci).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [])
+  // Raspored je zajednički: tko gleda, sam dobije tuđe izmjene (svake minute i kad se vrati na karticu).
+  useEffect(() => {
+    const osvjezi = () => {
+      if (document.hidden || nacrtRef.current) return
+      api.inventura().then((n) => setPodaci((p) => (JSON.stringify(p) === JSON.stringify(n) ? p : n))).catch(() => {})
+    }
+    const tmr = setInterval(osvjezi, 60000)
+    document.addEventListener('visibilitychange', osvjezi)
+    return () => { clearInterval(tmr); document.removeEventListener('visibilitychange', osvjezi) }
+  }, [])
 
   // Regali abecednim redom, s brojevima kao brojevima: R1, R2 … R10 (Toni 04.12.2026.).
   const regali = useMemo(() => [...(podaci?.regali || [])].sort((a, b) =>
@@ -72,13 +97,21 @@ export default function SkladisteInventura() {
     return () => clearTimeout(tmr)
   }, [sifra])
 
-  const odaberi = (o, leti = false) => {
-    setPoruka('')
+  // Nespremljene izmjene postojećeg regala (novi regal se sprema samo gumbom „Spremi regal").
+  const prljav = !!nacrt?.id && !isti(nacrt, regal(nacrt.id))
+  const imaIzmjena = !!nacrt && (!nacrt.id || prljav)
+
+  const odaberi = async (o, leti = false) => {
     if (nacin === 'regali') {
+      if (nacrt && (nacrt.id ?? -1) === o.regal_id) return   // taj se već uređuje (dodir ne smije poništiti nacrt)
       const r = regal(o.regal_id)
-      if (r) { setNacrt({ ...r }); setOdabrano({ regal_id: r.id, polica: null, leti }) }
+      if (!r) return
+      // prelazak na drugi regal sprema izmjene prethodnog
+      if (prljav) { if (!(await spremiRegal())) return } else { setPoruka(''); setPovijest(bezNacrta) }
+      setNacrt({ ...r }); setOdabrano({ regal_id: r.id, polica: null, leti: false })
       return
     }
+    setPoruka('')
     setOdabrano({ regal_id: o.regal_id, polica: o.polica || 1, leti })
     setTimeout(() => sifraRef.current?.focus(), 50)
   }
@@ -106,38 +139,94 @@ export default function SkladisteInventura() {
   }
 
   // --- regali ---
-  const pomakni = (dx, dz) => setNacrt((n) => n && ({
+  // Svaka izmjena nacrta je jedan korak za „Poništi" (tipkanje u isto polje = jedan korak).
+  const mijenjaj = (fn, kljuc) => {
+    if (!nacrt) return
+    const novo = fn(nacrt)
+    if (isti(novo, nacrt)) return
+    setPovijest((p) => {
+      const z = p[p.length - 1]
+      if (kljuc && z?.v === 'nacrt' && z.kljuc === kljuc) return p
+      return [...p.slice(-49), { v: 'nacrt', prije: nacrt, kljuc }]
+    })
+    setNacrt(novo)
+  }
+  const pomakni = (dx, dz) => mijenjaj((n) => ({
     ...n,
     x: zaokr(Math.min(podaci.soba.w, Math.max(0, n.x + dx))),
     z: zaokr(Math.min(podaci.soba.d, Math.max(0, n.z + dz))),
   }))
-  const okreni = () => setNacrt((n) => n && ({ ...n, okrenut: STRANE[(STRANE.indexOf(n.okrenut) + 1) % 4] }))
-  const polje = (k, v) => setNacrt((n) => ({ ...n, [k]: v }))
+  // kraj povlačenja u 3D-u (miš ili prst)
+  const povuceno = (id, x, z) => { if (nacrt && (nacrt.id ?? -1) === id) mijenjaj((n) => ({ ...n, x: zaokr(x), z: zaokr(z) })) }
+  const okreni = () => mijenjaj((n) => ({ ...n, okrenut: STRANE[(STRANE.indexOf(n.okrenut) + 1) % 4] }))
+  const polje = (k, v) => mijenjaj((n) => ({ ...n, [k]: v }), k)
   const brojPolje = (k) => (e) => polje(k, e.target.value)
   const noviRegal = () => {
     const zadnji = regali.reduce((a, r) => Math.max(a, parseInt(String(r.oznaka).replace(/\D/g, ''), 10) || 0), 0)
-    setNacrt({ id: null, oznaka: `R${zadnji + 1}`, opis: '', x: podaci.soba.w / 2, z: 9, sirina: 1, dubina: 0.5, visina: 2.4, police: 5, okrenut: 'E', vrsta: 'drvo' })
-    setOdabrano({ regal_id: -1, polica: null, leti: true })
+    setPovijest(bezNacrta); setPoruka('')
+    setNacrt({ id: null, oznaka: `R${zadnji + 1}`, opis: '', x: zaokr(podaci.soba.w / 2), z: 9, sirina: 1, dubina: 0.5, visina: 2.4, police: 5, okrenut: 'E', vrsta: 'drvo' })
+    setOdabrano({ regal_id: -1, polica: null, leti: false })
   }
   const spremiRegal = async () => {
     setGreska('')
-    const b = {
-      oznaka: nacrt.oznaka, opis: nacrt.opis || null, okrenut: nacrt.okrenut, vrsta: nacrt.vrsta,
-      x: parseFloat(nacrt.x), z: parseFloat(nacrt.z), sirina: parseFloat(nacrt.sirina), dubina: parseFloat(nacrt.dubina),
-      visina: parseFloat(nacrt.visina), police: parseInt(nacrt.police, 10),
-    }
+    const prije = nacrt.id ? regal(nacrt.id) : null
     try {
-      const r = nacrt.id ? await api.regalUredi(nacrt.id, b) : await api.regalNovi(b)
+      const r = nacrt.id ? await api.regalUredi(nacrt.id, tijelo(nacrt)) : await api.regalNovi(tijelo(nacrt))
+      setPovijest((p) => [...bezNacrta(p).slice(-49), { v: 'spremljeno', id: r.id, prije }])
       setPoruka(t('Inventura.regalSpremljen', { oz: r.oznaka }))
       setNacrt(null); setOdabrano({ regal_id: r.id, polica: null })
-      ucitaj()
-    } catch (er) { setGreska(er.message) }
+      await ucitaj()
+      return r
+    } catch (er) { setGreska(er.message); return null }
   }
   const obrisiRegal = async () => {
     if (!nacrt?.id || !window.confirm(t('Inventura.obrisiRegalPitanje', { oz: nacrt.oznaka }))) return
-    try { await api.regalObrisi(nacrt.id); setNacrt(null); setOdabrano(null); ucitaj() } catch (er) { setGreska(er.message) }
+    const prije = regal(nacrt.id)
+    try {
+      await api.regalObrisi(nacrt.id)
+      setPovijest((p) => [...bezNacrta(p).slice(-49), { v: 'obrisano', prije }])
+      setPoruka(t('Inventura.regalObrisan', { oz: prije.oznaka }))
+      setNacrt(null); setOdabrano(null); ucitaj()
+    } catch (er) { setGreska(er.message) }
   }
-  const promijeniNacin = (n) => { setNacin(n); setNacrt(null); setOdabrano(null); setPoruka(''); setGreska('') }
+  const odustani = () => { setPovijest(bezNacrta); setNacrt(null); setOdabrano(null) }
+  // „Poništi": prvo koraci nespremljenog nacrta, zatim zadnje spremljene izmjene (vraća se i na poslužitelju → vrijedi za sve).
+  const mozePonistiti = povijest.length > 0 || (!!nacrt && !nacrt.id)
+  const ponisti = async () => {
+    setGreska('')
+    const z = povijest[povijest.length - 1]
+    if (z?.v === 'nacrt') {
+      setPovijest((p) => p.slice(0, -1)); setNacrt(z.prije); setOdabrano({ regal_id: z.prije.id ?? -1, polica: null })
+      return
+    }
+    if (nacrt && !nacrt.id) { odustani(); return }   // novi regal bez ijedne izmjene → samo ga makni
+    if (!z) return
+    try {
+      let oz = z.prije?.oznaka, sel = null
+      if (z.v === 'spremljeno' && z.prije) {
+        await api.regalUredi(z.id, tijelo(z.prije)); sel = z.id
+        setPoruka(t('Inventura.ponisteno', { oz }))
+      } else if (z.v === 'spremljeno') {
+        oz = regal(z.id)?.oznaka || ''
+        await api.regalObrisi(z.id)
+        setPoruka(t('Inventura.ponistenoNovi', { oz }))
+      } else {
+        const r = await api.regalNovi(tijelo(z.prije)); sel = r.id
+        setPovijest((p) => p.map((e) => (e.id === z.prije.id ? { ...e, id: r.id } : e)))   // vraćeni regal ima novi id
+        setPoruka(t('Inventura.ponistenoObrisan', { oz }))
+      }
+      setPovijest((p) => p.slice(0, -1))
+      setNacrt(null); setOdabrano(sel ? { regal_id: sel, polica: null } : null)
+      await ucitaj()
+    } catch (er) { setGreska(er.message) }
+  }
+  const promijeniNacin = async (n) => {
+    if (n === nacin) return
+    if (prljav) { if (!(await spremiRegal())) return } else setPoruka('')
+    setPovijest(bezNacrta)
+    setNacin(n); setNacrt(null); setOdabrano(null); setGreska('')
+    if (n === 'regali') setPogled({ vrsta: 'odozgo', t: Date.now() })   // tlocrt: tako se regali najlakše vuku
+  }
 
   if (!podaci) return <Layout naslov={t('Inventura.naslov')}>{greska ? <div className="greska">{greska}</div> : <Spinner />}</Layout>
 
@@ -157,12 +246,21 @@ export default function SkladisteInventura() {
       <div className="skl3d">
         <Suspense fallback={<Spinner />}>
           <SkladisteGL soba={podaci.soba} regali={regali3d} brojPoMjestu={brojPoMjestu} odabrano={odabrano}
-            nacin={nacin} onOdaberi={(o) => odaberi(o, false)} pogled={pogled} />
+            nacin={nacin} onOdaberi={(o) => odaberi(o, false)} pogled={pogled}
+            uredi={nacin === 'regali' && nacrt ? (nacrt.id ?? -1) : null} onPomakni={povuceno} />
         </Suspense>
         <div className="skl3d-gumbi">
           <button className="btn sekund mali" onClick={() => setPogled({ vrsta: 'odozgo', t: Date.now() })}>{t('Inventura.odozgo')}</button>
           <button className="btn sekund mali" onClick={() => setPogled({ vrsta: 'pocetno', t: Date.now() })}>{t('Inventura.pocetno')}</button>
         </div>
+        {nacin === 'regali' && (
+          <div className="skl3d-alat">
+            {nacrt && <span className="skl3d-koji">{nacrt.oznaka || '?'}{imaIzmjena ? ` · ${t('Inventura.nespremljeno')}` : ` · ${t('Inventura.povuci')}`}</span>}
+            {nacrt && <button className="btn sekund mali" onClick={okreni}>{t('Inventura.okreni')}</button>}
+            <button className="btn sekund mali" disabled={!mozePonistiti} onClick={ponisti}>{t('Inventura.ponisti')}</button>
+            {nacrt && <button className="btn mali" disabled={!imaIzmjena} onClick={spremiRegal}>{t('Inventura.spremi')}</button>}
+          </div>
+        )}
       </div>
 
       {greska && <div className="greska">{greska}</div>}
@@ -246,7 +344,10 @@ export default function SkladisteInventura() {
                   <button key={r.id} className="btn sekund mali" onClick={() => odaberi({ regal_id: r.id }, true)}>{r.oznaka}</button>
                 ))}
               </div>
-              <button className="btn mali" style={{ marginTop: 10 }} onClick={noviRegal}>{t('Inventura.noviRegal')}</button>
+              <div className="btn-red" style={{ marginTop: 10 }}>
+                <button className="btn mali" onClick={noviRegal}>{t('Inventura.noviRegal')}</button>
+                {povijest.length > 0 && <button className="btn sekund mali" onClick={ponisti}>{t('Inventura.ponisti')}</button>}
+              </div>
             </>
           ) : (
             <>
@@ -298,7 +399,8 @@ export default function SkladisteInventura() {
               {nacrt.izmijenio && <p className="meta">{t('Inventura.izmijenio', { ime: nacrt.izmijenio })}</p>}
               <div className="btn-red" style={{ marginTop: 10 }}>
                 <button className="btn" onClick={spremiRegal}>{t('Inventura.spremiRegal')}</button>
-                <button className="btn sekund" onClick={() => { setNacrt(null); setOdabrano(null) }}>{t('Inventura.odustani')}</button>
+                <button className="btn sekund" disabled={!mozePonistiti} onClick={ponisti}>{t('Inventura.ponisti')}</button>
+                <button className="btn sekund" onClick={odustani}>{t('Inventura.odustani')}</button>
                 {nacrt.id && <button className="btn sekund" style={{ marginLeft: 'auto' }} onClick={obrisiRegal}>🗑 {t('Inventura.obrisiRegal')}</button>}
               </div>
             </>
