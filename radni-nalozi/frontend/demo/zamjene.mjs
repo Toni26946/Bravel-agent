@@ -27,7 +27,33 @@ export const ZAMJENE = [
   ['Bravela', 'radione'],
   ['Bravel ', ''],
   ['Bravel', 'Demo Servis'],
+  // Demo ne smije otkrivati šumarski transport (Toni 08.12.2026.) — isto kao backend demo.ZAMJENE_SUME.
+  ['Brzi posmaci jastuka štica', 'Brze spojke nadogradnje'],
+  ['JASTUCI I ŠTICE', 'STRANICE I CERADE'],
+  ['jastuka štica', 'stranica'],
+  ['ŠTICE', 'STRANICE'], ['Štice', 'Stranice'], ['štice', 'stranice'], ['štica', 'stranica'], ['ŠTIC', 'STRANIC'],
+  ['tegljač/dizalica/šlepa/prikolica', 'tegljač/kamion/poluprikolica/prikolica'],
+  ['tractor unit/crane truck/semi-trailer/trailer', 'tractor unit/truck/semi-trailer/trailer'],
+  ['TEGLJAČ / DIZALICA', 'TEGLJAČ / KAMION'],
+  ['dizalice za trupce', 'nadogradnje'],
+  ['DIJELOVI DIZALICE', 'DIJELOVI NADOGRADNJE'],
+  ['Škare za dizalice', 'Hidraulične škare'],
+  ['Dizaličar', 'Kamion'], ['dizaličar', 'kamion'], ['dizalicar', 'kamion'],
+  ['DIZALICA', 'KAMION'], ['DIZALICE', 'NADOGRADNJE'], ['DIZALIC', 'NADOGRADNJ'],
+  ['Dizalica', 'Nadogradnja'], ['Dizalice', 'Nadogradnje'], ['dizalica', 'nadogradnja'],
+  ['dizalice', 'nadogradnje'], ['dizalicu', 'nadogradnju'], ['dizalici', 'nadogradnji'], ['dizalic', 'nadogradnj'],
+  ['CRANE TRUCK', 'TRUCK'], ['crane truck', 'truck'], ['Crane', 'Body'], ['crane', 'body'],
+  ['trupaca', 'tereta'], ['trupce', 'teret'], ['trupci', 'teret'], ['trupac', 'teret'], ['Trupci', 'Teret'],
+  ['drvne industrije', 'industrije'], ['drvna industrija', 'industrija'], ['drvnu industriju', 'industriju'],
+  ['pilane', 'skladišta'], ['pilana', 'skladište'], ['pilanu', 'skladište'], ['pilani', 'skladištu'],
+  ['šumarski', 'terenski'], ['šumski', 'terenski'], ['šumske', 'terenske'], ['šumskih', 'terenskih'],
+  ['šuma', 'teren'], ['šume', 'terena'], ['šumu', 'teren'],
+  ['LOGLIFT', 'HIAB'], ['Loglift', 'Hiab'], ['EPSILON', 'HIAB'], ['Epsilon', 'Hiab'], ['JONSERED', 'HIAB'],
+  ['timber', 'cargo'], ['Timber', 'Cargo'],
 ]
+
+// Riječi koje u demo buildu ne smiju ostati (provjera u zavrsi.mjs i backend testu).
+export const ZABRANJENO_SUMA = /trupc|trupac|trupac|drvn[aeiu]|pilan[aeiu]|šum(a|e|u|sk|ar)|loglift|epsilon|jonsered|palfinger|grajfer|grabilic|dizali|štic|crane|timber/i
 
 export function zamijeni(tekst) {
   let t = tekst
