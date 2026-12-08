@@ -28,9 +28,11 @@ export default function SkladisteInventura() {
   const [podaci, setPodaci] = useState(null)
   const [greska, setGreska] = useState('')
   const [poruka, setPoruka] = useState('')
-  const [nacin, setNacin] = useState('brojanje')   // brojanje | regali
+  // /skladiste/inventura?nacin=regali otvara odmah uređivanje rasporeda (poveznica iz 3D radione)
+  const odmahRegali = new URLSearchParams(window.location.search).get('nacin') === 'regali'
+  const [nacin, setNacin] = useState(odmahRegali ? 'regali' : 'brojanje')   // brojanje | regali
   const [odabrano, setOdabrano] = useState(null)   // {regal_id, polica, leti}
-  const [pogled, setPogled] = useState(null)
+  const [pogled, setPogled] = useState(odmahRegali ? { vrsta: 'odozgo', t: 0 } : null)
   // brojanje
   const [sifra, setSifra] = useState('')
   const [artikl, setArtikl] = useState(null)       // {naziv,…} | 'trazim' | 'nema' | null
