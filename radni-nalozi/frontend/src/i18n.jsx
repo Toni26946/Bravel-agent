@@ -853,7 +853,6 @@ const EN = {
   'sif.filtrirajPovijest': 'Filter parts history (name, e.g. pads)',
   'sif.traziVozilo': 'Search by garage number…',
   'sif.rezultata': 'results', 'sif.nemaRezultata': 'No results for “{q}”.', 'sif.josNema': 'No part replacements recorded yet.',
-  'mik.diktiraj': 'Dictate',
   // Menu
   'tab.prikljucna': 'Trailers', 'tab.pregledRadova': 'Work overview', 'tab.testoviKocnica': 'Brake tests',
   'tab.plan': 'Workshop plan', 'tab.slobodniVozaci': 'Free drivers', 'tab.alatRadnika': 'Worker tools', 'tab.imenik': 'Phone book', 'tab.radiona3d': '3D workshop',
@@ -1188,6 +1187,8 @@ export function JezikProvider({ children }) {
     localStorage.setItem('jezik', jezik)
     document.documentElement.lang = jezik
     document.documentElement.dir = RTL.has(jezik) ? 'rtl' : 'ltr'
+    // Naslov kartice preglednika na odabranom jeziku (Valjci imaju svoj naslov iz main.jsx).
+    if (!window.location.pathname.startsWith('/valjci')) document.title = prevedi(jezik, 'app.title')
   }, [jezik])
   const t = (kljuc, vars) => prevedi(jezik, kljuc, vars)
   return (
