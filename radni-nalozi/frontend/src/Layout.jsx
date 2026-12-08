@@ -155,6 +155,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       { do: '/skladiste/narudzbe', ikona: '🛒', txt: t('skl.narudzbeTab') },
       { do: '/skladiste/dashboard', ikona: '📊', txt: t('skl.dashboard') },
       { do: '/skladiste/inventura', ikona: '🔢', txt: t('Inventura.tab') },
+      { do: '/skladiste/cijene', ikona: '💶', txt: t('Cijene.tab') },
     ],
   })
   if (korisnik?.uloga === 'vozac') {

@@ -189,6 +189,16 @@ EN: dict[str, str] = {
     "Zalijepi tekst poruke ili dodaj sliku.": "Paste the message text or add a photo.",
     "Nemaš ovlasti": "You are not allowed",
     "Sesija je istekla": "The session has expired",
+    # Cijene dijelova (08.12.2026.)
+    "AI čitanje nije dostupno.": "AI reading is not available.",
+    "Datoteka je prevelika (najviše 20 MB).": "The file is too large (max 20 MB).",
+    "Dio nije pronađen.": "Part not found.",
+    "Odaberi dva dijela.": "Choose two parts.",
+    "U datoteci nisu pronađeni stupci kataloški broj/šifra i cijena.": "No catalogue number/code and price columns were found in the file.",
+    "Upiši dobavljača.": "Enter the supplier.",
+    "Čitanje nije pronađeno — pošalji datoteku ponovno.": "Reading not found — send the file again.",
+    "Podržani su Excel (.xlsx), CSV i PDF/slika.": "Supported: Excel (.xlsx), CSV and PDF/photo.",
+    "Datoteku nije moguće pročitati.": "The file cannot be read.",
 }
 
 
