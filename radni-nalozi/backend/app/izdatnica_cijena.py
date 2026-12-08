@@ -5,6 +5,7 @@ ili ručno upisane dobije cijenu redom:
   1. „popis"  — zadnja nabavna iz Tonijevog Apross popisa ulaza (povijest nabave, Cijene dijelova)
   2. „kocka"  — prosječna nabavna iz izvoza „Kocka stanja"
   3. „primke" — zadnja cijena tog artikla na primkama
+  4. „popis_procjena" — popis bez količine (cijena procijenjena iz iznosa retka), samo ako ništa bolje
 Cijena s primke ili ručno upisana se nikad ne dira (popunjava se samo prazna).
 Popis je povjerljiv za pregovore — interno u portalu je OK, nikad dobavljačima.
 """
@@ -24,14 +25,24 @@ def _kat(kataloski: str | None, naziv: str | None) -> str | None:
 
 def procijeni(db: Session, sifra: int | None, kataloski: str | None, naziv: str | None) -> tuple[float, str] | None:
     kat = _kat(kataloski, naziv)
-    q = db.query(NabavaStavka).filter(NabavaStavka.cijena > 0)
-    red = None
-    if sifra:
-        red = q.filter(NabavaStavka.artikl_sifra == sifra).order_by(NabavaStavka.datum.desc(), NabavaStavka.id.desc()).first()
-    if red is None and kat:
-        red = q.filter(NabavaStavka.kat == kat).order_by(NabavaStavka.datum.desc(), NabavaStavka.id.desc()).first()
+    def _zadnja(samo_tocne: bool):
+        q = db.query(NabavaStavka).filter(NabavaStavka.cijena > 0)
+        if samo_tocne:
+            q = q.filter(NabavaStavka.procjena.is_(False))
+        red = None
+        if sifra:
+            red = q.filter(NabavaStavka.artikl_sifra == sifra).order_by(NabavaStavka.datum.desc(), NabavaStavka.id.desc()).first()
+        if red is None and kat:
+            red = q.filter(NabavaStavka.kat == kat).order_by(NabavaStavka.datum.desc(), NabavaStavka.id.desc()).first()
+        return red
+
+    red = _zadnja(True)
     if red is not None:
         return round(red.cijena, 4), "popis"
+    # Popis bez stupca količine → cijena je procjena (kod jedne kupnje = iznos cijelog retka,
+    # npr. bačva tekućine 144 €). Takva ide tek ZADNJA, iza Kocke i primki.
+    red = _zadnja(False)
+    procjena = (round(red.cijena, 4), "popis_procjena") if red is not None else None
     if sifra:
         a = db.get(ArtiklCijena, sifra)
         if a is not None and (a.cijena or 0) > 0:
@@ -47,7 +58,7 @@ def procijeni(db: Session, sifra: int | None, kataloski: str | None, naziv: str 
                     continue
                 if (sifra and s.get("sifra") == sifra) or (kat and _kat(None, s.get("artikl")) == kat):
                     return round(c, 4), "primke"
-    return None
+    return procjena
 
 
 def popuni(db: Session, i: Izdatnica) -> bool:

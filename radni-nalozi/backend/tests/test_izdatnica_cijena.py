@@ -47,8 +47,9 @@ def test_redoslijed_izvora_i_ne_dira_postojecu():
                        {"artikl": "Brava (6055Z05)", "kolicina": -1, "cijena": 50.4, "sifra": 7002}]),
     ])
     db.commit()
-    assert (_izd(db, k, n, artikl_sifra=5001).cijena, ) == (28.0, )             # zadnja iz popisa
-    assert _izd(db, k, n, artikl_sifra=5001).cijena_izvor == "popis"
+    # zadnja iz popisa je procjena (bez količine) → uzima se zadnja TOČNA iz popisa
+    i = _izd(db, k, n, artikl_sifra=5001)
+    assert (i.cijena, i.cijena_izvor) == (30.0, "popis")
     assert _izd(db, k, n, naziv="Disk pločice", kataloski="GDB-5092").cijena == 80.0   # po kat. broju
     i = _izd(db, k, n, artikl_sifra=6001)
     assert (i.cijena, i.cijena_izvor) == (4.5, "kocka")
@@ -63,3 +64,19 @@ def test_redoslijed_izvora_i_ne_dira_postojecu():
     i.artikl_sifra = 6001
     db.commit()
     assert (i.cijena, i.cijena_izvor) == (4.5, "kocka")
+
+
+def test_procjena_iz_popisa_tek_iza_kocke_i_primki():
+    db, k, n = _db()
+    db.add_all([
+        NabavaStavka(uvoz_id="u", datum=date(2026, 5, 1), dobavljac="X", artikl_sifra=19791, naziv="Tekućina",
+                     vrijednost=144, kolicina=1, cijena=144.0, procjena=True),
+        NabavaStavka(uvoz_id="u", datum=date(2026, 5, 1), dobavljac="X", artikl_sifra=19792, naziv="Tekućina 2",
+                     vrijednost=144, kolicina=1, cijena=144.0, procjena=True),
+        ArtiklCijena(sifra=19791, naziv="Tekućina", cijena=1.2),
+    ])
+    db.commit()
+    i = _izd(db, k, n, artikl_sifra=19791)
+    assert (i.cijena, i.cijena_izvor) == (1.2, "kocka")
+    i = _izd(db, k, n, artikl_sifra=19792)
+    assert (i.cijena, i.cijena_izvor) == (144.0, "popis_procjena")
