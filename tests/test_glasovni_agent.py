@@ -106,6 +106,16 @@ class TestTwiml(unittest.TestCase):
         self.assertIn('ttsProvider="ElevenLabs"', x)
         self.assertNotIn("GB", x)
 
+    def test_registracija_u_pozdravu(self):
+        wo.zapamti_reg("363", "ZG1234AB")
+        wo.zapamti_reg("81", "ZG5678CD")
+        try:
+            x = ga.twiml_razgovor(_sesija())
+            self.assertIn("Kamion 363, registracija ze, ge, jedan, dva, tri, četiri, a, be je izašao", x)
+            self.assertIn("prikolicu 81, registracija ze, ge, pet", x)
+        finally:
+            wo._REG_KES.clear()
+
     def test_proba_samo_tonijev_broj(self):
         with mock.patch.object(ga.twilio_poziv, "nazovi",
                                return_value={"ok": True, "status": 201, "data": {"sid": "CA1"}}) as n:

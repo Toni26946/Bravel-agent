@@ -213,13 +213,16 @@ T = {
         "potvrdeno": "✅ Zabilježeno: kamion {k} vuče prikolicu {p}. Hvala!",
         "bez": "✅ U redu, zabilježeno: kamion {k} vozi bez prikolice.{ostaje} Hvala!",
         "ostaje": " Prikolica {p} ostaje na lokaciji {z}.",
-        "upisi_gb": "Upiši garažni broj prikolice koju vučeš (npr. 81) ili stisni „Javi Karthicku”.",
+        "upisi_gb": "Upiši broj ili registraciju prikolice koju vučeš (npr. 81 ili ZG 1234 AB) "
+                    "ili stisni „Javi Karthicku”.",
+        "nepoznata_tablica": "⚠️ Registraciju {r} ne nalazim u popisu vozila. Provjeri je ili upiši "
+                             "broj prikolice (npr. 81).",
         "gumb_koord": "Javi Karthicku",
         "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
-        "svoj_kamion": "{k} je broj tvog kamiona. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
+        "svoj_kamion": "{k} je tvoj kamion. Upiši broj ili registraciju PRIKOLICE (npr. 81) ili „bez prikolice”.",
         "nije_upisano": "⚠️ Prikolicu {p} nisam uspio zabilježiti (možda broj ne postoji). "
                         "Provjeri broj i upiši ga ponovno.",
-        "nepoznato": "Odgovori gumbom ili upiši garažni broj prikolice (npr. 81) ili „bez prikolice”.",
+        "nepoznato": "Odgovori gumbom ili upiši broj ili registraciju prikolice (npr. 81) ili „bez prikolice”.",
         # Poziv je SAMO UPOZORENJE, bez pitanja i tipki (Toni 08.12.2026.).
         "poziv": "Bravel. Kamion {k} je izašao s lokacije {z}. Provjeri prikolicu i odgovori na WhatsApp poruku.",
         "poziv_hvala": "Hvala. Sretan put!",
@@ -228,13 +231,16 @@ T = {
         "potvrdeno": "✅ Saved: truck {k} is pulling trailer {p}. Thank you!",
         "bez": "✅ OK, saved: truck {k} is driving without a trailer.{ostaje} Thank you!",
         "ostaje": " Trailer {p} stays at {z}.",
-        "upisi_gb": "Type the garage number of the trailer you are pulling (e.g. 81) or press “Tell Karthick”.",
+        "upisi_gb": "Type the number or the registration of the trailer you are pulling (e.g. 81 or ZG 1234 AB) "
+                    "or press “Tell Karthick”.",
+        "nepoznata_tablica": "⚠️ I cannot find registration {r} in the vehicle list. Check it or type "
+                             "the trailer number (e.g. 81).",
         "gumb_koord": "Tell Karthick",
         "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
-        "svoj_kamion": "{k} is your truck number. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
+        "svoj_kamion": "{k} is your truck. Type the number or registration of the TRAILER (e.g. 81) or “no trailer”.",
         "nije_upisano": "⚠️ I could not save trailer {p} (maybe the number does not exist). "
                         "Check the number and type it again.",
-        "nepoznato": "Answer with a button or type the trailer garage number (e.g. 81) or “no trailer”.",
+        "nepoznato": "Answer with a button or type the trailer number or registration (e.g. 81) or “no trailer”.",
         "poziv": "Bravel. Truck {k} has left {z}. Check your trailer and answer the WhatsApp message.",
         "poziv_hvala": "Thank you. Have a safe trip!",
     },
@@ -348,6 +354,94 @@ def _br(gb):
     return g[2:].strip() if g.upper().startswith("GB") else g
 
 
+_REG_KES = {}          # gb → (registracija | None, ts)
+_REG_KES_S = 600
+
+
+def zapamti_reg(gb, reg):
+    g = _br(gb).lstrip("0") or _br(gb)
+    if g:
+        _REG_KES[g] = (("".join(ch for ch in str(reg or "").upper() if ch.isalnum()) or None), time.time())
+
+
+def _reg(gb):
+    """Registracija iz Flotinog šifrarnika Garažni brojevi (keš 10 min); None kad je nema."""
+    g = _br(gb).lstrip("0") or _br(gb)
+    if not g:
+        return None
+    v = _REG_KES.get(g)
+    if v and time.time() - v[1] < _REG_KES_S:
+        return v[0]
+    reg = None
+    try:
+        reg = ((_flota_get("/api/flota/registracija", {"gb": g}) or {}) if _flota_get else {}).get("reg")
+    except Exception:
+        reg = None
+    zapamti_reg(g, reg)
+    return _REG_KES[g][0]
+
+
+def _gb_za_tablicu(tekst):
+    """Vozač je upisao registraciju → GB iz šifrarnika (samo kad je jednoznačno)."""
+    try:
+        return ((_flota_get("/api/flota/registracija", {"reg": tekst}) or {}) if _flota_get else {}).get("gb")
+    except Exception:
+        return None
+
+
+def fmt_reg(reg):
+    """„ZG1234AB” → „ZG 1234 AB” (skupine slova i brojki)."""
+    r = "".join(ch for ch in str(reg or "").upper() if ch.isalnum())
+    if not r:
+        return ""
+    dijelovi, tren = [], r[0]
+    for ch in r[1:]:
+        if ch.isdigit() == tren[-1].isdigit():
+            tren += ch
+        else:
+            dijelovi.append(tren)
+            tren = ch
+    return " ".join(dijelovi + [tren])
+
+
+def _vozilo(gb):
+    """Broj vozila za poruku vozaču: „363 (ZG 1234 AB)”, ili samo „363” kad registracije nema
+    (Toni 08.12.2026.: vozači ne znaju garažne brojeve)."""
+    reg = _reg(gb)
+    return f"{_br(gb)} ({fmt_reg(reg)})" if reg else _br(gb)
+
+
+_SLOVA = {
+    "hr": {"A": "a", "B": "be", "C": "ce", "Č": "če", "Ć": "će", "D": "de", "Đ": "đe", "E": "e", "F": "ef",
+           "G": "ge", "H": "ha", "I": "i", "J": "je", "K": "ka", "L": "el", "M": "em", "N": "en", "O": "o",
+           "P": "pe", "Q": "ku", "R": "er", "S": "es", "Š": "eš", "T": "te", "U": "u", "V": "ve",
+           "W": "dvostruko ve", "X": "iks", "Y": "ipsilon", "Z": "ze", "Ž": "že"},
+}
+_ZNAMENKE = {"hr": ["nula", "jedan", "dva", "tri", "četiri", "pet", "šest", "sedam", "osam", "devet"],
+             "en": ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]}
+
+
+def reg_govor(reg, jezik="hr"):
+    """Registracija za glas, slovo po slovo i znamenka po znamenka: „ze, ge, jedan, dva, …”."""
+    j = "en" if jezik == "en" else "hr"
+    r = "".join(ch for ch in str(reg or "").upper() if ch.isalnum())
+    out = []
+    for ch in r:
+        if ch.isdigit():
+            out.append(_ZNAMENKE[j][int(ch)])
+        else:
+            out.append(_SLOVA.get(j, {}).get(ch, ch))
+    return ", ".join(out)
+
+
+def vozilo_govor(gb, jezik="hr"):
+    """„363, registracija ze, ge, jedan, …” — za glasovni poziv."""
+    reg = _reg(gb)
+    if not reg:
+        return _gb_govor(gb)
+    return f"{_gb_govor(gb)}, {'registration' if jezik == 'en' else 'registracija'} {reg_govor(reg, jezik)}"
+
+
 def _isti_gb(a, b):
     return bool(a) and bool(b) and (str(a).strip().lstrip("0") or "0") == (str(b).strip().lstrip("0") or "0")
 
@@ -436,11 +530,15 @@ def _podaci_izlaza(gb):
                "koordinator": {}}
     if odg.get("vozac") and not odg.get("telefon") and _telefon_za_ime:
         odg["telefon"] = _telefon_za_ime(odg["vozac"])
+    if "kamion_reg" in odg:            # Flota već šalje registracije → bez dodatnog upita
+        zapamti_reg(gb, odg.get("kamion_reg"))
+        if odg.get("prikolica"):
+            zapamti_reg(odg["prikolica"], odg.get("prikolica_reg"))
     return odg
 
 
 def _komponente(jezik, ime, gb, zona, prikolica):
-    par = [ime, _br(gb), zona] + ([_br(prikolica)] if prikolica else [])
+    par = [ime, _vozilo(gb), zona] + ([_vozilo(prikolica)] if prikolica else [])
     return [{"type": "body", "parameters": [{"type": "text", "text": str(v)} for v in par]}]
 
 
@@ -523,7 +621,7 @@ def obradi_podsjetnike():
 def _poziv_tekst(u):
     """Upozorenje bez pitanja: „Bravel. Kamion 372 je izašao s lokacije Radiona. Provjeri prikolicu…”."""
     j = u.get("jezik") or "hr"
-    return _t(j, "poziv", k=_gb_govor(u["gb"]), z=u["zona"])
+    return _t(j, "poziv", k=vozilo_govor(u["gb"], j), z=u["zona"])
 
 
 def _gb_govor(gb):
@@ -695,8 +793,16 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
         posalji(_t(j, "javljeno") if ok else _t(j, "upisi_gb"))
         return
 
+    if not prikolica and _je_tablica(tekst) and low not in _BEZ and low not in _DA:
+        # Vozač je upisao REGISTRACIJU (ne zna garažni broj) → GB iz šifrarnika, dalje sve po GB-u.
+        prikolica = _gb_za_tablicu(tekst)
+        if not prikolica:
+            posalji(_t(j, "nepoznata_tablica", r=fmt_reg(tekst)))
+            return
+        zapamti_reg(prikolica, tekst)
+
     if prikolica and _isti_gb(prikolica, gb):
-        posalji(_t(j, "svoj_kamion", k=_br(gb)))
+        posalji(_t(j, "svoj_kamion", k=_vozilo(gb)))
         return
 
     if low in _DA or tekst == "__DA__":
@@ -725,7 +831,7 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
                 whatsapp_paljenje.zapamti_prikolicu(gb, prikolica)
             except Exception:
                 pass
-            posalji(_t(j, "potvrdeno", k=_br(gb), p=_br(prikolica)))
+            posalji(_t(j, "potvrdeno", k=_vozilo(gb), p=_vozilo(prikolica)))
         else:
             _log(f"GB{gb}: upis prikolice {prikolica} nije uspio.")
             monitoring.warning(f"Odlazak: upis prikolice GB{prikolica} na GB{gb} nije uspio",
@@ -737,14 +843,14 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
         ostaje = ""
         if ocek:
             _upisi("otkaceno", ocek, upit, lokacija=zona, napomena=f"{napomena} — vozi bez prikolice")
-            ostaje = _t(j, "ostaje", p=_br(ocek), z=zona)
+            ostaje = _t(j, "ostaje", p=_vozilo(ocek), z=zona)
         _obrisi_upit(frm)
         try:
             import whatsapp_paljenje
             whatsapp_paljenje.zapamti_prikolicu(gb, None)
         except Exception:
             pass
-        posalji(_t(j, "bez", k=_br(gb), ostaje=ostaje))
+        posalji(_t(j, "bez", k=_vozilo(gb), ostaje=ostaje))
         _log(f"GB{gb}: vozač javio da vozi bez prikolice.")
         return
 
