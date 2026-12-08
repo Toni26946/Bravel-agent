@@ -1169,6 +1169,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .kr-alati input { flex: 1 1 220px; max-width: 360px; margin: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid #c9ced6; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 15px; background: #fff; color: #10131f; }
 .kr-cip { border: 1px solid #c9ced6; background: #fff; color: #10131f; border-radius: 999px; padding: 8px 12px; font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.15); cursor: pointer; }
 .kr-cip.on { background: #d62026; color: #fff; border-color: #d62026; }
+.kr-oznaka { display: inline-flex; align-items: center; gap: 2px; background: #fff; color: #10131f; border: 1px solid #c9ced6; border-radius: 999px; padding: 3px; box-shadow: 0 2px 8px rgba(0,0,0,.15); font-size: 13px; }
+.kr-oznaka > span { padding: 0 6px 0 8px; font-weight: 600; opacity: .75; }
+.kr-oznaka button { border: 0; background: transparent; color: inherit; border-radius: 999px; padding: 6px 11px; font-weight: 700; cursor: pointer; min-height: 32px; }
+.kr-oznaka button.on { background: #0d47a1; color: #fff; }
 .kr-info { background: rgba(255,255,255,.92); color: #10131f; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .kr-popis { position: absolute; top: 60px; left: 10px; z-index: 1050; display: grid; gap: 4px; max-width: 360px; }
 .kr-popis button { text-align: left; background: #fff; color: #10131f; border: 1px solid #c9ced6; border-radius: 8px; padding: 8px 10px; cursor: pointer; }

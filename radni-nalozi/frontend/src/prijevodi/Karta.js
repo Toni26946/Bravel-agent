@@ -37,6 +37,10 @@ export default {
     'Karta.servis_nepoznato': 'nepoznato',
     'Karta.servisDo': 'do {datum}',
     'Karta.servisKm': 'još {km} km',
+    'Karta.oznaka': 'Oznaka',
+    'Karta.oznaka_gb': 'GB',
+    'Karta.oznaka_vozac': 'Vozač',
+    'Karta.oznaka_oboje': 'Oboje',
   },
   en: {
     'Karta.naslov': 'Map',
@@ -75,5 +79,9 @@ export default {
     'Karta.servis_nepoznato': 'unknown',
     'Karta.servisDo': 'by {datum}',
     'Karta.servisKm': '{km} km left',
+    'Karta.oznaka': 'Label',
+    'Karta.oznaka_gb': 'GB',
+    'Karta.oznaka_vozac': 'Driver',
+    'Karta.oznaka_oboje': 'Both',
   },
 }
