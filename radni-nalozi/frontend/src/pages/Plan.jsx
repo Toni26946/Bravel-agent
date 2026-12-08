@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import Layout from '../Layout'
 import { useT } from '../i18n'
 
+// Stranice na koje gumbi iz plave trake Plana smiju voditi (poruka iz iframea).
+const DOPUSTENE_STRANICE = ['/izbornik']
+
 // „Plan radione" — vidljivo SAMO vlasniku (ai_poslovodja). Spojeno na stvarne
 // naloge/operacije/mjerače. Iframe popunjava cijeli prostor sadržaja (bez rubova).
 export default function Plan() {
@@ -15,6 +18,8 @@ export default function Plan() {
       if (e.origin !== window.location.origin) return
       const d = e.data
       if (d && d.tip === 'plan-otvori-nalog' && d.id != null) nav(`/nalozi/${d.id}`)
+      // Gumb u plavoj traci Plana (npr. „Tekući radovi", WhatsApp #611) — samo dopuštene stranice.
+      if (d && d.tip === 'plan-otvori-stranicu' && DOPUSTENE_STRANICE.includes(d.put)) nav(d.put)
     }
     window.addEventListener('message', naPoruku)
     return () => window.removeEventListener('message', naPoruku)
