@@ -53,7 +53,9 @@ T = {
                         "Koju prikolicu vučeš? Reci broj prikolice ili bez prikolice.",
         "ponovi": "Nisam te dobro razumio. Vučeš li prikolicu {p}? Reci da, broj druge prikolice, ili bez prikolice.",
         "ponovi_nova": "Nisam te dobro razumio. Reci broj prikolice koju vučeš, ili bez prikolice.",
-        "koji_broj": "Koji je broj prikolice koju vučeš?",
+        "koji_broj": "Koji je broj ili registracija prikolice koju vučeš?",
+        "tocno": "Prikolica {p}. Je li to točno?",
+        "nepoznata_reg": "Tu registraciju ne nalazim. Reci broj prikolice ili registraciju još jednom.",
         "svoj_kamion": "{k} je broj kamiona. Koji je broj prikolice?",
         "potvrdeno": "Zapisao sam: kamion {k} vuče prikolicu {p}. Hvala, sretan put!",
         "bez": "Zapisao sam: kamion {k} vozi bez prikolice.{ostaje} Hvala, sretan put!",
@@ -68,7 +70,9 @@ T = {
         "ponovi": "Sorry, I did not understand. Are you pulling trailer {p}? Say yes, the other trailer number, "
                   "or no trailer.",
         "ponovi_nova": "Sorry, I did not understand. Say the number of the trailer you are pulling, or no trailer.",
-        "koji_broj": "What is the number of the trailer you are pulling?",
+        "koji_broj": "What is the number or the registration of the trailer you are pulling?",
+        "tocno": "Trailer {p}. Is that correct?",
+        "nepoznata_reg": "I cannot find that registration. Say the trailer number or registration once more.",
         "svoj_kamion": "{k} is the truck number. What is the trailer number?",
         "potvrdeno": "Saved: truck {k} is pulling trailer {p}. Thank you, have a safe trip!",
         "bez": "Saved: truck {k} is driving without a trailer.{ostaje} Thank you, have a safe trip!",
@@ -234,7 +238,8 @@ def nazovi_vozaca(u):
 
 _BROJ = re.compile(r"\b(?:gb\s*)?(\d{1,5})\b", re.I)
 _DA = {"da", "je", "jesam", "vučem", "vucem", "da vučem", "da vucem", "imam", "točno", "tocno", "yes",
-       "yes i am", "yeah", "correct", "da da", "je je", "ja"}
+       "yes i am", "yeah", "correct", "da da", "je je", "ja", "da točno", "da tocno", "to je", "je točno",
+       "je tocno", "yes correct", "that is correct", "that s correct", "yes that s right", "right"}
 _BEZ = ("bez prikolice", "bez šlepe", "bez slepe", "nemam prikolicu", "ne vučem ništa", "ne vucem nista",
         "solo", "no trailer", "without trailer", "without a trailer", "nemam ništa", "nemam nista")
 
@@ -243,12 +248,40 @@ def _norm(t):
     return " ".join(re.sub(r"[^\wčćžšđ ]", " ", str(t or "").lower()).split())
 
 
+_TABLICE = (
+    re.compile(r"\b([a-zčćžšđ]{1,3})[\s-]*(\d{2,4})[\s-]*([a-zčćžšđ]{1,2})\b", re.I),   # ZG 5678 CD
+    re.compile(r"\b([a-zäöü]{1,3})[\s-]+([a-z]{1,2})[\s-]*(\d{1,4})\b", re.I),        # DBL AB 123
+)
+
+
+def _gb_za_tablicu(reg):
+    try:
+        import whatsapp_odlazak
+        return whatsapp_odlazak._gb_za_tablicu(reg)
+    except Exception:
+        return None
+
+
+def _gb_iz_tablice_u_tekstu(tekst):
+    """Registracija u prepoznatom govoru → GB, ali SAMO ako je šifrarnik zna (inače bi „ne 97 ne”
+    ispalo tablica)."""
+    for rx in _TABLICE:
+        for m in rx.finditer(str(tekst or "")):
+            gb = _gb_za_tablicu("".join(m.groups()))
+            if gb:
+                return gb
+    return None
+
+
 def brza_odluka(tekst, s):
     """Jasni odgovori bez modela: (odluka, prikolica) ili None.
     odluka: da | druga | bez | nejasno."""
     low = _norm(tekst)
     if not low:
         return ("nejasno", None)
+    gb_reg = _gb_iz_tablice_u_tekstu(tekst)          # „vučem ZG 5678 CD” → GB iz šifrarnika
+    if gb_reg and not _isti(gb_reg, s["gb"]):
+        return ("da" if _isti(gb_reg, s.get("ocekivana")) else "druga", gb_reg)
     brojevi = [b for b in _BROJ.findall(low) if not _isti(b, s["gb"])]
     if len(set(brojevi)) == 1:
         b = brojevi[0]
@@ -271,8 +304,10 @@ Pitali smo ga vuče li prikolicu. Iz njegovog odgovora (prepoznati govor, može 
 - "bez"     = vozi bez prikolice
 - "nejasno" = ne može se zaključiti (pitanje, šala, nešto drugo, nepotpuno)
 Brojeve izgovorene riječima pretvori u znamenke ("osamdeset jedan" → "81"). Broj kamiona NIJE broj prikolice.
+Ako je vozač rekao REGISTRACIJU (tablicu) prikolice, upiši je u "registracija" bez razmaka, velikim
+slovima; izgovorena slova pretvori u slova ("ze ge pet šest sedam osam ce de" → "ZG5678CD").
 Samo "ne" bez ičega drugog znači "druga" bez broja.
-Odgovori SAMO JSON-om: {"odluka": "da|druga|bez|nejasno", "prikolica": "97" ili null}"""
+Odgovori SAMO JSON-om: {"odluka": "da|druga|bez|nejasno", "prikolica": "97" ili null, "registracija": "ZG5678CD" ili null}"""
 
 
 def _model_odluka(tekst, s):
@@ -290,6 +325,11 @@ def _model_odluka(tekst, s):
         d = json.loads(m.group(0)) if m else {}
         odluka = d.get("odluka") if d.get("odluka") in ("da", "druga", "bez", "nejasno") else "nejasno"
         p = "".join(ch for ch in str(d.get("prikolica") or "") if ch.isdigit()) or None
+        reg = "".join(ch for ch in str(d.get("registracija") or "").upper() if ch.isalnum())
+        if reg and not p:
+            p = _gb_za_tablicu(reg)
+            if not p:
+                return ("nepoznata_reg", None)
         if p and _isti(p, s["gb"]):
             p = None
         return (odluka, p)
@@ -344,6 +384,21 @@ def _karthick(s, razlog):
     _zatvori_upit(s)
 
 
+def _upisi_drugu(s, prik, napomena):
+    """Potvrđena prikolica (≠ očekivana): stara ostaje na lokaciji, nova se prikopča."""
+    j, k, ocek = s["jezik"], _br(s["gb"]), s.get("ocekivana")
+    if ocek and not _isti(ocek, prik):
+        _upisi(s, "otkaceno", ocek, lokacija=s["zona"],
+               napomena=f"{napomena} — vozač uzeo drugu prikolicu ({_br(prik)})")
+    if _upisi(s, "prikaceno", prik, napomena=napomena):
+        s["ishod"] = f"druga prikolica {_br(prik)}" if ocek else f"prikačena {_br(prik)}"
+        _zatvori_upit(s, prik)
+        return _t(j, "potvrdeno", k=k, p=_v(prik, j)), True
+    s["ishod"] = "upis nije uspio → Karthick"
+    _karthick(s, f"call: driver said trailer {_br(prik)}, saving failed")
+    return _t(j, "greska"), True
+
+
 def sljedeci_korak(s, tekst):
     """Obradi jedan odgovor vozača. Vrati (rečenica_za_reći, kraj)."""
     j = s["jezik"]
@@ -351,31 +406,40 @@ def sljedeci_korak(s, tekst):
     ocek = s.get("ocekivana")
     napomena = f"Poziv: vozač pri izlasku s lokacije {s['zona']}"
     odluka, prik = odluci(tekst, s)
+
+    # Vozač je rekao broj / registraciju DRUGE prikolice → „Prikolica 97, registracija …. Je li to točno?”
+    # (Toni 08.12.2026.). Tek na „da” se upisuje.
+    pred = s.get("predlozena")
+    if pred and not (prik and not _isti(prik, pred)):
+        s["predlozena"] = None
+        if odluka == "da" or (prik and _isti(prik, pred)):
+            return _upisi_drugu(s, pred, napomena)
+        s["ceka_broj"] = True
+        return _nejasno(s)
+
+    if odluka == "nepoznata_reg":
+        s["ceka_broj"] = True
+        if s["ponovljeno"] < 1:
+            s["ponovljeno"] += 1
+            return _t(j, "nepoznata_reg"), False
+        return _nejasno(s)
     if s.get("ceka_broj") and odluka == "da" and not prik:
         odluka = "nejasno"      # „da” na „koji je broj?” nije broj
-    if odluka == "druga" and prik and ocek and _isti(prik, ocek):
-        odluka = "da"
 
-    if odluka == "da" and (prik or ocek):
-        p = prik or ocek
-        if _upisi(s, "prikaceno", p, napomena=napomena):
-            s["ishod"] = f"prikačena {_br(p)}"
-            _zatvori_upit(s, p)
-            return _t(j, "potvrdeno", k=k, p=_v(p, j)), True
-        s["ishod"] = "upis nije uspio → Karthick"
-        _karthick(s, f"call: driver said trailer {_br(p)}, saving failed")
-        return _t(j, "greska"), True
+    if prik and not _isti(prik, ocek):
+        s["predlozena"] = prik
+        return _t(j, "tocno", p=_v(prik, j)), False
 
-    if odluka == "druga" and prik:
-        if ocek and not _isti(ocek, prik):
-            _upisi(s, "otkaceno", ocek, lokacija=s["zona"],
-                   napomena=f"{napomena} — vozač uzeo drugu prikolicu ({_br(prik)})")
-        if _upisi(s, "prikaceno", prik, napomena=napomena):
-            s["ishod"] = f"druga prikolica {_br(prik)}"
-            _zatvori_upit(s, prik)
-            return _t(j, "potvrdeno", k=k, p=_v(prik, j)), True
+    if odluka in ("da", "druga") and prik:
+        odluka = "da"           # rekao baš očekivanu prikolicu
+
+    if odluka == "da" and ocek:
+        if _upisi(s, "prikaceno", ocek, napomena=napomena):
+            s["ishod"] = f"prikačena {_br(ocek)}"
+            _zatvori_upit(s, ocek)
+            return _t(j, "potvrdeno", k=k, p=_v(ocek, j)), True
         s["ishod"] = "upis nije uspio → Karthick"
-        _karthick(s, f"call: driver said trailer {_br(prik)}, saving failed")
+        _karthick(s, f"call: driver said trailer {_br(ocek)}, saving failed")
         return _t(j, "greska"), True
 
     if odluka == "bez":
