@@ -28,6 +28,14 @@ def _gumb(t):
     return {"type": "button", "button": {"text": t}}
 
 
+def _odg(id_, title):
+    return {"type": "interactive", "interactive": {"button_reply": {"id": id_, "title": title}}}
+
+
+TOCNO = _odg("prikolica_tocno", "Da, točno")
+NETOCNO = _odg("prikolica_netocno", "Ne")
+
+
 class TestOdlazak(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -124,8 +132,13 @@ class TestOdlazak(unittest.TestCase):
         self.assertEqual(vrijednosti, ["Ivan", "363 (ZG 1234 AB)", "Radiona", "81 (ZG 5678 CD)"])
         wo.obradi_odgovor(BROJ, "Ivan", _gumb("Druga prikolica"))
         self.assertIn("registraciju", self.gumbi[-1][0])
-        # vozač upiše REGISTRACIJU umjesto broja → GB iz šifrarnika
+        # vozač upiše REGISTRACIJU umjesto broja → GB iz šifrarnika → „točno?” → tek onda upis
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("zg 9999-ee")))
+        self.assertEqual(self.postovi, [])
+        tekst, gumbi = self.gumbi[-1]
+        self.assertEqual(tekst, "Prikolica 97 (ZG 9999 EE) — točno?")
+        self.assertEqual([g[0] for g in gumbi], ["prikolica_tocno", "prikolica_netocno"])
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", TOCNO))
         self.assertEqual(self._upisi(), [("otkaceno", "81", "Radiona"), ("prikaceno", "97", None)])
         self.assertIn("97 (ZG 9999 EE)", self.tekstovi[-1])
         self.assertIn("363 (ZG 1234 AB)", self.tekstovi[-1])
@@ -135,8 +148,22 @@ class TestOdlazak(unittest.TestCase):
         wo.obradi_odgovor(BROJ, "Ivan", _gumb("Druga prikolica"))
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("ZG 1111 XX")))
         self.assertEqual(self.postovi, [])
-        self.assertIn("ZG 1111 XX", self.tekstovi[-1])
+        self.assertIn("ZG 1111 XX", self.gumbi[-1][0])
+        self.assertEqual(self.gumbi[-1][1][0][0], "prikolica_koord")   # ponudi „Javi Karthicku”
         self.assertIsNotNone(wo._dohvati_upit(BROJ))
+
+    def test_netocno_pita_ponovno(self):
+        self.regs.update({"97": "ZG9999EE"})
+        self._izadi()
+        wo.obradi_odgovor(BROJ, "Ivan", _gumb("Druga prikolica"))
+        wo.obradi_odgovor(BROJ, "Ivan", _txt("97"))
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", NETOCNO))
+        self.assertEqual(self.postovi, [])
+        self.assertEqual(self.gumbi[-1][1][0][0], "prikolica_koord")
+        wo.obradi_odgovor(BROJ, "Ivan", _txt("ZG-9999 EE"))
+        self.assertIn("97 (ZG 9999 EE)", self.gumbi[-1][0])
+        wo.obradi_odgovor(BROJ, "Ivan", _txt("da"))
+        self.assertEqual(self._upisi(), [("otkaceno", "81", "Radiona"), ("prikaceno", "97", None)])
 
     def test_registracija_za_glas(self):
         self.assertEqual(wo.fmt_reg("zg-1234 ab"), "ZG 1234 AB")
@@ -187,6 +214,8 @@ class TestOdlazak(unittest.TestCase):
         self.assertEqual(self.postovi, [])
         self.assertEqual(self.gumbi[-1][1][0][0], "prikolica_koord")
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("GB 95")))
+        self.assertEqual(self.postovi, [])                       # prvo „Prikolica 95 — točno?”
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", TOCNO))
         self.assertEqual(self._upisi(), [("otkaceno", "81", "Radiona"), ("prikaceno", "95", None)])
 
     def test_druga_pa_javi_karthicku(self):
@@ -213,6 +242,7 @@ class TestOdlazak(unittest.TestCase):
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da")))
         self.assertEqual(self.postovi, [])
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("77")))
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", TOCNO))
         self.assertEqual(self._upisi(), [("prikaceno", "77", None)])
 
     def test_neuspjeh_upisa_ostavlja_upit(self):
@@ -230,7 +260,7 @@ class TestOdlazak(unittest.TestCase):
         self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", {"type": "image"}))
         self.assertEqual(self.tekstovi, [])
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("ZG 1234-AB")))
-        self.assertIn("broj prikolice", self.tekstovi[-1])   # tablica nije u šifrarniku
+        self.assertIn("ne nalazim", self.gumbi[-1][0])   # tablica nije u šifrarniku (+ „Javi Karthicku”)
 
     def test_da_ne_pripada_paljenju_kad_ono_ceka(self):
         self._izadi()

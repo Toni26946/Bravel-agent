@@ -55,10 +55,44 @@ class TestOdluke(unittest.TestCase):
     def test_druga_prikolica(self):
         s = _sesija()
         tekst, kraj = ga.sljedeci_korak(s, "ne, vučem 97")
+        self.assertFalse(kraj)
+        self.assertEqual(tekst, "Prikolica 97. Je li to točno?")     # prvo potvrda
+        self.assertEqual(s["radnje"], [])
+        tekst, kraj = ga.sljedeci_korak(s, "da")
         self.assertTrue(kraj)
         self.assertIn("97", tekst)
         self.assertEqual([r["vrsta"] for r in s["radnje"]], ["otkaceno", "prikaceno"])
         self.assertEqual(s["radnje"][0]["lokacija"], "Radiona")
+
+    def test_netocno_pa_novi_broj(self):
+        s = _sesija()
+        ga.sljedeci_korak(s, "vučem 97")
+        tekst, kraj = ga.sljedeci_korak(s, "ne")
+        self.assertFalse(kraj)
+        self.assertEqual(s["radnje"], [])
+        tekst, kraj = ga.sljedeci_korak(s, "95")
+        self.assertEqual(tekst, "Prikolica 95. Je li to točno?")
+        tekst, kraj = ga.sljedeci_korak(s, "točno")
+        self.assertTrue(kraj)
+        self.assertEqual(s["radnje"][-1]["prikolica"], "95")
+
+    def test_izgovorena_registracija(self):
+        s = _sesija()
+        with mock.patch.object(ga, "_gb_za_tablicu", side_effect=lambda r: "97" if r.upper() == "ZG5678CD" else None):
+            self.assertEqual(ga.brza_odluka("vučem ZG 5678 CD", s), ("druga", "97"))
+            self.assertIsNone(ga.brza_odluka("ne 12 ne znam", s) and None)
+            tekst, kraj = ga.sljedeci_korak(s, "zg-5678-cd")
+            self.assertFalse(kraj)
+            self.assertIn("Prikolica 97", tekst)
+            ga.sljedeci_korak(s, "je")
+        self.assertEqual(s["radnje"][-1], {"vrsta": "prikaceno", "prikolica": "97", "kamion": "363"})
+
+    def test_model_registracija_nepoznata(self):
+        s = _sesija()
+        with mock.patch.object(ga, "_model_odluka", return_value=("nepoznata_reg", None)):
+            tekst, kraj = ga.sljedeci_korak(s, "ze ge nešto")
+        self.assertFalse(kraj)
+        self.assertEqual(tekst, ga._t("hr", "nepoznata_reg"))
 
     def test_bez_prikolice(self):
         s = _sesija()
@@ -74,6 +108,8 @@ class TestOdluke(unittest.TestCase):
         self.assertFalse(kraj)
         self.assertEqual(tekst, ga._t("hr", "koji_broj"))
         tekst, kraj = ga.sljedeci_korak(s, "97")
+        self.assertFalse(kraj)
+        tekst, kraj = ga.sljedeci_korak(s, "da")
         self.assertTrue(kraj)
         self.assertIn("97", tekst)
 
@@ -157,6 +193,8 @@ class TestPraviUpis(unittest.TestCase):
     def test_druga_upisuje_i_zatvara(self):
         s = _sesija(suho=False, upit=wo._dohvati_upit(BROJ))
         ga.sljedeci_korak(s, "vučem 97")
+        self.assertEqual(self.postovi, [])
+        ga.sljedeci_korak(s, "da")
         self.assertEqual([(t["vrsta"], t["prikolica_gb"]) for t in self.postovi],
                          [("otkaceno", "81"), ("prikaceno", "97")])
         self.assertIsNone(wo._dohvati_upit(BROJ))

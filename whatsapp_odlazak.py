@@ -215,8 +215,11 @@ T = {
         "ostaje": " Prikolica {p} ostaje na lokaciji {z}.",
         "upisi_gb": "Upiši broj ili registraciju prikolice koju vučeš (npr. 81 ili ZG 1234 AB) "
                     "ili stisni „Javi Karthicku”.",
-        "nepoznata_tablica": "⚠️ Registraciju {r} ne nalazim u popisu vozila. Provjeri je ili upiši "
-                             "broj prikolice (npr. 81).",
+        "nepoznata_tablica": "⚠️ Registraciju {r} ne nalazim u popisu vozila. Provjeri je i upiši ponovno "
+                             "(broj ili registraciju prikolice) ili stisni „Javi Karthicku”.",
+        "tocno": "Prikolica {p} — točno?",
+        "gumb_tocno": "Da, točno",
+        "gumb_netocno": "Ne",
         "gumb_koord": "Javi Karthicku",
         "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
         "svoj_kamion": "{k} je tvoj kamion. Upiši broj ili registraciju PRIKOLICE (npr. 81) ili „bez prikolice”.",
@@ -233,8 +236,11 @@ T = {
         "ostaje": " Trailer {p} stays at {z}.",
         "upisi_gb": "Type the number or the registration of the trailer you are pulling (e.g. 81 or ZG 1234 AB) "
                     "or press “Tell Karthick”.",
-        "nepoznata_tablica": "⚠️ I cannot find registration {r} in the vehicle list. Check it or type "
-                             "the trailer number (e.g. 81).",
+        "nepoznata_tablica": "⚠️ I cannot find registration {r} in the vehicle list. Check it and type it again "
+                             "(trailer number or registration) or press “Tell Karthick”.",
+        "tocno": "Trailer {p} — correct?",
+        "gumb_tocno": "Yes, correct",
+        "gumb_netocno": "No",
         "gumb_koord": "Tell Karthick",
         "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
         "svoj_kamion": "{k} is your truck. Type the number or registration of the TRAILER (e.g. 81) or “no trailer”.",
@@ -257,6 +263,7 @@ def _t(jezik, kljuc, **kw):
 _STUPCI = {   # dodani 08.12.2026. (nova verzija) — ALTER na postojećoj tablici
     "ocekivana": "TEXT", "jezik": "TEXT", "poslano": "INTEGER", "zadnje": "REAL",
     "faza": "TEXT", "token": "TEXT", "koord_ime": "TEXT", "koord_tel": "TEXT",
+    "predlozena": "TEXT",   # prikolica koju je vozač upisao, čeka „točno?” (faza potvrda)
 }
 
 
@@ -673,6 +680,8 @@ _BEZ = {"bez prikolice", "bez", "nema", "nemam", "ništa", "nista", "-", "ne", "
 _DA = {"da", "yes", "da, prikopčao sam", "da prikopčao sam", "imam", "ok da"}
 _DRUGA = {"druga prikolica", "druga", "drugu", "other trailer", "different trailer", "other"}
 _KOORD = {"javi karthicku", "tell karthick", "karthick", "__koord__"}
+_TOCNO = {"__tocno__", "da, točno", "da točno", "yes, correct", "yes correct", "točno", "tocno", "correct"}
+_NETOCNO = {"__netocno__", "ne", "no", "nije", "netočno", "netocno", "wrong"}
 
 
 def parse_prikolica(tekst):
@@ -717,7 +726,9 @@ def lici_na_odgovor(frm, tekst, gumb=False):
     low = _norm(tekst)
     if parse_prikolica(tekst) or _je_tablica(tekst):
         return True
-    if low in _DRUGA or low in _KOORD:
+    if low in _DRUGA or low in _KOORD or low in ("__tocno__", "__netocno__"):
+        return True
+    if low in _TOCNO:
         return True
     if low in _DA or low in _BEZ:
         if gumb:
@@ -737,6 +748,10 @@ def _tekst_poruke(msg):
         br = inter.get("button_reply") or {}
         if br.get("id") == "prikolica_koord":
             return "__koord__", True
+        if br.get("id") == "prikolica_tocno":
+            return "__tocno__", True
+        if br.get("id") == "prikolica_netocno":
+            return "__netocno__", True
         return (br.get("title") or br.get("id")
                 or (inter.get("list_reply") or {}).get("title") or ""), True
     if tip == "text":
@@ -793,19 +808,34 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
         posalji(_t(j, "javljeno") if ok else _t(j, "upisi_gb"))
         return
 
+    def pitaj_ponovno(t):
+        _azuriraj(frm, faza="ceka_gb", predlozena="")
+        if javi:
+            whatsapp.send_buttons(frm, t, [("prikolica_koord", _t(j, "gumb_koord"))])
+
+    # Vozač je upisao prikolicu pa dobio „Prikolica 81 (ZG 5678 CD) — točno?” (Toni 08.12.2026.).
+    potvrdeno = False
+    if upit.get("faza") == "potvrda" and upit.get("predlozena"):
+        if low in _TOCNO or low in _DA or tekst == "__DA__":
+            prikolica, potvrdeno = upit["predlozena"], True
+        elif low in _NETOCNO:
+            pitaj_ponovno(_t(j, "upisi_gb"))
+            return
+
     if not prikolica and _je_tablica(tekst) and low not in _BEZ and low not in _DA:
         # Vozač je upisao REGISTRACIJU (ne zna garažni broj) → GB iz šifrarnika, dalje sve po GB-u.
         prikolica = _gb_za_tablicu(tekst)
         if not prikolica:
-            posalji(_t(j, "nepoznata_tablica", r=fmt_reg(tekst)))
+            pitaj_ponovno(_t(j, "nepoznata_tablica", r=fmt_reg(tekst)))
             return
         zapamti_reg(prikolica, tekst)
+    upisao = bool(prikolica) and not potvrdeno     # broj/registracija iz teksta → prvo „točno?”
 
     if prikolica and _isti_gb(prikolica, gb):
         posalji(_t(j, "svoj_kamion", k=_vozilo(gb)))
         return
 
-    if low in _DA or tekst == "__DA__":
+    if (low in _DA or tekst == "__DA__") and not potvrdeno:
         if not ocek:            # sustav ne zna koju → neka upiše broj
             _azuriraj(frm, faza="ceka_gb")
             if javi:
@@ -817,6 +847,14 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
     if low in _DRUGA:
         _azuriraj(frm, faza="ceka_gb")
         whatsapp.send_buttons(frm, _t(j, "upisi_gb"), [("prikolica_koord", _t(j, "gumb_koord"))])
+        return
+
+    if prikolica and upisao and not _isti_gb(prikolica, ocek):
+        _azuriraj(frm, faza="potvrda", predlozena=str(prikolica))
+        if javi:
+            whatsapp.send_buttons(frm, _t(j, "tocno", p=_vozilo(prikolica)),
+                                  [("prikolica_tocno", _t(j, "gumb_tocno")),
+                                   ("prikolica_netocno", _t(j, "gumb_netocno"))])
         return
 
     if prikolica:
