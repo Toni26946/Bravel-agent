@@ -181,7 +181,8 @@ def datoteka(ime: str, _: Korisnik = Depends(gleda)):
 @router.get("/stranica")
 def stranica(_: Korisnik = Depends(gleda)):
     """3D stranica (HTML iz repoa). Portal je stavi u okvir; podatke dohvaća s /api/radiona3d uz prijavu."""
-    if not STRANICA.is_file():
+    # DEMO (prodaja): 3D model je izrađen po pravoj radioni i vozilima (stupovi, dizalice) — u demu ga nema.
+    if settings.demo or not STRANICA.is_file():
         raise HTTPException(status_code=404, detail="3D stranica nije objavljena")
     glava = ('<!doctype html><meta charset="utf-8">'
              '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
