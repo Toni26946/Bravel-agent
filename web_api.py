@@ -516,6 +516,22 @@ adresi s ažuriranim datumom.</p>
 </body></html>"""
 
 
+async def handle_twilio_prikolica(request):
+    """Twilio javlja tipku koju je vozač pritisnuo na pozivu o prikolici (whatsapp_odlazak).
+    Potpis (X-Twilio-Signature) se provjerava na JAVNOJ adresi (fly proxy mijenja https→http)."""
+    import twilio_poziv
+    import whatsapp_odlazak
+    podaci = dict(await request.post())
+    url = twilio_poziv.javni_url() + request.path_qs
+    if not twilio_poziv.potpis_ispravan(url, podaci, request.headers.get("X-Twilio-Signature")):
+        _log("twilio: neispravan potpis — odbijeno")
+        return web.Response(status=403, text="forbidden")
+    loop = asyncio.get_running_loop()
+    xml = await loop.run_in_executor(None, lambda: whatsapp_odlazak.twilio_odgovor(
+        request.query.get("t"), podaci.get("Digits")))
+    return web.Response(text=xml, content_type="text/xml")
+
+
 async def handle_privatnost(request):
     """Javna stranica s pravilima privatnosti (Privacy Policy URL za Meta)."""
     return web.Response(text=_PRIVATNOST_HTML, content_type="text/html", charset="utf-8")
@@ -589,6 +605,7 @@ def _run():
         app.router.add_get("/whatsapp/webhook", handle_wa_webhook_verify)
         app.router.add_post("/whatsapp/webhook", handle_wa_webhook_event)
         app.router.add_get("/privatnost", handle_privatnost)
+        app.router.add_post("/twilio/prikolica", handle_twilio_prikolica)
         app.router.add_post("/api/vozac/nalog", handle_vozac_nalog)
         app.router.add_post("/api/whatsapp/posalji", handle_wa_posalji_mozak)
         app.router.add_post("/api/whatsapp/obavijest", handle_wa_obavijest_mozak)

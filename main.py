@@ -2123,7 +2123,8 @@ _WA_STATUS_EMOJI = {
 
 _WA_NASI = {"potvrda_racuna", "podsjetnik_racun", "podsjetnik_voznje",
             "poruka_dispecera", "podsjetnik_opci", "potvrda_vozila",
-            "prikolica_odlazak", "provjera_prikolice"}
+            "prikolica_odlazak", "provjera_prikolice", "prikolica_izlaz",
+            "prikolica_izlaz_nova", "prikolica_koordinator"}
 
 
 def _wa_predlosci_jedna_waba(waba_id, naziv_wabe):
@@ -2224,6 +2225,45 @@ _WA_PREDLOSCI_DEF = [
          "example": {"body_text": [["Ivan", "GB363", "Radiona Bravel"]]}},
         {"type": "BUTTONS", "buttons": [
             {"type": "QUICK_REPLY", "text": "Bez prikolice"}]}]},
+    # Izlazak s parkinga/radione → provjera prikolice gumbima (whatsapp_odlazak.py, Toni 08.12.2026.).
+    {"name": "prikolica_izlaz", "category": "UTILITY", "language": "hr", "components": [
+        {"type": "BODY",
+         "text": "Bok {{1}}, kamion {{2}} je krenuo s lokacije {{3}}. Imaš prikopčanu prikolicu {{4}}?",
+         "example": {"body_text": [["Ivan", "GB363", "Radiona", "GB81"]]}},
+        {"type": "BUTTONS", "buttons": [
+            {"type": "QUICK_REPLY", "text": "Da"},
+            {"type": "QUICK_REPLY", "text": "Druga prikolica"},
+            {"type": "QUICK_REPLY", "text": "Bez prikolice"}]}]},
+    {"name": "prikolica_izlaz", "category": "UTILITY", "language": "en", "components": [
+        {"type": "BODY",
+         "text": "Hi {{1}}, truck {{2}} has left {{3}}. Is trailer {{4}} coupled to your truck?",
+         "example": {"body_text": [["Ivan", "GB363", "Radiona", "GB81"]]}},
+        {"type": "BUTTONS", "buttons": [
+            {"type": "QUICK_REPLY", "text": "Yes"},
+            {"type": "QUICK_REPLY", "text": "Other trailer"},
+            {"type": "QUICK_REPLY", "text": "No trailer"}]}]},
+    {"name": "prikolica_izlaz_nova", "category": "UTILITY", "language": "hr", "components": [
+        {"type": "BODY",
+         "text": "Bok {{1}}, kamion {{2}} je krenuo s lokacije {{3}}. Jesi prikopčao prikolicu?",
+         "example": {"body_text": [["Ivan", "GB363", "Radiona"]]}},
+        {"type": "BUTTONS", "buttons": [
+            {"type": "QUICK_REPLY", "text": "Da"},
+            {"type": "QUICK_REPLY", "text": "Bez prikolice"}]}]},
+    {"name": "prikolica_izlaz_nova", "category": "UTILITY", "language": "en", "components": [
+        {"type": "BODY",
+         "text": "Hi {{1}}, truck {{2}} has left {{3}}. Did you couple a trailer?",
+         "example": {"body_text": [["Ivan", "GB363", "Radiona"]]}},
+        {"type": "BUTTONS", "buttons": [
+            {"type": "QUICK_REPLY", "text": "Yes"},
+            {"type": "QUICK_REPLY", "text": "No trailer"}]}]},
+    {"name": "prikolica_koordinator", "category": "UTILITY", "language": "en", "components": [
+        {"type": "BODY",
+         "text": "Trailer check: truck {{1}} left {{2}}, driver {{3}}. Trailer in the system: {{4}}. "
+                 "Driver's answer: {{5}}. Please check and fix it in Radni nalozi, Prikapčanje: {{6}} "
+                 "Thank you.",
+         "example": {"body_text": [["GB363", "Radiona", "Ivan Horvat", "GB81",
+                                    "different trailer", "https://bravel-radni-nalozi.fly.dev/prikapcanje"]]}},
+        {"type": "FOOTER", "text": "Bravel d.o.o."}]},
     # Stajanje > 10 min izvan baze → provjeri spoj prikolice (whatsapp_stajanje.py, Veljko #459).
     {"name": "provjera_prikolice", "category": "UTILITY", "language": "hr", "components": [
         {"type": "BODY",
@@ -2443,6 +2483,14 @@ def handle_wa_send(message):
 #  Prije svega: tekst o kvaru/izmjeni aplikacije od Tonijevih ljudi preuzme mozak
 #  (whatsapp_mozak.py; bez MOZAK_WA_KLJUC isključeno). Ne dira vozača usred slanja računa.
 def wa_dolazna_poruka(frm, ime, msg):
+    # Odgovor na provjeru prikolice pri izlasku (whatsapp_odlazak) — za SVAKI broj kojem smo
+    # poslali upit: vozači se od 08.12.2026. traže u Flotinom imeniku, pa ne moraju biti u
+    # WHATSAPP_ALLOWED. Upit hvata samo poruke nalik odgovoru (gumb, GB, „bez prikolice”).
+    try:
+        if not whatsapp_racuni.zauzet(frm) and whatsapp_odlazak.obradi_odgovor(frm, ime, msg):
+            return
+    except Exception as e:
+        monitoring.error("WhatsApp → provjera prikolice nije uspjela", source="main", exc=e)
     try:
         if not whatsapp_racuni.zauzet(frm) and whatsapp_mozak.ponudi(frm, ime, msg):
             return
@@ -2452,10 +2500,7 @@ def wa_dolazna_poruka(frm, ime, msg):
         if whatsapp_racuni.is_allowed(frm):
             # Ako čeka otvoreni upit o paljenju (a vozač nije usred slanja računa),
             # najprije obradi taj odgovor (Da/Ne/drugi kamion).
-            # Isto za otvoreni upit „koju prikolicu vučeš" (odlazak s baze).
-            if not whatsapp_racuni.zauzet(frm) and \
-                    whatsapp_odlazak.obradi_odgovor(frm, ime, msg):
-                return
+            # (Upit „koju prikolicu vučeš” obrađen je gore, za sve brojeve.)
             if not whatsapp_racuni.zauzet(frm) and \
                     whatsapp_paljenje.obradi_odgovor(frm, ime, msg):
                 return
