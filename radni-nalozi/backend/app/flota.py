@@ -319,6 +319,8 @@ def mapa_zaduzenja(podaci) -> dict:
         out[gb] = {"vozac": zamjena or stalni,
                    "vrsta": "stalno" if (zamjena or stalni) else None,
                    "prikolica": v.get("prikolica")}
+        if v.get("promijenio") or v.get("promijenjeno"):   # tko je i kad zadnji mijenjao vozača
+            out[gb].update(promijenio=v.get("promijenio"), promijenjeno=v.get("promijenjeno"))
     return out
 
 

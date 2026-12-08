@@ -161,7 +161,22 @@ export const api = {
   // 🛞 Michelin ugovor (od 08.12.2026. glavni izvor RN, Vozila → Michelin ugovor)
   michelin: () => zahtjev('/vozila/michelin'),
   urediMichelin: (gb, b) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}`, { method: 'PUT', body: b }),
+  michelinIzPregleda: (gb, ugovor) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}/michelin`, { method: 'PATCH', body: { ugovor } }),
   povijestMichelin: (gb) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}/povijest`),
+  // 🛞 Evidencija guma (08.12.2026., Vozila → Gume)
+  gume: (p = {}) => zahtjev('/gume?' + new URLSearchParams(Object.entries(p).filter(([, v]) => v))),
+  guma: (id) => zahtjev(`/gume/stavka/${id}`),
+  unesiGume: (gume) => zahtjev('/gume', { method: 'POST', body: { gume } }),
+  urediGumu: (id, b) => zahtjev(`/gume/${id}`, { method: 'PUT', body: b }),
+  obrisiGumu: (id) => zahtjev(`/gume/${id}`, { method: 'DELETE' }),
+  montirajGumu: (id, b) => zahtjev(`/gume/${id}/montiraj`, { method: 'POST', body: b }),
+  skiniGumu: (id, b) => zahtjev(`/gume/${id}/skini`, { method: 'POST', body: b }),
+  mjeriGumu: (id, b) => zahtjev(`/gume/${id}/mjerenje`, { method: 'POST', body: b }),
+  gumeVozilo: (gb) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}`),
+  gumeShema: (gb, b) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}/shema`, { method: 'PUT', body: b }),
+  gumaFoto: (file) => { const fd = new FormData(); fd.append('slika', file); return zahtjev('/gume/foto', { method: 'POST', form: fd }) },
+  procitajGume: (fotke) => zahtjev('/gume/procitaj', { method: 'POST', body: { fotke } }),
+  gumePrimke: (q) => zahtjev('/gume/primke' + (q ? '?q=' + encodeURIComponent(q) : '')),
   parkinzi: () => zahtjev('/vozila/parkinzi'),
   dodajParking: (naziv) => zahtjev('/vozila/parkinzi', { method: 'POST', body: { naziv } }),
   obrisiParking: (id) => zahtjev(`/vozila/parkinzi/${id}`, { method: 'DELETE' }),
@@ -191,6 +206,9 @@ export const api = {
   procitajNarudzbu: (b) => zahtjev('/narudzbe/procitaj', { method: 'POST', body: b }),   // { tekst, fotke } → AI stavke
   // {gb, zadatak_id, operacija_id, opis} — bez posla i GB-a = najčešće za skladište
   prijedloziNarudzbe: (p = {}) => zahtjev('/narudzbe/prijedlozi?' + new URLSearchParams(
+    Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
+  // Stanje predloženog dijela (08.12.2026.): {sifra, kataloski, naziv, nalog_id} → stanje, polica, naručeno, rezervirano
+  stanjeDijela: (p = {}) => zahtjev('/narudzbe/stanje-dijela?' + new URLSearchParams(
     Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
   operacijeVozila: (gb) => zahtjev(`/narudzbe/operacije?gb=${encodeURIComponent(gb)}`),
   artikliZaNarudzbu: (q = '') => zahtjev(`/narudzbe/artikli?q=${encodeURIComponent(q)}`),

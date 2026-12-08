@@ -31,6 +31,41 @@ def lokacija_kamiona(kamion_gb: str | None) -> dict:
     }
 
 
+def kompozicije(db: Session, gbovi) -> tuple[dict, dict]:
+    """Trenutne kompozicije za zadane GB-ove (Toni 08.12.2026., prioriteti):
+    vraća (kamion→prikolica, prikolica→kamion), oboje po ključu GB-a bez vodećih nula.
+    Izvor = ZADNJI događaj u dnevniku po prikolici (prikačeno = na tom kamionu).
+    Ako kamion vuče više prikolica, za kamion vrijedi ZADNJE prikapčanje."""
+    gbovi = [str(g).strip() for g in dict.fromkeys(gbovi or []) if g and str(g).strip()]
+    if not gbovi:
+        return {}, {}
+    trazeni = set(gbovi) | {_kljuc(g) for g in gbovi}
+    # Kandidati: sve prikolice koje su ikad bile vezane uz te GB-ove (kao prikolica ili kamion).
+    kandidati = {
+        e.prikolica_gb for e in db.query(DnevnikPrikapcanja.prikolica_gb)
+        .filter((DnevnikPrikapcanja.prikolica_gb.in_(trazeni)) | (DnevnikPrikapcanja.kamion_gb.in_(trazeni)))
+        .distinct().all() if e.prikolica_gb
+    }
+    if not kandidati:
+        return {}, {}
+    zadnji: dict = {}
+    for e in (db.query(DnevnikPrikapcanja)
+              .filter(DnevnikPrikapcanja.prikolica_gb.in_(kandidati))
+              .order_by(DnevnikPrikapcanja.vrijeme.desc(), DnevnikPrikapcanja.id.desc()).all()):
+        zadnji.setdefault(_kljuc(e.prikolica_gb or ""), e)
+    # Najnovija prikapčanja prva → kamion dobiva zadnje prikopčanu prikolicu.
+    aktivni = sorted((e for e in zadnji.values()
+                      if e.vrsta == VrstaDogadaja.prikaceno and (e.kamion_gb or "").strip()),
+                     key=lambda e: (e.vrijeme, e.id), reverse=True)
+    kam_prik: dict = {}
+    prik_kam: dict = {}
+    for e in aktivni:
+        p, k = _kljuc(e.prikolica_gb.strip()), _kljuc(e.kamion_gb.strip())
+        prik_kam[p] = k
+        kam_prik.setdefault(k, p)
+    return kam_prik, prik_kam
+
+
 def za_prikolice(db: Session, gbovi, reg_map: dict) -> dict:
     """{gb: {kamionGb, prikacena, uRadioni, udaljenostM, mjesto, lokacija}} za zadane
     GB-ove priključnih vozila. `reg_map` = {gb: RegistarVozila} (za zadnji parking)."""

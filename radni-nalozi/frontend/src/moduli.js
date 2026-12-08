@@ -23,6 +23,8 @@ export const MODULI = [
   { key: '/pregledi', ikona: '🗓️', txt: 'tab.pregledi' },
   // 🛞 Michelin ugovor za gume po vozilu (08.12.2026., prebačeno iz Flota OS-a).
   { key: '/michelin', ikona: '🛞', txt: 'tab.michelin' },
+  // 🛞 Evidencija guma (08.12.2026.) — Florijan (vulkanizer) zaprima i montira gume.
+  { key: '/gume', ikona: '🛞', txt: 'Gume.tab' },
   { key: '/steta', ikona: '💥', txt: 'tab.steta' },
   { key: '/prijave', ikona: '📋', txt: 'tab.prijave' },
   { key: '/moja-radiona', ikona: '🛠️', txt: 'tab.mojaRadiona' },
@@ -37,8 +39,8 @@ export const MODULI = [
 
 // Koji moduli su relevantni (vidljivi po zadanom) za koju ulogu — za prikaz u uređivaču.
 export const MODULI_ULOGA = {
-  voditelj: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/radnici', '/pregledi', '/michelin', '/steta'],
-  poslovodja: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/pregledi', '/michelin'],
+  voditelj: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/izasli', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/radnici', '/pregledi', '/michelin', '/gume', '/steta'],
+  poslovodja: ['/radiona-3d', '/izbornik', '/vozila-u-radu', '/nalozi', '/skladiste', '/skladiste/dashboard', '/zaduzenja', '/prikapcanje', '/vozaci', '/slobodni-vozaci', '/alat-radnika', '/pregledi', '/michelin', '/gume'],
   skladistar: ['/skladiste', '/skladiste/dashboard'],
   radnik: ['/moja-radiona', '/moj-ucinak', '/nalozi', '/samostalno'],
   vozac: ['/prijave'],

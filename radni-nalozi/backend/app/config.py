@@ -147,6 +147,11 @@ class Settings(BaseSettings):
     # skladištari i radnik dobiju push. WhatsApp radniku ide SAMO ako je ovo upaljeno
     # (poruke radnicima odobrava Toni) — i tada kroz isti kanal i brane kao dispečer.
     alat_podsjetnik_wa_on: bool = False
+    # Kamere radione ujutro (pon–pet 7:00–7:30) ne daju sliku (laptop u radioni ugašen / bez
+    # interneta): tko dobiva JEDNU poruku taj dan — Toni 08.12.2026.: SAMO Dominik Bahal.
+    # Prazno = ne javlja se nikome. Ne dodavati primatelje bez Tonijevog odobrenja.
+    # Vidi app/radiona_kamere.py.
+    radiona_kamere_dojava_korisnici: str = "dominik.bahal"
 
     # DEMO instanca za prodaju (Toni 07.12.2026.): izmišljena radiona, bez Bravelovih podataka
     # i bez ijedne vanjske veze (WhatsApp, Flota, Apross, push, mail). Vidi app/demo.py.

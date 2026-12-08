@@ -947,6 +947,89 @@ def artikli_trazi(q: str = "", _: Korisnik = Depends(skladiste), db: Session = D
     return out
 
 
+# --- Stanje predloženog dijela (Toni 08.12.2026.) --------------------------------
+# Na radnom nalogu (ured/poslovođa/skladište — NE mehaničarska stranica) klik na predloženi
+# dio pokaže: koliko ga je na stanju (Apross), na kojoj polici (inventura), je li već naručen
+# i kad, i je li dio koji je stigao rezerviran za drugi nalog. Premalo → „Naruči".
+_STANJE_KES: dict = {"t": 0.0, "mapa": None}
+
+
+def _apross_stanje(db: Session) -> dict | None:
+    """{šifra: [(skladište, stanje)]} iz Aprossa, keš 2 min (jedan poziv za cijeli šifrarnik)."""
+    import time
+    from .. import aross
+    if not aross.konfigurirano(db):
+        return None
+    if _STANJE_KES["mapa"] is not None and time.time() - _STANJE_KES["t"] < 120:
+        return _STANJE_KES["mapa"]
+    from .integracije import _na_broj
+    mapa: dict[int, list] = {}
+    for s in aross.artikli_stanje(db) or []:
+        naziv = s.get("nazivSkladista") or f"{s.get('sifraSkladista')}"
+        for a in (s.get("artikli") or []):
+            st = _na_broj(a.get("stanje"))
+            if st and a.get("sifraArtikla") is not None:
+                mapa.setdefault(int(a["sifraArtikla"]), []).append((naziv, st))
+    _STANJE_KES.update(t=time.time(), mapa=mapa)
+    return mapa
+
+
+@router.get("/stanje-dijela")
+def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv: str | None = None,
+                  nalog_id: int | None = None, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    from ..models import InventuraStavka, Nalog, StatusNaloga
+    # šifra iz kataloškog broja (Apross šifrarnik) kad je prijedlog nema
+    if sifra is None and _norm(kataloski):
+        try:
+            from .. import aross
+            from .integracije import _artikli_mapa
+            if aross.konfigurirano(db):
+                k = _norm(kataloski)
+                sifra = next((int(a["sifra"]) for a in _artikli_mapa(db).values()
+                              if a.get("sifra") is not None and _norm(a.get("kataloskiBroj")) == k), None)
+        except Exception:  # noqa: BLE001 — bez Aprossa samo bez šifre
+            pass
+    out: dict = {"sifra": sifra, "apross": False, "stanje": None, "skladista": [], "police": [],
+                 "naruceno": [], "rezervirano": []}
+    try:
+        mapa = _apross_stanje(db)
+        if mapa is not None:
+            out["apross"] = True
+            if sifra is not None:
+                sk = mapa.get(int(sifra), [])
+                out["skladista"] = [{"naziv": n, "stanje": s} for n, s in sk]
+                out["stanje"] = round(sum(s for _, s in sk), 2)
+    except Exception:  # noqa: BLE001 — Apross nedostupan: ostalo se i dalje prikaže
+        out["apross_greska"] = True
+    if sifra is not None:
+        out["police"] = [{"regal": i.regal.oznaka if i.regal else None, "polica": i.polica,
+                          "kolicina": i.kolicina, "upisano": i.upisano.isoformat() if i.upisano else None}
+                         for i in db.query(InventuraStavka).filter(InventuraStavka.sifra == int(sifra)).all()
+                         if (i.kolicina or 0) > 0]
+    # narudžbe istog artikla (šifra / kataloški / naziv)
+    trazi = set(_aliasi_artikla(sifra, kataloski, naziv))
+    otvoreni = {n.id: n for n in db.query(Nalog).filter(
+        Nalog.status.notin_([StatusNaloga.gotov, StatusNaloga.zatvoren])).all()}
+    for n in db.query(NarudzbaDio).order_by(NarudzbaDio.id.desc()).limit(3000).all():
+        if not trazi & set(_aliasi_artikla(n.sifra, n.kataloski, n.naziv)):
+            continue
+        red = {"id": n.id, "nalog_id": n.nalog_id, "nalog_broj": n.nalog.broj if n.nalog else None,
+               "gb": n.vozilo_gb or None, "skladiste": bool(n.skladiste), "status": n.status,
+               "kolicina": n.kolicina, "jmj": n.jmj, "dobavljac": n.dobavljac,
+               "trazeno": n.trazeno.isoformat() if n.trazeno else None,
+               "naruceno_kad": n.naruceno.isoformat() if n.naruceno else None,
+               "stiglo_kad": n.stiglo.isoformat() if n.stiglo else None,
+               "rok": n.rok.isoformat() if n.rok else None, "ovaj_nalog": bool(nalog_id) and n.nalog_id == nalog_id}
+        if n.status in ("trazeno", "naruceno", "djelomicno"):
+            out["naruceno"].append(red)
+        elif (n.status == "stiglo" and n.nalog_id and n.nalog_id != nalog_id and n.nalog_id in otvoreni
+              and _faza(n)["faza"] == "stiglo"):
+            out["rezervirano"].append(red)   # stiglo za drugi (otvoreni) nalog, još nije ugrađeno
+    out["naruceno"] = out["naruceno"][:10]
+    out["rezervirano"] = out["rezervirano"][:10]
+    return out
+
+
 # --- Automatsko spajanje otpremnice s otvorenim narudžbama --------------------
 def _norm(s: str | None) -> str:
     import unicodedata

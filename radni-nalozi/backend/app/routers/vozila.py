@@ -391,9 +391,10 @@ async def vozaci_izbor(_: Korisnik = Depends(prikapcanje_pristup)) -> dict:
 
 
 @router.put("/vozac-kamiona")
-async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(voditelj_ili_poslovodja)) -> dict:
+async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(prikapcanje_pristup)) -> dict:
     """Odabir vozača kamiona iz padajućeg izbornika → zaduženje u Flota OS-u (jedini izvor vozač ↔
-    kamion), s poviješću i autorom. Novi vozač zamjenjuje dosadašnjeg — privremenih nema (Toni
+    kamion), s poviješću i autorom. Smije svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom
+    bude Karthick upisivao koji vozač je na kojem kamionu”). Novi vozač zamjenjuje dosadašnjeg — privremenih nema (Toni
     08.12.2026.). 409 = vozač je već na drugom kamionu (treba potvrda: premjesti ili vozi oba)."""
     if podaci.vrsta not in ("stalno", "bez"):
         raise HTTPException(status_code=400, detail="Vrsta mora biti stalno ili bez")
@@ -446,6 +447,8 @@ def _trenutno(db: Session, zad: dict | None) -> list[dict]:
             "vozac": vozac,
             "vozac_izvor": izvor,
             "vozac_vrsta": fl.get("vrsta") if fl else None,
+            "vozac_promijenio": fl.get("promijenio") if fl else None,
+            "vozac_promijenjeno": fl.get("promijenjeno") if fl else None,
             "vozac_upisan": d.vozac,
             "vrijeme": d.vrijeme,
         })
@@ -823,6 +826,26 @@ def michelin_uredi(gb: str, podaci: MichelinUnos,
 @router.get("/michelin/{gb}/povijest")
 def michelin_povijest(gb: str, _: Korisnik = Depends(_michelin_ovlast), db: Session = Depends(get_db)):
     return michelin.povijest(db, gb)
+
+
+class MichelinOznakaUnos(BaseModel):
+    ugovor: bool | None = None
+
+
+@router.patch("/pregledi/{gb}/michelin")
+def pregledi_michelin(gb: str, podaci: MichelinOznakaUnos,
+                      korisnik: Korisnik = Depends(_pregledi_ovlast), db: Session = Depends(get_db)):
+    """🛞 Michelin DA/NE izravno iz Pregleda vozila (Toni 08.12.2026.: „stavi u Pregled vozila da
+    se vidi gdje je i da se može mijenjati"). Isti zapis kao kartica Michelin ugovor (jedan izvor);
+    mijenja se SAMO oznaka — broj ugovora, od–do i napomena ostaju kakvi jesu."""
+    g = michelin.norm_gb(gb)
+    st = michelin.zapis(db.get(MichelinUgovor, g)) or {}
+    try:
+        z, promijenjeno = michelin.postavi(db, g, podaci.ugovor, st.get("broj"), st.get("od"), st.get("do"),
+                                           st.get("napomena"), autor=korisnik.ime)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"gb": g, **z, "promijenjeno": promijenjeno}
 
 
 @router.post("/michelin/uvoz")
@@ -1476,8 +1499,12 @@ async def spremne_slepe(
 # Jedna ploča umjesto „Slobodna" + „Spremna": svaka prikolica/šlepa ima TOČNO jedno
 # stanje, redom važnosti: u radioni (otvoren nalog) → prikačena (dnevnik) → pokvarena
 # → spremna → za upisati (nalog gotov, nije upisano) → slobodna → nepoznato.
+# „U najmu" (Toni 08.12.2026.): iznajmljena vozila (status u RN registru, sinkroniziran
+# s Flotom) NE traže se na parkingu — nisu ni „Za upisati" ni „Ne zna se gdje je";
+# prikazuju se u zasebnoj grupi bez gumba. Otvoren nalog (radiona) i dalje ima prednost.
+# Prodana (= i odjavljena/rashodovana/neaktivna iz Mobilisisa) se uopće ne prikazuju.
 STANJA_PRIKLJUCNIH = ("radiona", "prikacena", "pokvarena", "za_upisati", "spremna",
-                      "slobodna", "nepoznato")
+                      "slobodna", "nepoznato", "u_najmu")
 
 
 @router.get("/prikljucna")
@@ -1515,6 +1542,13 @@ async def prikljucna_vozila(
         }
         if n is not None:
             s.update(stanje="radiona", nalog_id=n.id, broj=n.broj, od=_iso(n.kreiran))
+        elif r.status == StatusVozila.u_najmu:
+            # Iznajmljeno — ne tražimo ga na parkingu. Ako dnevnik kaže da je prikačeno,
+            # pokaži na koji kamion (samo informacija, bez gumba).
+            s.update(stanje="u_najmu")
+            if e is not None and e.vrsta == VrstaDogadaja.prikaceno:
+                rk = regmap.get(e.kamion_gb) if e.kamion_gb else None
+                s.update(kamion_gb=e.kamion_gb, kamion_reg=(rk.registracija if rk else None))
         elif e is not None and e.vrsta == VrstaDogadaja.prikaceno:
             rk = regmap.get(e.kamion_gb) if e.kamion_gb else None
             s.update(stanje="prikacena", kamion_gb=e.kamion_gb,

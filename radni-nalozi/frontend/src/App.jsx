@@ -29,6 +29,7 @@ import MojUcinak from './pages/MojUcinak'
 import Steta from './pages/Steta'
 import PregledVozila from './pages/PregledVozila'
 import MichelinUgovor from './pages/MichelinUgovor'
+import Gume from './pages/Gume'
 import Sifrarnik from './pages/Sifrarnik'
 import VoziloDetalj from './pages/VoziloDetalj'
 import Skladiste, { SkladisteIzdatnice, SkladisteNarudzbe, SkladistePrimke } from './pages/Skladiste'
@@ -148,6 +149,8 @@ export default function App() {
       <Route path="/steta" element={<Zasticeno uloge={['voditelj']}><Steta /></Zasticeno>} />
       <Route path="/pregledi" element={<Zasticeno uloge={['voditelj', 'poslovodja']} modul="/pregledi"><PregledVozila /></Zasticeno>} />
       <Route path="/michelin" element={<Zasticeno uloge={['voditelj', 'poslovodja']} modul="/michelin"><MichelinUgovor /></Zasticeno>} />
+      {/* 🛞 Evidencija guma (08.12.2026.) — voditelj/poslovođa + kome je dodijeljen modul (Florijan) */}
+      <Route path="/gume" element={<Zasticeno uloge={['voditelj', 'poslovodja']} modul="/gume"><Gume /></Zasticeno>} />
 
       {/* Skladište: stanje, primke, izdatnice, naručeni dijelovi — skladištar + voditelj + poslovođa */}
       <Route path="/skladiste" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><Skladiste /></Zasticeno>} />

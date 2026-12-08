@@ -955,6 +955,11 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .pv-odjava { margin-top: 4px; padding: 2px 6px; font-size: 11px; font-weight: 600; width: auto;
   background: transparent; color: var(--sivo); border: 1px solid var(--rub, #ccc); border-radius: 6px; cursor: pointer; }
 .pv-odjava:hover { color: var(--crvena, #c0392b); border-color: currentColor; }
+/* 🛞 Michelin DA/NE u Pregledima vozila (08.12.2026.) — izbornik ispod GB-a, sprema odmah */
+.pv-mich { display: block; margin: 4px 0 0; padding: 2px 4px; font-size: 11px; font-weight: 700; width: auto;
+  max-width: 100%; border: 1px solid var(--rub, #ccc); border-radius: 6px; background: #fff; color: var(--sivo); cursor: pointer; }
+.pv-mich.mu-da { color: #1d4ed8; border-color: #93b4f5; background: #eef3fe; }
+.pv-mich.mu-ne { color: #6b7280; }
 .pv-cel { cursor: pointer; min-width: 86px; line-height: 1.15; }
 .pv-istek { font-weight: 700; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pv-dana { font-size: 10.5px; }
@@ -1304,3 +1309,57 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   .tko-osobe { grid-template-columns: 1fr; }
   .tko-tz { grid-template-columns: 1fr; }
 }
+/* 🛞 Evidencija guma (08.12.2026.) */
+.gm-tabovi { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.gm-popis { display: grid; gap: 6px; }
+.gm-kartica { border: 1px solid var(--rub); border-radius: 10px; background: var(--karta, #fff); }
+.gm-kartica.gm-otvorena { border-color: #1d4ed8; }
+.gm-red { display: flex; justify-content: space-between; gap: 10px; padding: 8px 10px; cursor: pointer; }
+.gm-broj { font-weight: 700; font-size: 15px; word-break: break-all; }
+.gm-status { display: inline-block; border: 1px solid; border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.gm-detalj { border-top: 1px solid var(--rub); padding: 8px 10px; display: grid; gap: 6px; }
+.gm-obrazac { display: grid; gap: 8px; padding: 8px; border: 1px dashed var(--rub); border-radius: 8px; max-width: 640px; }
+.gm-obrazac label { display: grid; gap: 3px; font-size: 11px; font-weight: 600; color: var(--sivo); }
+.gm-polja { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.gm-polja label { display: grid; gap: 3px; font-size: 11px; font-weight: 600; color: var(--sivo); }
+.gm-polja label > * { min-width: 0; width: 100%; box-sizing: border-box; margin: 0; }
+.gm-polja label.pv-samo { display: flex; align-items: center; gap: 6px; }
+.gm-polja label.pv-samo > input { width: auto; }
+.gm-zajednicko { margin: 10px 0; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 10px; }
+.gm-unos { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 10px; display: grid; gap: 8px; background: var(--karta, #fff); }
+.gm-unos.gm-upozori { border-color: #b45309; }
+.gm-unos-gl { display: flex; align-items: center; gap: 8px; }
+.gm-foto { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; border: 1px solid var(--rub); }
+.gm-shema { display: inline-grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 12px; background: #f8fafc; justify-items: center; }
+.gm-naprijed { font-size: 11px; color: var(--sivo); font-weight: 600; }
+.gm-osovina { display: grid; grid-template-columns: auto 90px auto; align-items: center; gap: 4px; }
+.gm-strana { display: flex; gap: 3px; }
+.gm-osovina > .gm-strana:first-child { justify-content: flex-end; }
+.gm-os { height: 6px; background: #94a3b8; border-radius: 3px; position: relative; }
+.gm-os > span { position: absolute; left: 50%; top: -9px; transform: translateX(-50%); font-size: 10px; color: var(--sivo); background: #f8fafc; padding: 0 3px; }
+.gm-kotac { width: 46px; height: 64px; border-radius: 8px; border: 2px solid #94a3b8; background: #e2e8f0; color: #334155; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; cursor: pointer; font-size: 10px; }
+.gm-kotac.gm-zauzet { background: #1f2937; border-color: #1f2937; color: #fff; }
+.gm-kotac.gm-odabran { outline: 3px solid #1d4ed8; outline-offset: 1px; }
+.gm-kod { font-weight: 700; }
+.gm-br { font-size: 10px; opacity: .9; }
+.gm-malo .gm-kotac { width: 34px; height: 44px; }
+.gm-malo .gm-osovina { grid-template-columns: auto 50px auto; }
+.gm-rezerve { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.gm-vozilo { display: grid; gap: 8px; }
+.gm-vozilo-gl { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
+.gm-izbor { text-align: left; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 8px; background: var(--karta, #fff); cursor: pointer; }
+.gm-izbor:hover { border-color: #1d4ed8; }
+.btn-link { background: none; border: 0; padding: 0; color: #1d4ed8; text-decoration: underline; cursor: pointer; font: inherit; }
+@media (max-width: 520px) {
+  .gm-kotac { width: 40px; height: 56px; }
+  .gm-osovina { grid-template-columns: auto 56px auto; }
+}
+
+/* 🔩 Predloženi dijelovi + stanje u skladištu na nalogu (08.12.2026.) */
+.sd-blok { display: grid; gap: 8px; }
+.sd-lista { display: grid; gap: 6px; }
+.sd-dio { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--rub); border-radius: 8px; background: var(--karta, #fff); cursor: pointer; }
+.sd-dio:hover, .sd-dio.sd-odabran { border-color: #1d4ed8; }
+.sd-stanje { display: grid; gap: 4px; padding: 8px 10px; border: 1px dashed #1d4ed8; border-radius: 8px; max-width: 560px; }
+.sd-red { display: flex; justify-content: space-between; gap: 10px; }
+.sd-pod { padding-left: 10px; }

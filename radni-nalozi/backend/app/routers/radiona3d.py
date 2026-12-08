@@ -19,10 +19,12 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.responses import FileResponse, Response
+from sqlalchemy.orm import Session
 
 from ..auth import je_vlasnik, trenutni_korisnik
 from ..config import settings
-from ..models import Korisnik, Uloga
+from ..database import get_db
+from ..models import Korisnik, RegistarVozila, Uloga
 from .plan import _radiona_kljuc_ok
 
 router = APIRouter(prefix="/radiona3d", tags=["radiona3d"])
@@ -154,6 +156,73 @@ def stanje(_: Korisnik = Depends(gleda)):
         "slike": slike,
         "datoteke": sorted(i for i in DATOTEKE if (m / i).is_file()),
     }
+
+
+# --- kad kamere ne rade: vozila po planu i GPS-u (Toni 08.12.2026.) -----------
+# Laptop u radioni ugašen ili računalo u uredu ne šalje → 3D se ne smije crtati prazan. Stranica tada
+# pita ovo: vozila na kojima se po planu upravo radi + vozila s otvorenim nalogom koja GPS vidi kod
+# radione. SAMO ČITANJE, i ne tvrdi se na kojem je mjestu u hali koje vozilo (to znaju samo kamere).
+BLIZU_M = 200          # „kod radione" po GPS-u
+DALEKO_M = 1000        # mjerač teče, a GPS vidi vozilo dalje od ovoga → nije u radioni
+PLAN_KES_S = 30        # stranica pita svakih ~30 s po gledatelju; plan se slaže najviše jednom u toliko
+_plan_kes: dict = {"t": 0.0, "vozila": None}
+
+
+def _vozila_po_planu(db: Session) -> list[dict]:
+    from .plan import plan as plan_sve
+    po_gb: dict[str, dict] = {}
+    for n in plan_sve(None, db)["nalozi"]:
+        gb = (n.get("gb") or "").strip()
+        if not gb:
+            continue
+        radu = any(o.get("status") == "radu" for o in n["ops"])
+        prik = n.get("prik") or None            # priključno vozilo: gdje je kamion koji ga vuče
+        u = n.get("udaljenostM")
+        if u is None and prik:
+            u = prik.get("udaljenostM")
+        v = po_gb.get(gb)
+        if v is None:
+            v = po_gb[gb] = {"gb": gb, "vozilo": n.get("vozNaziv") or n.get("vozilo") or "", "reg": n.get("reg") or "",
+                             "udaljenostM": u, "radu": False, "rucno": False, "tip": "", "kategorija": "", "nalog": None}
+        v["rucno"] = v["rucno"] or bool(n.get("uRadioniRucno"))
+        if v["nalog"] is None or (radu and not v["radu"]):   # jedan GB može imati više naloga → onaj na kojem se radi
+            v["nalog"] = {"id": n["id"], "gb": gb, "vozilo": v["vozilo"], "reg": v["reg"], "rang": n["rang"],
+                          "hitno": n["hitno"], "cekaDijelove": n["cekaDijelove"],
+                          "ops": [{"naziv": o["naziv"], "kat": o["kat"], "status": o["status"],
+                                   "mehanicari": [m["ime"] for m in o["mehovi"]]} for o in n["ops"]]}
+        v["radu"] = v["radu"] or radu
+
+    def _tu(v: dict) -> bool:
+        u = v["udaljenostM"]
+        if v["rucno"]:                           # ručno označeno „u radioni" (GPS griješi)
+            return True
+        if u is not None and u > DALEKO_M:
+            return False
+        return v["radu"] or (u is not None and u <= BLIZU_M)
+
+    tu = [v for v in po_gb.values() if _tu(v)]
+    if tu:   # vrsta vozila iz registra (dizalica / tegljač / šlepa / prikolica) — da 3D nacrta pravi oblik
+        kljucevi = {v["gb"] for v in tu} | {v["gb"].lstrip("0") or v["gb"] for v in tu}
+        reg = {}
+        for rv in db.query(RegistarVozila).filter(RegistarVozila.gb.in_(kljucevi)).all():
+            reg[rv.gb] = rv
+            reg.setdefault(rv.gb.lstrip("0") or rv.gb, rv)
+        for v in tu:
+            rv = reg.get(v["gb"]) or reg.get(v["gb"].lstrip("0") or v["gb"])
+            if rv is not None:
+                v["tip"] = f"{rv.vrsta or ''} {rv.tip or ''}".strip()
+                v["kategorija"] = rv.kategorija or ""
+    tu.sort(key=lambda v: (not v["radu"], v["udaljenostM"] if v["udaljenostM"] is not None else 10 ** 9, v["gb"]))
+    return tu
+
+
+@router.get("/plan")
+def po_planu(_: Korisnik = Depends(gleda), db: Session = Depends(get_db)):
+    """Vozila za prikaz „po planu, bez kamere": u radu po planu ili do 200 m od radione po GPS-u."""
+    sad = time.time()
+    if _plan_kes["vozila"] is None or sad - _plan_kes["t"] > PLAN_KES_S:
+        _plan_kes["vozila"], _plan_kes["t"] = _vozila_po_planu(db), sad
+    return {"vrijeme": int(_plan_kes["t"] * 1000), "granicaM": BLIZU_M, "vozila": _plan_kes["vozila"]}
 
 
 @router.get("/slika/{kam}")
