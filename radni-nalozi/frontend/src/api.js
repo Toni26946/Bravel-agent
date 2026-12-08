@@ -206,6 +206,9 @@ export const api = {
   // {gb, zadatak_id, operacija_id, opis} — bez posla i GB-a = najčešće za skladište
   prijedloziNarudzbe: (p = {}) => zahtjev('/narudzbe/prijedlozi?' + new URLSearchParams(
     Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
+  // Stanje predloženog dijela (08.12.2026.): {sifra, kataloski, naziv, nalog_id} → stanje, polica, naručeno, rezervirano
+  stanjeDijela: (p = {}) => zahtjev('/narudzbe/stanje-dijela?' + new URLSearchParams(
+    Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
   operacijeVozila: (gb) => zahtjev(`/narudzbe/operacije?gb=${encodeURIComponent(gb)}`),
   artikliZaNarudzbu: (q = '') => zahtjev(`/narudzbe/artikli?q=${encodeURIComponent(q)}`),
   prijedlogSpajanja: (b) => zahtjev('/narudzbe/prijedlog-spajanja', { method: 'POST', body: b }),

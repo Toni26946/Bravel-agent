@@ -14,6 +14,7 @@ import { usePonisti } from '../ponisti'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import MichelinOznaka from '../MichelinOznaka'
+import PredlozeniDijelovi from '../PredlozeniDijelovi'
 
 // Dozvoljeni sljedeći statusi po ulozi i trenutnom statusu.
 function ciljeviStatusa(uloga, status) {
@@ -51,6 +52,7 @@ export default function NalogDetalj() {
   const [servis, setServis] = useState(null)
   const [pregled, setPregled] = useState(null)   // periodične provjere vozila (registar)
   const [lok, setLok] = useState(null)           // trenutna lokacija vozila (GPS → naziv mjesta)
+  const [narKljuc, setNarKljuc] = useState(0)    // osvježi „Dijelovi za naručiti" nakon „Naruči" iz prijedloga
 
   const ucitaj = () => api.nalog(id).then(setN).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [id])
@@ -196,8 +198,13 @@ export default function NalogDetalj() {
       <div className="sekcija-naslov">{t('nalog.operacijeIZadaci')}</div>
       <Operacije nalog={n} radnici={radnici} ucitaj={ucitaj} naGresku={setGreska} jeVoditelj={korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'} />
 
+      {/* 🔩 Predloženi dijelovi + stanje u skladištu — samo ured/poslovođa/skladište (mehaničari ne) */}
+      {(jeUrednik || korisnik.uloga === 'skladistar') && (
+        <PredlozeniDijelovi nalog={n} naGresku={setGreska} onNaruceno={() => setNarKljuc((x) => x + 1)} />
+      )}
+
       {/* Dijelovi za naručiti → kartica „Narudžbe" (skladištar) */}
-      <NarudzbeBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
+      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
 
       {/* Utrošeni dijelovi (izdatnice) → vozilo / trošak po vozilu */}
       <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
