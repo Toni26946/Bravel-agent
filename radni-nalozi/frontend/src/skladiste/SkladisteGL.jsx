@@ -184,7 +184,12 @@ export default function SkladisteGL({ soba, regali, brojPoMjestu, odabrano, naci
     const leti = (poz, cilj) => { let_ = { od: cam.position.clone(), do_: poz, tOd: controls.target.clone(), tDo: cilj, t: 0 } }
     ref.current = {
       scene, cam, controls, isticanje, okvir, leti, mete: [],
-      odozgo: () => leti(new THREE.Vector3(CX, cam.aspect < 1 ? 21 : 16, CZ + 0.01), new THREE.Vector3(CX, 0, CZ)),
+      // tlocrt: cijela prostorija stane u platno (i na širokom ekranu), s mjestom za alat na dnu
+      odozgo: () => {
+        const tg = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2))
+        const h = Math.min(23.5, Math.max((D + 3.4) / (2 * tg), (W + 1.5) / (2 * tg * cam.aspect)))
+        leti(new THREE.Vector3(CX, h, CZ + 0.31), new THREE.Vector3(CX, 0, CZ + 0.3))
+      },
       pocetno: () => { const o = cam.position.clone(), t = controls.target.clone(); pocetni(); const p = cam.position.clone(), c = controls.target.clone(); cam.position.copy(o); controls.target.copy(t); leti(p, c) },
     }
     return () => {
