@@ -19,6 +19,8 @@ const STANJA = [
   { k: 'slobodna', ikona: '🅿️', boja: '#0369a1', bg: '#e0f2fe' },
   { k: 'pokvarena', ikona: '🛑', boja: '#9f1239', bg: '#ffe4e6' },
   { k: 'nepoznato', ikona: '❔', boja: '#6b7280', bg: '#f3f4f6' },
+  // U najmu (Toni 08.12.2026.): iznajmljeno — ne traži se na parkingu, bez gumba.
+  { k: 'u_najmu', ikona: '🤝', boja: '#7c3aed', bg: '#f3e8ff' },
 ]
 const ST = Object.fromEntries(STANJA.map((s) => [s.k, s]))
 
@@ -95,6 +97,7 @@ export default function PrikljucnaVozila() {
           <div className="sekcija-naslov" style={{ marginTop: 0, color: st.boja }}>{st.ikona} {t('pv2.st.' + st.k)} ({lista.length})</div>
           {st.k === 'za_upisati' && <p className="meta" style={{ marginTop: 0 }}>{t('pv2.zaUpisatiOpis')}</p>}
           {st.k === 'nepoznato' && <p className="meta" style={{ marginTop: 0 }}>{t('pv2.nepoznatoOpis')}</p>}
+          {st.k === 'u_najmu' && <p className="meta" style={{ marginTop: 0 }}>{t('pv2.uNajmuOpis')}</p>}
           {lista.map((s) => <Redak key={s.gb} s={s} parkinzi={parkinzi} nav={nav} onGotovo={ucitaj} onNoviParking={ucitajParkinge} />)}
         </div>
       ))}
@@ -112,6 +115,7 @@ function Opis({ s }) {
     case 'slobodna': return <>🅿️ 📍 {s.lokacija ? <b>{s.lokacija}</b> : <i>{nijeUpisan}</i>}{odTxt(t, s.od)}</>
     case 'pokvarena': return <>🛑 {t('pv2.st.pokvarena')}{s.lokacija ? <> · 📍 <b>{s.lokacija}</b></> : ''}</>
     case 'za_upisati': return <>⚠ {t('pv2.nalogGotov')}</>
+    case 'u_najmu': return <>🤝 {t('pv2.st.u_najmu')}{s.kamion_gb ? <> · {t('pv2.naKamionu')} <b>GB {s.kamion_gb}</b>{s.kamion_reg ? ` (${s.kamion_reg})` : ''}</> : ''}</>
     default: return <>❔ {t('pv2.nijeUpisano')}</>
   }
 }
@@ -140,7 +144,8 @@ function Akcije({ s, parkinzi, onGotovo, onNoviParking }) {
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
 
-  if (s.stanje === 'radiona') return null
+  // U radioni i u najmu nema gumba (iznajmljeno vozilo se ne traži na parkingu).
+  if (s.stanje === 'radiona' || s.stanje === 'u_najmu') return null
   const izvrsi = async (fn) => {
     setRadi(true); setGreska('')
     try { await fn(); setForma(null); onGotovo() } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }

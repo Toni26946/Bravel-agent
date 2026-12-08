@@ -1426,8 +1426,12 @@ async def spremne_slepe(
 # Jedna ploča umjesto „Slobodna" + „Spremna": svaka prikolica/šlepa ima TOČNO jedno
 # stanje, redom važnosti: u radioni (otvoren nalog) → prikačena (dnevnik) → pokvarena
 # → spremna → za upisati (nalog gotov, nije upisano) → slobodna → nepoznato.
+# „U najmu" (Toni 08.12.2026.): iznajmljena vozila (status u RN registru, sinkroniziran
+# s Flotom) NE traže se na parkingu — nisu ni „Za upisati" ni „Ne zna se gdje je";
+# prikazuju se u zasebnoj grupi bez gumba. Otvoren nalog (radiona) i dalje ima prednost.
+# Prodana (= i odjavljena/rashodovana/neaktivna iz Mobilisisa) se uopće ne prikazuju.
 STANJA_PRIKLJUCNIH = ("radiona", "prikacena", "pokvarena", "za_upisati", "spremna",
-                      "slobodna", "nepoznato")
+                      "slobodna", "nepoznato", "u_najmu")
 
 
 @router.get("/prikljucna")
@@ -1465,6 +1469,13 @@ async def prikljucna_vozila(
         }
         if n is not None:
             s.update(stanje="radiona", nalog_id=n.id, broj=n.broj, od=_iso(n.kreiran))
+        elif r.status == StatusVozila.u_najmu:
+            # Iznajmljeno — ne tražimo ga na parkingu. Ako dnevnik kaže da je prikačeno,
+            # pokaži na koji kamion (samo informacija, bez gumba).
+            s.update(stanje="u_najmu")
+            if e is not None and e.vrsta == VrstaDogadaja.prikaceno:
+                rk = regmap.get(e.kamion_gb) if e.kamion_gb else None
+                s.update(kamion_gb=e.kamion_gb, kamion_reg=(rk.registracija if rk else None))
         elif e is not None and e.vrsta == VrstaDogadaja.prikaceno:
             rk = regmap.get(e.kamion_gb) if e.kamion_gb else None
             s.update(stanje="prikacena", kamion_gb=e.kamion_gb,

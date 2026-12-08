@@ -84,6 +84,51 @@ def test_stanja_prikljucnih(monkeypatch):
     assert st["14"]["stanje"] == "slobodna" and st["14"]["lokacija"] == "Apital"
 
 
+def test_u_najmu_nije_nepoznato_ni_za_upisati(monkeypatch):
+    """Toni 08.12.2026.: GB 114 (u najmu) tražio se u „Ne zna se gdje je". Vozila u najmu
+    idu u zasebnu grupu „U najmu" — ni nepoznato ni za upisati ni slobodna; otvoren nalog
+    i dalje ima prednost; prodano se ne prikazuje."""
+    async def bez_flote():
+        return None
+    monkeypatch.setattr(v.flota, "vozila_flota", bez_flote)
+    db = _session()
+    k = Korisnik(ime="Vod", korisnicko_ime="vod", lozinka_hash="x", uloga=Uloga.voditelj)
+    db.add(k); db.flush()
+    N = dict(kategorija="prikolica", status=StatusVozila.u_najmu, rucno=True)
+    db.add_all([
+        RegistarVozila(gb="114", vrsta="ŠLEPA", registracija="ZG5544FI", **N),   # bez ičega → u najmu
+        RegistarVozila(gb="79", vrsta="PRIKOLICA", **N),                          # prikačena na kamion u najmu
+        RegistarVozila(gb="94", vrsta="PRIKOLICA", **N),                          # otkačena (dnevnik)
+        RegistarVozila(gb="201", vrsta="ŠLEPA", **N),                             # nalog gotov → ne za upisati
+        RegistarVozila(gb="202", vrsta="ŠLEPA", **N),                             # otvoren nalog → radiona
+        RegistarVozila(gb="203", vrsta="ŠLEPA", kategorija="prikolica", status=StatusVozila.prodano),
+        RegistarVozila(gb="45", vrsta="DIZALICA", kategorija="kamion", registracija="ZG7669HE",
+                       status=StatusVozila.u_najmu),
+    ])
+    v201, v202 = Vozilo(gb="201"), Vozilo(gb="202")
+    db.add_all([v201, v202]); db.flush()
+    db.add(Nalog(broj="RN-201", vozilo_id=v201.id, naslov="x", kreirao_id=k.id, status=StatusNaloga.gotov))
+    db.add(Nalog(broj="RN-202", vozilo_id=v202.id, naslov="x", kreirao_id=k.id, status=StatusNaloga.u_radu))
+    sad = datetime.now(timezone.utc)
+    db.add(DnevnikPrikapcanja(prikolica_gb="79", kamion_gb="45", vozac="u najmu",
+                              vrsta=VrstaDogadaja.prikaceno, kreirao_id=k.id, vrijeme=sad))
+    db.add(DnevnikPrikapcanja(prikolica_gb="94", vrsta=VrstaDogadaja.otkaceno, lokacija="RADIONA",
+                              kreirao_id=k.id, vrijeme=sad))
+    db.commit()
+
+    d = asyncio.run(v.prikljucna_vozila(korisnik=k, db=db))
+    st = {x["gb"]: x for x in d["stavke"]}
+    assert "203" not in st and "45" not in st
+    for gb in ("114", "79", "94", "201"):
+        assert st[gb]["stanje"] == "u_najmu", gb
+    assert st["79"]["kamion_gb"] == "45" and st["79"]["kamion_reg"] == "ZG7669HE"
+    assert st["202"]["stanje"] == "radiona"
+    assert d["brojevi"]["u_najmu"] == 4
+    assert d["brojevi"]["nepoznato"] == 0 and d["brojevi"]["za_upisati"] == 0
+    assert d["stavke"][-1]["stanje"] == "u_najmu", "u najmu na kraju popisa"
+    assert all(r.gb != "201" for r in v._prikolice_za_upisati(db))
+
+
 def test_dodaj_parking_bez_duplikata_po_velikim_slovima():
     """Novi parking iz odabira (26.11.2026.): „bad  soden" = „Bad Soden", bez duplikata."""
     from app.schemas import ParkingCreate
