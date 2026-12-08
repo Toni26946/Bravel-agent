@@ -132,6 +132,8 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       { do: '/prikljucna', ikona: '🛻', txt: t('tab.prikljucna') },
       { do: '/prikapcanje', ikona: '🔗', txt: t('tab.prikapcanje') },
       { do: '/servisi', ikona: '🛢️', txt: t('tab.servisi') },
+      // 🛞 Michelin ugovor (08.12.2026.: prebačeno iz Flota OS-a, RN je glavni izvor)
+      { do: '/michelin', ikona: '🛞', txt: t('tab.michelin') },
     ],
   })
   // Plan radione (grupa): dnevni radni pregledi. (Plan je zasebna direktna kartica iznad.)

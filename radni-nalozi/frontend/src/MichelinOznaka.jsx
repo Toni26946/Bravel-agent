@@ -1,7 +1,7 @@
 import { useT } from './i18n'
 import { hrDatum } from './pregledi'
 
-// 🛞 Michelin ugovor za gume (iz Flota OS-a, po GB-u). m = {ugovor: bool|null, broj, od, do}.
+// 🛞 Michelin ugovor za gume (po GB-u; od 08.12.2026. vodi se u RN-u, Vozila → Michelin ugovor). m = {ugovor: bool|null, broj, od, do}.
 // Bez zapisa (ili ugovor null) ne prikazuje ništa — osobni auti i prodana vozila nisu označeni.
 export default function MichelinOznaka({ m, veliko = false }) {
   const { t } = useT()

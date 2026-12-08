@@ -148,6 +148,10 @@ export const api = {
   pregledVozila: (gb) => zahtjev(`/vozila/pregledi/vozilo/${encodeURIComponent(gb)}`),
   urediPregled: (gb, b) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}`, { method: 'PATCH', body: b }),
   povijestPregleda: (gb) => zahtjev(`/vozila/pregledi/${encodeURIComponent(gb)}/povijest`),
+  // 🛞 Michelin ugovor (od 08.12.2026. glavni izvor RN, Vozila → Michelin ugovor)
+  michelin: () => zahtjev('/vozila/michelin'),
+  urediMichelin: (gb, b) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}`, { method: 'PUT', body: b }),
+  povijestMichelin: (gb) => zahtjev(`/vozila/michelin/${encodeURIComponent(gb)}/povijest`),
   parkinzi: () => zahtjev('/vozila/parkinzi'),
   dodajParking: (naziv) => zahtjev('/vozila/parkinzi', { method: 'POST', body: { naziv } }),
   obrisiParking: (id) => zahtjev(`/vozila/parkinzi/${id}`, { method: 'DELETE' }),
