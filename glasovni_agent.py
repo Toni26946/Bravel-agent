@@ -93,6 +93,18 @@ def _br(gb):
     return g[2:].strip() if g.upper().startswith("GB") else g
 
 
+def _v(gb, jezik):
+    """Broj vozila za glas: „363, registracija ze, ge, jedan, …” (vozači ne znaju garažne brojeve,
+    Toni 08.12.2026.); bez registracije u šifrarniku samo broj."""
+    if not gb:
+        return ""
+    try:
+        import whatsapp_odlazak
+        return whatsapp_odlazak.vozilo_govor(gb, jezik)
+    except Exception:
+        return _br(gb)
+
+
 def _isti(a, b):
     return bool(a) and bool(b) and (str(a).strip().lstrip("0") or "0") == (str(b).strip().lstrip("0") or "0")
 
@@ -183,7 +195,8 @@ def twiml_razgovor(s):
 
 
 def _pozdrav(s):
-    kw = {"ime": s.get("ime") or "", "k": _br(s["gb"]), "z": s["zona"], "p": _br(s.get("ocekivana"))}
+    kw = {"ime": s.get("ime") or "", "k": _v(s["gb"], s["jezik"]), "z": s["zona"],
+          "p": _v(s.get("ocekivana"), s["jezik"])}
     return _t(s["jezik"], "pozdrav" if s.get("ocekivana") else "pozdrav_nova", **kw)
 
 
@@ -348,7 +361,7 @@ def sljedeci_korak(s, tekst):
         if _upisi(s, "prikaceno", p, napomena=napomena):
             s["ishod"] = f"prikačena {_br(p)}"
             _zatvori_upit(s, p)
-            return _t(j, "potvrdeno", k=k, p=_br(p)), True
+            return _t(j, "potvrdeno", k=k, p=_v(p, j)), True
         s["ishod"] = "upis nije uspio → Karthick"
         _karthick(s, f"call: driver said trailer {_br(p)}, saving failed")
         return _t(j, "greska"), True
@@ -360,7 +373,7 @@ def sljedeci_korak(s, tekst):
         if _upisi(s, "prikaceno", prik, napomena=napomena):
             s["ishod"] = f"druga prikolica {_br(prik)}"
             _zatvori_upit(s, prik)
-            return _t(j, "potvrdeno", k=k, p=_br(prik)), True
+            return _t(j, "potvrdeno", k=k, p=_v(prik, j)), True
         s["ishod"] = "upis nije uspio → Karthick"
         _karthick(s, f"call: driver said trailer {_br(prik)}, saving failed")
         return _t(j, "greska"), True
@@ -369,7 +382,7 @@ def sljedeci_korak(s, tekst):
         ostaje = ""
         if ocek:
             _upisi(s, "otkaceno", ocek, lokacija=s["zona"], napomena=f"{napomena} — vozi bez prikolice")
-            ostaje = _t(j, "ostaje", p=_br(ocek), z=s["zona"])
+            ostaje = _t(j, "ostaje", p=_v(ocek, j), z=s["zona"])
         s["ishod"] = "bez prikolice"
         _zatvori_upit(s, None)
         return _t(j, "bez", k=k, ostaje=ostaje), True
@@ -387,7 +400,7 @@ def _nejasno(s):
         s["ponovljeno"] += 1
         if s.get("ceka_broj"):
             return _t(j, "koji_broj"), False
-        return _t(j, "ponovi" if s.get("ocekivana") else "ponovi_nova", p=_br(s.get("ocekivana"))), False
+        return _t(j, "ponovi" if s.get("ocekivana") else "ponovi_nova", p=_v(s.get("ocekivana"), j)), False
     s["ishod"] = "nejasno → Karthick"
     _karthick(s, "call: driver answer unclear")
     return _t(j, "karthick"), True

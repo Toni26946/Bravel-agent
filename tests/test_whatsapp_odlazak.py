@@ -48,9 +48,19 @@ class TestOdlazak(unittest.TestCase):
         self.izlaz = {"vozac": "Ivan Horvat", "telefon": BROJ, "jezik": "hr", "prikolica": "81",
                       "pitaj": True, "koordinator": {"ime": "Karthick", "telefon": KOORD}}
 
+        self.regs = {}          # gb → registracija (šifrarnik Garažni brojevi u Floti)
+        wo._REG_KES.clear()
+
         def flota_get(put_, par=None):
             if put_ == "/api/flota/izlaz-provjera":
                 return dict(self.izlaz)
+            if put_ == "/api/flota/registracija":
+                par = par or {}
+                if par.get("gb"):
+                    return {"gb": par["gb"], "reg": self.regs.get(par["gb"])}
+                r = "".join(ch for ch in str(par.get("reg") or "").upper() if ch.isalnum())
+                pog = [g for g, v in self.regs.items() if v == r]
+                return {"gb": pog[0] if len(pog) == 1 else None, "reg": r}
             return {"vozac": "Ivan Horvat"}
 
         def flota_post(put_, telo):
@@ -103,6 +113,39 @@ class TestOdlazak(unittest.TestCase):
         self.assertEqual(vrijednosti, ["Ivan", "363", "Radiona", "81"])
         wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da"))
         self.assertTrue(self.tekstovi and "GB" not in self.tekstovi[-1], self.tekstovi)
+
+    def test_registracija_uz_broj(self):
+        """Toni 08.12.2026.: vozači ne znaju garažne brojeve → uz broj u zagradi i registracija."""
+        self.izlaz.update(kamion_reg="ZG1234AB", prikolica_reg="ZG5678CD")
+        self.regs.update({"97": "ZG9999EE"})
+        self._izadi()
+        args, kw = self.poslano[0]
+        vrijednosti = [p["text"] for p in kw["components"][0]["parameters"]]
+        self.assertEqual(vrijednosti, ["Ivan", "363 (ZG 1234 AB)", "Radiona", "81 (ZG 5678 CD)"])
+        wo.obradi_odgovor(BROJ, "Ivan", _gumb("Druga prikolica"))
+        self.assertIn("registraciju", self.gumbi[-1][0])
+        # vozač upiše REGISTRACIJU umjesto broja → GB iz šifrarnika
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("zg 9999-ee")))
+        self.assertEqual(self._upisi(), [("otkaceno", "81", "Radiona"), ("prikaceno", "97", None)])
+        self.assertIn("97 (ZG 9999 EE)", self.tekstovi[-1])
+        self.assertIn("363 (ZG 1234 AB)", self.tekstovi[-1])
+
+    def test_nepoznata_registracija(self):
+        self._izadi()
+        wo.obradi_odgovor(BROJ, "Ivan", _gumb("Druga prikolica"))
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("ZG 1111 XX")))
+        self.assertEqual(self.postovi, [])
+        self.assertIn("ZG 1111 XX", self.tekstovi[-1])
+        self.assertIsNotNone(wo._dohvati_upit(BROJ))
+
+    def test_registracija_za_glas(self):
+        self.assertEqual(wo.fmt_reg("zg-1234 ab"), "ZG 1234 AB")
+        self.assertEqual(wo.fmt_reg("DBLAB123"), "DBLAB 123")
+        self.assertEqual(wo.reg_govor("ZG12A"), "ze, ge, jedan, dva, a")
+        self.assertEqual(wo.reg_govor("ZG12A", "en"), "Z, G, one, two, A")
+        self.regs["363"] = "ZG12A"
+        self.assertEqual(wo.vozilo_govor("363"), "363, registracija ze, ge, jedan, dva, a")
+        self.assertEqual(wo.vozilo_govor("400"), "400")
 
     def test_bez_prikolice_u_sustavu_i_engleski(self):
         self.izlaz.update(prikolica=None, jezik="en")
@@ -187,7 +230,7 @@ class TestOdlazak(unittest.TestCase):
         self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", {"type": "image"}))
         self.assertEqual(self.tekstovi, [])
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _txt("ZG 1234-AB")))
-        self.assertIn("garažni broj", self.tekstovi[-1])
+        self.assertIn("broj prikolice", self.tekstovi[-1])   # tablica nije u šifrarniku
 
     def test_da_ne_pripada_paljenju_kad_ono_ceka(self):
         self._izadi()
