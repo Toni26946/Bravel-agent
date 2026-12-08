@@ -594,10 +594,12 @@ def pregledi(
     # Vozač uz vozilo = živi zadnji vozač iz Flote (isti kao na ostalim ekranima), NE stari
     # jednokratni uvoz iz GS-a u registru — ondje su bili vozači koji više ne rade (#463).
     zivi = zadnji_vozaci.za_gbove(db, [r.gb for r in redovi], {r.gb: r for r in redovi})
+    mich = flota.michelin_mapa()
     out = []
     for r in redovi:
         o = RegistarVozilaOut.model_validate(r)
         o.vozac = zivi.get(r.gb)
+        o.michelin = mich.get(r.gb)
         out.append(o)
     return out
 
@@ -635,7 +637,9 @@ def pregledi_vozila(
     r = db.get(RegistarVozila, gb)
     if r is None:
         return None
-    return RegistarVozilaOut.model_validate(r)
+    o = RegistarVozilaOut.model_validate(r)
+    o.michelin = flota.michelin_mapa().get(r.gb)   # 🛞 Michelin ugovor iz Flote (keš popisa)
+    return o
 
 
 @router.patch("/pregledi/{gb}", response_model=RegistarVozilaOut)
@@ -710,10 +714,12 @@ async def registar(
     # stabilan poredak: po duljini GB pa GB (kao u Floti)
     redovi.sort(key=lambda r: (len(r.gb), r.gb))
     nalozi = _nalog_po_gb(db)
+    mich = flota.michelin_mapa()   # 🛞 Michelin ugovor iz Flote (popis je upravo osvježen)
     out = []
     for r in redovi:
         n = nalozi.get(r.gb) or nalozi.get(r.gb.lstrip("0") or r.gb)
         stavka = RegistarVozilaOut.model_validate(r)
+        stavka.michelin = mich.get(r.gb) or mich.get(r.gb.lstrip("0") or r.gb)
         stavka.nalog_id = n.id if n else None
         stavka.broj = n.broj if n else None
         # Izvedeno „u radionici": ručni/Mobilisis status, ILI oba uvjeta zajedno —
