@@ -124,6 +124,12 @@ def _ukljuceno():
     return str(postavke().get("ukljuceno") or "").strip() == "1"
 
 
+def _poziv_ukljucen():
+    """Upozoravajući poziv ide tek kad ga se izričito uključi (postavka `poziv`=1) I kad je Twilio
+    postavljen — Toni 08.12.2026.: „ne uključuj poziv dok ne javim broj”."""
+    return str(postavke().get("poziv") or "").strip() == "1" and twilio_poziv.konfiguriran()
+
+
 def _broj_env(ime, zadano, najmanje=0.0):
     try:
         return max(najmanje, float(os.getenv(ime, str(zadano))))
@@ -210,16 +216,13 @@ T = {
         "upisi_gb": "Upiši garažni broj prikolice koju vučeš (npr. 81) ili stisni „Javi Karthicku”.",
         "gumb_koord": "Javi Karthicku",
         "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
-        "svoj_kamion": "{k} je tvoj kamion. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
+        "svoj_kamion": "{k} je broj tvog kamiona. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
         "nije_upisano": "⚠️ Prikolicu {p} nisam uspio zabilježiti (možda broj ne postoji). "
                         "Provjeri broj i upiši ga ponovno.",
         "nepoznato": "Odgovori gumbom ili upiši garažni broj prikolice (npr. 81) ili „bez prikolice”.",
-        "poziv": "Pozdrav {ime}, ovdje Bravel. Kamion {k} je krenuo s lokacije {z}. ",
-        "poziv_pitanje": "Ako vučeš prikolicu {p}, pritisni 1. Ako vučeš drugu prikolicu, pritisni 2. "
-                         "Ako voziš bez prikolice, pritisni 3.",
-        "poziv_nova": "Ako si prikopčao prikolicu, pritisni 2. Ako voziš bez prikolice, pritisni 3.",
-        "poziv_hvala": "Hvala, zabilježeno. Sretan put!",
-        "poziv_ponovi": "Nisam razumio odgovor.",
+        # Poziv je SAMO UPOZORENJE, bez pitanja i tipki (Toni 08.12.2026.).
+        "poziv": "Bravel. Kamion {k} je izašao s lokacije {z}. Provjeri prikolicu i odgovori na WhatsApp poruku.",
+        "poziv_hvala": "Hvala. Sretan put!",
     },
     "en": {
         "potvrdeno": "✅ Saved: truck {k} is pulling trailer {p}. Thank you!",
@@ -228,16 +231,12 @@ T = {
         "upisi_gb": "Type the garage number of the trailer you are pulling (e.g. 81) or press “Tell Karthick”.",
         "gumb_koord": "Tell Karthick",
         "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
-        "svoj_kamion": "{k} is your truck. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
+        "svoj_kamion": "{k} is your truck number. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
         "nije_upisano": "⚠️ I could not save trailer {p} (maybe the number does not exist). "
                         "Check the number and type it again.",
         "nepoznato": "Answer with a button or type the trailer garage number (e.g. 81) or “no trailer”.",
-        "poziv": "Hello {ime}, this is Bravel. Truck {k} has left {z}. ",
-        "poziv_pitanje": "If you are pulling trailer {p}, press 1. If you are pulling a different trailer, "
-                         "press 2. If you are driving without a trailer, press 3.",
-        "poziv_nova": "If you coupled a trailer, press 2. If you are driving without a trailer, press 3.",
-        "poziv_hvala": "Thank you, saved. Have a safe trip!",
-        "poziv_ponovi": "I did not understand the answer.",
+        "poziv": "Bravel. Truck {k} has left {z}. Check your trailer and answer the WhatsApp message.",
+        "poziv_hvala": "Thank you. Have a safe trip!",
     },
 }
 
@@ -338,8 +337,15 @@ def _obrisi_upit(broj):
 
 
 def _fmt_gb(gb):
+    """„GB81” — samo za Karthicka i napomene u RN-u."""
     g = str(gb or "").strip()
     return g if (not g or g.upper().startswith("GB")) else f"GB{g}"
+
+
+def _br(gb):
+    """Broj vozila u porukama VOZAČU je bez „GB” (Toni 08.12.2026.: „kamion 363”, „prikolica 81”)."""
+    g = str(gb or "").strip()
+    return g[2:].strip() if g.upper().startswith("GB") else g
 
 
 def _isti_gb(a, b):
@@ -434,7 +440,7 @@ def _podaci_izlaza(gb):
 
 
 def _komponente(jezik, ime, gb, zona, prikolica):
-    par = [ime, _fmt_gb(gb), zona] + ([_fmt_gb(prikolica)] if prikolica else [])
+    par = [ime, _br(gb), zona] + ([_br(prikolica)] if prikolica else [])
     return [{"type": "body", "parameters": [{"type": "text", "text": str(v)} for v in par]}]
 
 
@@ -488,8 +494,8 @@ def obradi_podsjetnike():
             poslano = u.get("poslano") or 1
             proslo = now - (u.get("zadnje") or u["ts"] or now)
             if u.get("faza") == "zvano":
-                if proslo >= 2 * korak:          # poziv bez odgovora → javi koordinatoru
-                    _javi_koordinatoru(u, "no answer (WhatsApp ×3 + phone call)")
+                if proslo >= 2 * korak:          # ni nakon upozoravajućeg poziva nema odgovora → koordinator
+                    _javi_koordinatoru(u, "no answer (WhatsApp ×3 + warning call)")
                     _obrisi_upit(u["broj"])
                 continue
             if proslo < korak:
@@ -501,8 +507,9 @@ def obradi_podsjetnike():
                 _log(f"GB{u['gb']}: podsjetnik {poslano + 1}/{_MAX_PORUKA} "
                      f"{'poslan' if res.get('ok') else 'NIJE poslan'}.")
                 continue
-            # 3 poruke bez odgovora → poziv (ako je Twilio postavljen), inače koordinator.
-            if twilio_poziv.konfiguriran() and _nazovi(u):
+            # 3 poruke bez odgovora → upozoravajući poziv (ako je uključen), inače koordinator.
+            # Odgovor i dalje stiže na WhatsApp; poziv samo upozori vozača.
+            if _poziv_ukljucen() and _nazovi(u):
                 _azuriraj(u["broj"], faza="zvano", zadnje=now)
             else:
                 _javi_koordinatoru(u, "no answer (3 WhatsApp messages)")
@@ -514,45 +521,28 @@ def obradi_podsjetnike():
 # ==================== POZIV (Twilio) ====================
 
 def _poziv_tekst(u):
+    """Upozorenje bez pitanja: „Bravel. Kamion 372 je izašao s lokacije Radiona. Provjeri prikolicu…”."""
     j = u.get("jezik") or "hr"
-    ime = (u.get("vozac") or "").split()[0] if (u.get("vozac") or "").split() else ""
-    uvod = _t(j, "poziv", ime=ime, k=_gb_govor(u["gb"]), z=u["zona"])
-    if u.get("ocekivana"):
-        return uvod + _t(j, "poziv_pitanje", p=_gb_govor(u["ocekivana"]))
-    return uvod + _t(j, "poziv_nova")
+    return _t(j, "poziv", k=_gb_govor(u["gb"]), z=u["zona"])
 
 
 def _gb_govor(gb):
-    """„GB81” se glasom čita loše → „G B 81”."""
-    return "G B " + str(gb or "").strip().upper().removeprefix("GB")
+    """Glas čita samo broj („GB372” → „372”)."""
+    return str(gb or "").strip().upper().removeprefix("GB")
 
 
 def _nazovi(u):
-    akcija = twilio_poziv.akcija_url(u["token"])
-    twiml = twilio_poziv.twiml_pitanje(u.get("jezik") or "hr", _poziv_tekst(u), akcija,
-                                       _t(u.get("jezik"), "poziv_ponovi"))
+    twiml = twilio_poziv.twiml_upozorenje(u.get("jezik") or "hr", _poziv_tekst(u))
     res = twilio_poziv.nazovi(u["broj"], twiml)
-    _log(f"GB{u['gb']}: poziv vozaču {'krenuo' if res.get('ok') else 'NIJE uspio'}.")
+    _log(f"GB{u['gb']}: upozoravajući poziv vozaču {'krenuo' if res.get('ok') else 'NIJE uspio'}.")
     return res.get("ok")
 
 
 def twilio_odgovor(token, tipka):
-    """Vozač je na pozivu pritisnuo tipku → TwiML odgovor (tekst XML-a)."""
+    """Poziv više nema tipki (Toni 08.12.2026.) — stari Gather ili slučajna tipka samo dobije „Hvala”,
+    ništa se ne bilježi; odgovor ide preko WhatsAppa."""
     u = _upit_po_tokenu(token)
-    if not u:
-        return twilio_poziv.twiml_reci("hr", "Hvala.")
-    j = u.get("jezik") or "hr"
-    tipka = str(tipka or "").strip()[:1]
-    if tipka == "1" and u.get("ocekivana"):
-        _rijesi(u["broj"], u, "__DA__", kanal="poziv")
-    elif tipka == "2":
-        _javi_koordinatoru(u, "driver says: DIFFERENT trailer (phone call)")
-        _obrisi_upit(u["broj"])
-    elif tipka == "3":
-        _rijesi(u["broj"], u, "__BEZ__", kanal="poziv")
-    else:
-        return twilio_poziv.twiml_pitanje(j, _t(j, "poziv_ponovi") + " " + _poziv_tekst(u),
-                                          twilio_poziv.akcija_url(u["token"]), _t(j, "poziv_ponovi"))
+    j = (u or {}).get("jezik") or "hr"
     return twilio_poziv.twiml_reci(j, _t(j, "poziv_hvala"))
 
 
@@ -703,7 +693,7 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
         return
 
     if prikolica and _isti_gb(prikolica, gb):
-        posalji(_t(j, "svoj_kamion", k=_fmt_gb(gb)))
+        posalji(_t(j, "svoj_kamion", k=_br(gb)))
         return
 
     if low in _DA or tekst == "__DA__":
@@ -732,26 +722,26 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
                 whatsapp_paljenje.zapamti_prikolicu(gb, prikolica)
             except Exception:
                 pass
-            posalji(_t(j, "potvrdeno", k=_fmt_gb(gb), p=_fmt_gb(prikolica)))
+            posalji(_t(j, "potvrdeno", k=_br(gb), p=_br(prikolica)))
         else:
             _log(f"GB{gb}: upis prikolice {prikolica} nije uspio.")
             monitoring.warning(f"Odlazak: upis prikolice GB{prikolica} na GB{gb} nije uspio",
                                source="wa_odlazak")
-            posalji(_t(j, "nije_upisano", p=_fmt_gb(prikolica)))
+            posalji(_t(j, "nije_upisano", p=_br(prikolica)))
         return
 
     if low in _BEZ or tekst == "__BEZ__":
         ostaje = ""
         if ocek:
             _upisi("otkaceno", ocek, upit, lokacija=zona, napomena=f"{napomena} — vozi bez prikolice")
-            ostaje = _t(j, "ostaje", p=_fmt_gb(ocek), z=zona)
+            ostaje = _t(j, "ostaje", p=_br(ocek), z=zona)
         _obrisi_upit(frm)
         try:
             import whatsapp_paljenje
             whatsapp_paljenje.zapamti_prikolicu(gb, None)
         except Exception:
             pass
-        posalji(_t(j, "bez", k=_fmt_gb(gb), ostaje=ostaje))
+        posalji(_t(j, "bez", k=_br(gb), ostaje=ostaje))
         _log(f"GB{gb}: vozač javio da vozi bez prikolice.")
         return
 
