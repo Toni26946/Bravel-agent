@@ -259,7 +259,6 @@ function RedakTrenutno({ x, parkinzi, datumKratko, onGotovo }) {
         <td>🛻 {x.prikolica_gb}{x.reg ? <span className="meta"> · {x.reg}</span> : ''}</td>
         <td>
           {x.vozac || '—'}
-          {x.vozac && x.vozac_vrsta === 'privremeno' && <span className="meta"> · {t('vozacKam.oznakaPrivremeno')}</span>}
           {smijeVozaca && x.kamion_gb && (
             <button className="btn sekund mali no-print" style={{ marginLeft: 6 }} title={t('vozacKam.uredi')}
               aria-label={t('vozacKam.uredi')} onClick={() => { setVozacOtvoren((o) => !o); setOtvoren(false) }}>✎</button>
@@ -317,7 +316,6 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
   const { t } = useT()
   const [vozaci, setVozaci] = useState(null)
   const [ime, setIme] = useState(x.vozac || '')
-  const [vrsta, setVrsta] = useState(x.vozac_vrsta === 'privremeno' ? 'privremeno' : 'stalno')
   const [sukob, setSukob] = useState(null)
   const [greska, setGreska] = useState('')
   const [radi, setRadi] = useState(false)
@@ -326,8 +324,7 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
     ucitajVozace().then(setVozaci).catch((e) => { setVozaci([]); setGreska(e.message || t('pv2.greska')) })
   }, [])
 
-  const kamioniOpis = (v) => (v.kamioni || []).map((k) =>
-    `🚚 ${k.kamion_gb} (${k.vrsta === 'privremeno' ? t('vozacKam.oznakaPrivremeno') : t('vozacKam.oznakaStalno')})`).join(', ')
+  const kamioniOpis = (v) => (v.kamioni || []).map((k) => `🚚 ${k.kamion_gb}`).join(', ')
   const q = _kljuc(ime)
   const tocan = (vozaci || []).find((v) => _kljuc(v.ime) === q)
   const ponuda = (vozaci || []).filter((v) => !q || _kljuc(v.ime).includes(q)).slice(0, 8)
@@ -344,9 +341,11 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
       } else setGreska(e.message || t('pv2.greska'))
     } finally { setRadi(false) }
   }
-  const spremi = (potvrdi = false) => {
+  // Jedan vozač po kamionu (Toni 08.12.2026.: „Ništa privremeno.”) — novi zamjenjuje starog.
+  // Uz sukob: `premjesti` ga skida s drugog kamiona, inače vozi oba (npr. dizaličar).
+  const spremi = (potvrdi = false, premjesti = true) => {
     if (!tocan) { setGreska(t('vozacKam.nepoznat')); return }
-    posalji({ vrsta, vozac: tocan.ime, potvrdi })
+    posalji({ vrsta: 'stalno', vozac: tocan.ime, potvrdi, premjesti })
   }
 
   return (
@@ -372,35 +371,23 @@ function VozacKamiona({ x, onZatvori, onGotovo }) {
             {tocan && (tocan.kamioni || []).length > 0 && (
               <div className="meta" style={{ marginTop: 4 }}>{kamioniOpis(tocan)}</div>
             )}
-            <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8 }}>
-              {['stalno', 'privremeno'].map((v) => (
-                <label key={v} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <input type="radio" name={`vk-${x.kamion_gb}-${x.prikolica_gb}`} checked={vrsta === v}
-                    onChange={() => { setVrsta(v); setSukob(null) }} />
-                  {v === 'stalno' ? t('vozacKam.stalno') : t('vozacKam.privremeno')}
-                </label>
-              ))}
-            </div>
           </>
         )}
         {sukob && sukob.length > 0 && (
           <div className="greska" style={{ marginTop: 6 }}>
             {t('vozacKam.sukob', {
               vozac: sukob[0].vozac,
-              kamioni: sukob.map((s) => `${s.kamion_gb} (${s.vrsta === 'privremeno' ? t('vozacKam.oznakaPrivremeno') : t('vozacKam.oznakaStalno')})`).join(', '),
+              kamioni: sukob.map((s) => s.kamion_gb).join(', '),
             })}
           </div>
         )}
         {greska && <div className="greska" style={{ marginTop: 6 }}>{greska}</div>}
         <div className="btn-red" style={{ marginTop: 8, flexWrap: 'wrap' }}>
-          {sukob ? (
-            <button className="btn" disabled={radi} onClick={() => spremi(true)}>{t('vozacKam.svejedno')}</button>
-          ) : (
+          {sukob ? (<>
+            <button className="btn" disabled={radi} onClick={() => spremi(true, true)}>{t('vozacKam.premjesti', { kamion: x.kamion_gb })}</button>
+            <button className="btn sekund" disabled={radi} onClick={() => spremi(true, false)}>{t('vozacKam.voziOba')}</button>
+          </>) : (
             <button className="btn" disabled={radi || vozaci === null} onClick={() => spremi(false)}>{t('vozacKam.spremi')}</button>
-          )}
-          {x.vozac_vrsta === 'privremeno' && (
-            <button className="btn sekund" disabled={radi} onClick={() => posalji({ vrsta: 'privremeno', vozac: null })}>
-              {t('vozacKam.makniPrivremenog')}</button>
           )}
           <button className="btn sekund" disabled={radi} onClick={() => posalji({ vrsta: 'bez', vozac: null })}>{t('vozacKam.bez')}</button>
           <button className="btn sekund" disabled={radi} onClick={onZatvori}>{t('prikapcanje.odustani')}</button>

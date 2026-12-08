@@ -172,7 +172,7 @@ EN: dict[str, str] = {
     "Naziv parkinga je obavezan": "The parking name is required",
     "Upiši garažni broj ili ime vozača": "Enter the garage number or the driver's name",
     "Flota OS se trenutno ne javlja — probaj za minutu": "Flota OS is not responding right now — try again in a minute",
-    "Vrsta mora biti stalno, privremeno ili bez": "Type must be permanent, temporary or none",
+    "Vrsta mora biti stalno ili bez": "Type must be assigned or none",
     "Odaberi vozača": "Choose a driver",
     "Spremanje u Flota OS nije uspjelo": "Saving to Flota OS failed",
     "Za status Spremno upišite gdje je šlepa parkirana (lokacija).": "For the Ready status enter where the semi-trailer is parked (location).",

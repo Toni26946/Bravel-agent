@@ -365,9 +365,10 @@ async def prikapcanje_trenutno(
 
 class VozacKamionaUnos(BaseModel):
     kamion_gb: str
-    vrsta: str = "stalno"          # stalno | privremeno | bez
+    vrsta: str = "stalno"          # stalno | bez (nema privremenih vozača — Toni 08.12.2026.)
     vozac: str | None = None
     potvrdi: bool = False          # vozač je već na drugom kamionu — spremi svejedno
+    premjesti: bool = True         # uz potvrdu: makni ga s drugog kamiona (False = vozi oba)
 
 
 @router.get("/vozaci-izbor")
@@ -383,16 +384,16 @@ async def vozaci_izbor(_: Korisnik = Depends(prikapcanje_pristup)) -> dict:
 @router.put("/vozac-kamiona")
 async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(voditelj_ili_poslovodja)) -> dict:
     """Odabir vozača kamiona iz padajućeg izbornika → zaduženje u Flota OS-u (jedini izvor vozač ↔
-    kamion), s poviješću i autorom. 409 = vozač je već na drugom kamionu (treba potvrda)."""
-    if podaci.vrsta not in ("stalno", "privremeno", "bez"):
-        raise HTTPException(status_code=400, detail="Vrsta mora biti stalno, privremeno ili bez")
-    # privremeno bez imena = makni zamjenu (ostaje stalni vozač)
+    kamion), s poviješću i autorom. Novi vozač zamjenjuje dosadašnjeg — privremenih nema (Toni
+    08.12.2026.). 409 = vozač je već na drugom kamionu (treba potvrda: premjesti ili vozi oba)."""
+    if podaci.vrsta not in ("stalno", "bez"):
+        raise HTTPException(status_code=400, detail="Vrsta mora biti stalno ili bez")
     if podaci.vrsta == "stalno" and not (podaci.vozac or "").strip():
         raise HTTPException(status_code=400, detail="Odaberi vozača")
     kod, tijelo = await flota.spremi_zaduzenje({
         "kamion_gb": podaci.kamion_gb, "vrsta": podaci.vrsta,
         "vozac": (podaci.vozac or "").strip() or None, "potvrdi": podaci.potvrdi,
-        "autor": f"Radni nalozi · {korisnik.ime}"})
+        "premjesti": podaci.premjesti, "autor": f"Radni nalozi · {korisnik.ime}"})
     if kod == 200:
         return tijelo
     det = tijelo.get("detail")

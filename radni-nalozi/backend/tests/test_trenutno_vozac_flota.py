@@ -47,7 +47,7 @@ def _ocisti():
 def test_mapa_zaduzenja_privremeni_ima_prednost():
     m = flota.mapa_zaduzenja(FLOTA)
     assert m["372"] == {"vozac": "Kuten Miroslav", "vrsta": "stalno", "prikolica": "343"}
-    assert m["364"]["vozac"] == "Sabo Hrvoje" and m["364"]["vrsta"] == "privremeno"
+    assert m["364"]["vozac"] == "Sabo Hrvoje" and m["364"]["vrsta"] == "stalno"
     assert m["375"]["vozac"] is None
     assert flota.mapa_zaduzenja(None) == {} and flota.mapa_zaduzenja({"vozila": ["x"]}) == {}
 
@@ -60,7 +60,7 @@ def test_trenutno_vozac_iz_flote(monkeypatch):
     monkeypatch.setattr(flota, "vozaci_zaduzenja", lazna)
     red = {x["kamion_gb"]: x for x in asyncio.run(vozila.prikapcanje_trenutno(korisnik=None, db=db))}
     assert red["372"]["vozac"] == "Kuten Miroslav" and red["372"]["vozac_upisan"] == "Hozonovic"
-    assert red["364"]["vozac"] == "Sabo Hrvoje" and red["364"]["vozac_vrsta"] == "privremeno"
+    assert red["364"]["vozac"] == "Sabo Hrvoje" and red["364"]["vozac_vrsta"] == "stalno"
     assert red["375"]["vozac"] is None and red["375"]["vozac_izvor"] == "flota"   # Flota: bez vozača
     assert red["999"]["vozac"] == "Vanjski Ivo" and red["999"]["vozac_izvor"] == "dnevnik"
 

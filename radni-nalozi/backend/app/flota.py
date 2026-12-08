@@ -289,8 +289,8 @@ _VOZ_TTL = 600  # 10 min
 
 
 # --- Vozač kamiona PO ZADUŽENJU iz Flota OS-a (Toni 08.12.2026.) ---------------
-# Vozač ↔ kamion se od 08.12.2026. vodi SAMO u Flota OS-u (kartica ZADUŽENJA: privremeni >
-# stalni). Popis „Trenutno prikačeno” je dotad ispisivao ime upisano pri prikapčanju — staro,
+# Vozač ↔ kamion se od 08.12.2026. vodi SAMO u Flota OS-u (kartica ZADUŽENJA, jedan vozač po
+# kamionu — bez privremenih). Popis „Trenutno prikačeno” je dotad ispisivao ime upisano pri prikapčanju — staro,
 # prazno ili s tipfelerom („Hozonovic” na 372 dok Flota ima Kuten Miroslav) → 47 od 86 kamiona
 # se nije slagalo. Sada vozač dolazi odavde; upisano ime ostaje samo kao povijest dnevnika.
 _zaduzenja_kes: dict = {"ts": 0.0, "podaci": None}
@@ -314,8 +314,10 @@ def mapa_zaduzenja(podaci) -> dict:
             continue
         zamjena = (v.get("zamjena") or "").strip() or None
         stalni = (v.get("stalni") or "").strip() or None
+        # jedan vozač po kamionu — privremenih nema (Toni 08.12.2026.); stari ključ `zamjena` se
+        # još prima dok Flota ne prestane slati (uvijek je None)
         out[gb] = {"vozac": zamjena or stalni,
-                   "vrsta": "privremeno" if zamjena else ("stalno" if stalni else None),
+                   "vrsta": "stalno" if (zamjena or stalni) else None,
                    "prikolica": v.get("prikolica")}
     return out
 
