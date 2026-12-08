@@ -806,7 +806,8 @@ export function SkladisteIzdatnice() {
                         <tr key={s.id}>
                           <td>{s.artikl}{s.sifra ? <span className="meta"> · {s.sifra}</span> : ''}<div className="meta">{dHR(s.kreiran)}{s.kreirao ? ` · ${s.kreirao}` : ''}</div></td>
                           <td className="num">{broj(s.kolicina)} {s.jmj}</td>
-                          <td className="num">{s.iznos != null ? eur(s.iznos) : ''}</td>
+                          <td className="num">{s.iznos != null ? eur(s.iznos) : ''}
+                            {s.cijena != null && <div className="meta" style={{ fontSize: 11 }}>{eur(s.cijena)}/{s.jmj}{s.cijena_izvor ? ` · ${t('Skladiste.izvorCijene.' + s.cijena_izvor)}` : ''}</div>}</td>
                           <td>{s.apross_broj ? `#${s.apross_broj}` : (s.sifra ? '⏳' : t('Skladiste.bezSifre'))}</td>
                         </tr>
                       ))}

@@ -571,6 +571,8 @@ class Izdatnica(Base):
     jmj: Mapped[str] = mapped_column(String(20), default="kom")
     kolicina: Mapped[float] = mapped_column(Float, default=1)
     cijena: Mapped[float | None] = mapped_column(Float, nullable=True)   # jedinična (EUR)
+    # Otkud cijena kad nije s primke ni ručno (08.12.2026.): popis | kocka | primke (izdatnica_cijena.py)
+    cijena_izvor: Mapped[str | None] = mapped_column(String(20), nullable=True)
     apross_broj: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ERP broj izdatnice
     # Zadnja greška automatskog slanja u Apross (prazno = nije bilo greške).
     apross_greska: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -1343,3 +1345,30 @@ class PoveznicaLozinke(Base):
     kreirano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     korisnik: Mapped["Korisnik"] = relationship()
+
+
+# Izdatnica bez cijene (nije s primke ni ručno) → cijena iz popisa / Kocke / primki,
+# na svakom spremanju, bez obzira odakle je izdatnica nastala (08.12.2026.).
+from sqlalchemy import event as _event  # noqa: E402
+from sqlalchemy.orm import Session as _Session  # noqa: E402
+
+
+@_event.listens_for(_Session, "before_flush")
+def _izdatnice_bez_cijene(session, _ctx, _inst):
+    from sqlalchemy import inspect as _insp
+
+    def _nova_sifra(o):   # petlja slanja (svakih 5 min) mijenja izdatnice — tad ne računaj ponovno
+        a = _insp(o).attrs
+        return a.artikl_sifra.history.has_changes() or a.kataloski.history.has_changes()
+    prazne = [o for o in session.new if isinstance(o, Izdatnica) and o.cijena is None]
+    prazne += [o for o in session.dirty if isinstance(o, Izdatnica) and o.cijena is None and _nova_sifra(o)]
+    if not prazne:
+        return
+    from .izdatnica_cijena import popuni
+    with session.no_autoflush:
+        for i in prazne:
+            try:
+                popuni(session, i)
+            except Exception:  # noqa: BLE001 — cijena je dodatak, spremanje izdatnice ne smije pasti
+                import logging
+                logging.getLogger("izdatnica_cijena").exception("cijena izdatnice %s", getattr(i, "id", None))

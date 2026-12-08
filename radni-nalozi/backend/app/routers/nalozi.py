@@ -1434,7 +1434,7 @@ def _izd_out(i: Izdatnica) -> dict:
     return {
         "id": i.id, "artikl_sifra": i.artikl_sifra, "artikl_naziv": i.artikl_naziv,
         "kataloski": i.kataloski, "jmj": i.jmj, "kolicina": i.kolicina,
-        "cijena": i.cijena, "iznos": iznos, "vozilo_gb": i.vozilo_gb,
+        "cijena": i.cijena, "cijena_izvor": i.cijena_izvor, "iznos": iznos, "vozilo_gb": i.vozilo_gb,
         "apross_broj": i.apross_broj, "apross_greska": i.apross_greska,
         "s_primke": bool(i.primka_id), "tip": i.tip or "dijelovi",
         "kreiran": i.kreiran.isoformat() if i.kreiran else None,

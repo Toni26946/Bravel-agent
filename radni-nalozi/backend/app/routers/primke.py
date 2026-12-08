@@ -408,6 +408,7 @@ def izdatnice_sve(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db
         g["stavke"].append({
             "id": i.id, "artikl": i.artikl_naziv, "sifra": i.artikl_sifra, "kataloski": i.kataloski,
             "kolicina": i.kolicina, "jmj": i.jmj, "cijena": i.cijena, "iznos": iznos,
+            "cijena_izvor": i.cijena_izvor or (("primka" if i.primka_id else "rucno") if i.cijena is not None else None),
             "apross_broj": i.apross_broj, "kreirao": (i.kreirao.ime if i.kreirao else None),
             "kreiran": i.kreiran.isoformat() if i.kreiran else None,
         })
