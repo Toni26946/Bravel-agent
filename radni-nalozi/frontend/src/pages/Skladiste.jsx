@@ -7,6 +7,7 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
+import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 
 const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za: [] })
 
@@ -845,6 +846,7 @@ function ZaliheAPROSS({ pocetnoOtvoreno = false }) {
   const [q, setQ] = useState('')
   const [nule, setNule] = useState(false)          // prikaži i artikle sa stanjem 0
   const [otvSkl, setOtvSkl] = useState({})         // koja su skladišta proširena
+  const lokacije = useLokacije()                   // police iz Inventure (šifra → R9-P5)
 
   const ucitaj = (opt = {}) => {
     setGreska(''); setRadi(true)
@@ -906,6 +908,7 @@ function ZaliheAPROSS({ pocetnoOtvoreno = false }) {
                                   {a.naziv}
                                   {a.kataloskiBroj ? <span className="meta"> · {a.kataloskiBroj}</span> : ''}
                                   {data.ima_cjenik && a.vrijednost != null ? <span className="meta"> · {eur(a.vrijednost)}</span> : ''}
+                                  <LokacijeArtikla sifra={a.sifra} lokacije={lokacije} />
                                 </td>
                                 <td style={{ padding: '4px 10px', textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap', color: a.stanje < 0 ? 'var(--crveno)' : 'inherit' }}>
                                   {a.stanje}{a.jmj ? ` ${a.jmj}` : ''}

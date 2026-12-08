@@ -122,12 +122,14 @@ export default function SkladisteInventura() {
     if (!premjesta) setTimeout(() => sifraRef.current?.focus(), 50)   // dok se artikl seli, dodir police bira cilj
   }
 
-  // Poveznice: ?lok=R9-P5 odmah odabere tu policu, ?stavka=<id> odmah započne premještanje tog artikla.
+  // Poveznice: ?lok=R9-P5 odmah odabere tu policu, ?stavka=<id> odmah započne premještanje tog artikla,
+  // ?sifra=<šifra> upiše šifru artikla (ostaje odabrati policu i količinu).
   useEffect(() => {
     if (!podaci || izLinka.current) return
     izLinka.current = true
     const u = new URLSearchParams(window.location.search)
-    const st = (podaci.stavke || []).find((s) => String(s.id) === u.get('stavka'))
+    if (/^\d+$/.test(u.get('sifra') || '')) setSifra(u.get('sifra'))   // iz Stanja skladišta: artikl još nema policu
+    const st =(podaci.stavke || []).find((s) => String(s.id) === u.get('stavka'))
     if (st) { setPremjesta(st); setOdabrano({ regal_id: st.regal_id, polica: st.polica, leti: true }); return }
     const m = /^(.+)-P(\d+)$/i.exec(u.get('lok') || '')
     const r = m && (podaci.regali || []).find((x) => String(x.oznaka).toUpperCase() === m[1].toUpperCase())
