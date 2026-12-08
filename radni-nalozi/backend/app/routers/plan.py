@@ -315,6 +315,7 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     _prik_gbs = [_gb(n) for n in nalozi
                  if _je_prikolica(reg_map.get(_gb(n)) or reg_map.get(_gb(n).lstrip("0") or _gb(n)))]
     prik_po_gb = prikolica_kamion.za_prikolice(db, _prik_gbs, reg_map)
+    parovi = _parovi(db, nalozi)   # kompozicija kamion ↔ prikolica (prioriteti, hitno)
     out_nal = []
     for i, n in enumerate(nalozi):
         ops = []
@@ -380,6 +381,10 @@ def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
             "mjesto": flota.mjesto_vozila(_gb(n)),                 # naziv mjesta iz GPS-a (None ako nema)
             # Priključno vozilo: {kamionGb, prikacena, uRadioni, udaljenostM, mjesto, lokacija}; kamion → None
             "prik": prik_po_gb.get(gb),
+            # Kompozicija: vozilo u paru (kamion ↔ trenutna prikolica) i ključ kompozicije
+            "parGb": (parovi.get(n.id) or {}).get("parGb"),
+            "parId": (parovi.get(n.id) or {}).get("parId"),
+            "komp": (parovi.get(n.id) or {}).get("komp"),
             "ops": ops,
         })
     danas = datetime.now(timezone.utc).date()
@@ -649,24 +654,182 @@ class PrioritetiIn(BaseModel):
     redoslijed: list[int]   # id-evi naloga po prioritetu; prvi = najhitniji (prioritet 1)
 
 
-@router.put("/prioriteti")
-def prioriteti(p: PrioritetiIn, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
-    """Popis prioriteta naloga — ZASEBNO od HITNO i od redoslijeda plana.
-    `redoslijed` je lista nalog id-eva; prvi je najhitniji (prioritet 1). Nalozi koji
-    nisu na listi gube prioritet_rang (više nisu označeni). Ne ovisi o zaključavanju plana."""
-    nova = {nid: i for i, nid in enumerate(p.redoslijed)}
-    # Makni s liste one koji su bili, a više nisu.
+def _aktivni_nalozi(db: Session) -> list[Nalog]:
+    return [n for n in db.query(Nalog).filter(Nalog.status.in_(_AKTIVNI)).all()
+            if _gb(n) not in _SKRIVENI_GB]
+
+
+def _parovi(db: Session, nalozi) -> dict:
+    """Kompozicija kamion + prikolica (Toni 08.12.2026.): {nalog_id: {parGb, parId, komp}}.
+    parGb = GB vozila u paru (kamion ↔ njegova trenutna prikolica iz dnevnika prikapčanja),
+    parId = id aktivnog naloga tog vozila (None ako nema otvoren nalog), komp = ključ
+    kompozicije (GB kamiona; samostalno vozilo = svoj GB) — za brojanje hitnih kompozicija."""
+    kl = prikolica_kamion._kljuc
+    kam_prik, prik_kam = prikolica_kamion.kompozicije(db, [_gb(n) for n in nalozi if _gb(n)])
+    po_gb: dict = {}
+    for n in nalozi:   # ako vozilo ima više aktivnih naloga, prednost ima onaj na listi prioriteta
+        k = kl(_gb(n)) if _gb(n) else None
+        if k and (k not in po_gb or (po_gb[k].prioritet_rang is None and n.prioritet_rang is not None)):
+            po_gb[k] = n
+    out: dict = {}
+    for n in nalozi:
+        k = kl(_gb(n)) if _gb(n) else None
+        if not k:
+            out[n.id] = {"parGb": None, "parId": None, "komp": f"n{n.id}", "kamion": True}
+            continue
+        if k in prik_kam:
+            par, komp, kamion = prik_kam[k], prik_kam[k], False
+        elif k in kam_prik:
+            par, komp, kamion = kam_prik[k], k, True
+        else:
+            par, komp, kamion = None, k, True
+        pn = po_gb.get(par) if par else None
+        out[n.id] = {"parGb": (_gb(pn) if pn else par), "parId": (pn.id if pn and pn.id != n.id else None),
+                     "komp": komp, "kamion": kamion}
+    return out
+
+
+def _postavi_listu(db: Session, ids: list[int]) -> None:
+    """Postavi listu prioriteta (prvi = 0). Tko ispadne s liste gubi i oznaku hitno."""
+    nova: dict[int, int] = {}
+    for nid in ids:
+        nova.setdefault(nid, len(nova))
     for n in db.query(Nalog).filter(Nalog.prioritet_rang.isnot(None)).all():
         if n.id not in nova:
             n.prioritet_rang = None
-    # Postavi/ažuriraj poziciju za one na listi.
+            n.plan_hitno = False
     for nid, i in nova.items():
         n = db.get(Nalog, nid)
         if n:
             n.prioritet_rang = i
-    db.commit()
+    db.flush()
+
+
+def _slozi_prioritete(db: Session) -> None:
+    """Hitni prioriteti uvijek na vrhu liste (stabilno), pa prenumeriraj 0..n-1."""
+    lista = (db.query(Nalog).filter(Nalog.prioritet_rang.isnot(None))
+             .order_by(Nalog.prioritet_rang, Nalog.id).all())
+    lista.sort(key=lambda n: 0 if n.plan_hitno else 1)
+    for i, n in enumerate(lista):
+        n.prioritet_rang = i
+    db.flush()
+
+
+def _lista_ids(db: Session) -> list[int]:
+    return [n.id for n in db.query(Nalog).filter(Nalog.prioritet_rang.isnot(None))
+            .order_by(Nalog.prioritet_rang, Nalog.id).all()]
+
+
+def _grupa(n: Nalog, info: dict) -> list[int]:
+    """Id-evi naloga kompozicije — kamion prvi, pa prikolica."""
+    par = info.get("parId")
+    if not par:
+        return [n.id]
+    return [n.id, par] if info.get("kamion", True) else [par, n.id]
+
+
+def _popuni_tiho(db: Session) -> None:
     from ..auto_popuni import popuni_tiho
     popuni_tiho(db)   # novi prioriteti → odmah dopuni redove mehaničara
+
+
+@router.put("/prioriteti")
+def prioriteti(p: PrioritetiIn, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
+    """Popis prioriteta naloga — ZASEBNO od redoslijeda plana.
+    `redoslijed` je lista nalog id-eva; prvi je najhitniji (prioritet 1). Nalozi koji
+    nisu na listi gube prioritet_rang i oznaku hitno. Hitni ostaju na vrhu.
+    Ne ovisi o zaključavanju plana."""
+    _postavi_listu(db, p.redoslijed)
+    _slozi_prioritete(db)
+    db.commit()
+    _popuni_tiho(db)
+    return {"ok": True}
+
+
+class PrioNalogIn(BaseModel):
+    nalog_id: int
+    s_parom: bool = True   # kod micanja: makni i vozilo iz iste kompozicije
+
+
+@router.post("/prioriteti/dodaj")
+def prioritet_dodaj(p: PrioNalogIn, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
+    """Dodaj nalog na KRAJ liste prioriteta ZAJEDNO s vozilom iz iste kompozicije
+    (kamion → odmah ispod njega njegova trenutna prikolica; Toni 08.12.2026.).
+    Ako je par već na listi, premjesti ga uz kamion (bez dupliranja). Ako je jedno
+    vozilo kompozicije hitno, hitna postaje cijela kompozicija."""
+    n = db.get(Nalog, p.nalog_id)
+    if not n:
+        raise HTTPException(status_code=404, detail="Nalog ne postoji")
+    info = _parovi(db, _aktivni_nalozi(db)).get(n.id) or {}
+    grupa = _grupa(n, info)
+    ids = [i for i in _lista_ids(db) if i not in grupa] + grupa
+    _postavi_listu(db, ids)
+    clanovi = [db.get(Nalog, i) for i in grupa]
+    if any(c.plan_hitno for c in clanovi):
+        for c in clanovi:
+            c.plan_hitno = True
+    _slozi_prioritete(db)
+    db.commit()
+    _popuni_tiho(db)
+    return {"ok": True, "parGb": info.get("parGb"), "parDodan": bool(info.get("parId")),
+            "parBezNaloga": bool(info.get("parGb") and not info.get("parId"))}
+
+
+@router.post("/prioriteti/makni")
+def prioritet_makni(p: PrioNalogIn, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
+    """Makni nalog s liste prioriteta; uz `s_parom` i vozilo iz iste kompozicije."""
+    n = db.get(Nalog, p.nalog_id)
+    if not n:
+        raise HTTPException(status_code=404, detail="Nalog ne postoji")
+    van = {n.id}
+    if p.s_parom:
+        info = _parovi(db, _aktivni_nalozi(db)).get(n.id) or {}
+        van |= set(_grupa(n, info))
+    _postavi_listu(db, [i for i in _lista_ids(db) if i not in van])
+    _slozi_prioritete(db)
+    db.commit()
+    _popuni_tiho(db)
+    return {"ok": True}
+
+
+def _postavi_hitno(db: Session, n: Nalog, hitno: bool, na_listu: bool) -> None:
+    """Hitno za cijelu kompoziciju (kamion + prikolica zajedno). Najviše MAX_HITNO hitnih
+    KOMPOZICIJA istovremeno (samostalno vozilo = 1 kompozicija) — Toni 08.12.2026."""
+    akt = _aktivni_nalozi(db)
+    parovi = _parovi(db, akt)
+    info = parovi.get(n.id) or {"komp": prikolica_kamion._kljuc(_gb(n)) or f"n{n.id}"}
+    grupa = _grupa(n, info)
+    if hitno:
+        hitne: dict = {}
+        for x in akt:
+            if x.plan_hitno and x.id in parovi:
+                hitne.setdefault(parovi[x.id]["komp"], _gb(x))
+        hitne.pop(info["komp"], None)
+        if len(hitne) >= MAX_HITNO:
+            gbs = ", ".join(sorted(hitne.values()))
+            raise HTTPException(status_code=409,
+                                detail=f"Najviše {MAX_HITNO} hitne kompozicije — makni jednu (GB {gbs})")
+    for i in grupa:
+        x = db.get(Nalog, i)
+        if x:
+            x.plan_hitno = bool(hitno)
+    if na_listu and hitno:
+        ids = _lista_ids(db)
+        ids += [i for i in grupa if i not in ids]
+        _postavi_listu(db, ids)
+    _slozi_prioritete(db)
+
+
+@router.patch("/prioriteti/{nid}/hitno")
+def prioritet_hitno(nid: int, p: HitnoIn, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
+    """Kućica „🔴 Hitno" uz prioritet: označi/odznači cijelu kompoziciju; hitni idu na vrh liste.
+    Kao i lista prioriteta, ne ovisi o zaključavanju plana."""
+    n = db.get(Nalog, nid)
+    if not n:
+        raise HTTPException(status_code=404, detail="Nalog ne postoji")
+    _postavi_hitno(db, n, p.hitno, na_listu=True)
+    db.commit()
+    _popuni_tiho(db)
     return {"ok": True}
 
 
@@ -1173,11 +1336,8 @@ def hitno(nid: int, p: HitnoIn, _: Korisnik = Depends(_samo_vlasnik), db: Sessio
     n = db.get(Nalog, nid)
     if not n:
         raise HTTPException(status_code=404, detail="Nalog ne postoji")
-    if p.hitno and not n.plan_hitno:
-        br = db.query(Nalog).filter(Nalog.plan_hitno.is_(True), Nalog.status.in_(_AKTIVNI)).count()
-        if br >= MAX_HITNO:
-            raise HTTPException(status_code=409, detail=f"Najviše {MAX_HITNO} hitna vozila")
-    n.plan_hitno = bool(p.hitno)
+    # Hitno vrijedi za cijelu kompoziciju (kamion + prikolica), max 3 kompozicije (08.12.2026.)
+    _postavi_hitno(db, n, p.hitno, na_listu=False)
     db.commit()
     return {"ok": True}
 
