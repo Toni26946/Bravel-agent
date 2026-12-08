@@ -16,7 +16,20 @@ const dmy = (iso) => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); retu
 const km = (m) => (m == null ? '—' : m >= 1000 ? `${(m / 1000).toFixed(m >= 100000 ? 0 : 1).replace('.', ',')} km` : `${Math.round(m)} m`)
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[\s-]/g, '')
 
-function ikona(v, odabran, t) {
+// Što piše u oblačiću (08.12.2026.): GB, ime vozača (bez vozača → GB) ili oboje. Pamti se na uređaju.
+const OZNAKE = ['gb', 'vozac', 'oboje']
+const OZNAKA_KLJUC = 'karta.oznaka'
+const procitajOznaku = () => {
+  try { const o = localStorage.getItem(OZNAKA_KLJUC); return OZNAKE.includes(o) ? o : 'gb' } catch { return 'gb' }
+}
+function tekstOznake(v, oznaka) {
+  const vozac = String(v.vozac || '').trim()
+  if (oznaka === 'vozac' && vozac) return esc(vozac)
+  if (oznaka === 'oboje' && vozac) return `${esc(v.gb)} · ${esc(vozac)}`
+  return esc(v.gb)
+}
+
+function ikona(v, odabran, oznaka) {
   const crv = v.crveno && v.crveno.length
   const boja = crv ? '#d62026' : v.motor ? '#1a9a55' : '#ffffff'
   const tekst = crv || v.motor ? '#fff' : '#10131f'
@@ -26,7 +39,7 @@ function ikona(v, odabran, t) {
     ? `<span class="kr-str" style="transform:rotate(${Number(v.smjer) || 0}deg)">▲</span>` : ''
   const kamo = v.kamo ? `<div class="kr-kamo">→ ${esc(v.kamo.ime)}</div>` : ''
   const html = `<div class="kr-pin${odabran ? ' kr-odab' : ''}" style="background:${boja};color:${tekst}">`
-    + `${strelica}<b>${esc(v.gb)}</b>${crv ? ' ❗' : ''}${znacke}${kamo}</div>`
+    + `${strelica}<b>${tekstOznake(v, oznaka)}</b>${crv ? ' ❗' : ''}${znacke}${kamo}</div>`
   return L.divIcon({ className: 'kr-ikona', html, iconSize: null, iconAnchor: [18, 14] })
 }
 
@@ -43,6 +56,8 @@ export default function Karta() {
   const [odab, setOdab] = useState(null)       // gb
   const [detalj, setDetalj] = useState(null)   // /karta/vozilo/{gb}
   const [samoCrvena, setSamoCrvena] = useState(false)
+  const [oznaka, setOznakaS] = useState(procitajOznaku)
+  const setOznaka = (o) => { setOznakaS(o); try { localStorage.setItem(OZNAKA_KLJUC, o) } catch { /* privatni način */ } }
 
   // Karta od ruba do ruba (kao 3D radiona / Plan): ugasi vanjski skrol i rubove.
   useEffect(() => {
@@ -81,7 +96,7 @@ export default function Karta() {
     for (const v of filtrirana) {
       if (v.lat == null) continue
       vidljivi.add(v.gb)
-      const ik = ikona(v, odab === v.gb, t)
+      const ik = ikona(v, odab === v.gb, oznaka)
       let mk = markeri.current[v.gb]
       if (!mk) {
         mk = L.marker([v.lat, v.lon], { icon: ik, riseOnHover: true }).addTo(m)
@@ -102,7 +117,7 @@ export default function Karta() {
       }).addTo(m)
       vidljivi.add('__radiona')
     }
-  }, [data, filtrirana, odab, t])
+  }, [data, filtrirana, odab, oznaka, t])
 
   // Odabrani: prozorčić + linija do odredišta.
   useEffect(() => {
@@ -148,6 +163,13 @@ export default function Karta() {
           <button type="button" className={'kr-cip' + (samoCrvena ? ' on' : '')} onClick={() => setSamoCrvena(!samoCrvena)}>
             ❗ {t('Karta.crvena', { n: brojCrvenih })}
           </button>
+          <div className="kr-oznaka" role="group" aria-label={t('Karta.oznaka')}>
+            <span>{t('Karta.oznaka')}:</span>
+            {OZNAKE.map((o) => (
+              <button key={o} type="button" className={oznaka === o ? 'on' : ''} aria-pressed={oznaka === o}
+                onClick={() => setOznaka(o)}>{t('Karta.oznaka_' + o)}</button>
+            ))}
+          </div>
           <span className="kr-info">
             {data ? t('Karta.vozila', { n: filtrirana.length }) : '…'}
             {data?.zastarjelo ? ` · ⚠ ${t('Karta.zastarjelo')}` : ''}
