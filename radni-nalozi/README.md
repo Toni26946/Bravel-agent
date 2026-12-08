@@ -48,8 +48,8 @@ uvicorn app.main:app --reload --port 8000
 ```
 API na http://localhost:8000/api · dokumentacija na http://localhost:8000/docs
 
-Pri prvom pokretanju kreira se početni voditelj (zadano `voditelj` / `bravel123` —
-**promijeni lozinku**, mijenja se preko `SEED_ADMIN_*` u `.env`).
+Pri prvom pokretanju kreira se početni voditelj (`voditelj`, lozinka iz `SEED_ADMIN_PASSWORD`
+u `.env`; ako je prazno — nasumična). U kodu nema upisanih lozinki.
 
 ### Frontend
 ```bash

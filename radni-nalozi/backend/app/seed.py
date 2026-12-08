@@ -1,6 +1,9 @@
 """Početni podaci — kreira prvog voditelja ako u bazi nema nijednog korisnika."""
 import json
 import logging
+import os
+import re
+import secrets
 from datetime import date
 from pathlib import Path
 
@@ -17,6 +20,24 @@ from .models import (
 
 log = logging.getLogger("seed")
 
+
+def _pocetna_lozinka(korisnicko_ime: str) -> str:
+    """Lozinka za račun koji seed tek KREIRA (nova instalacija).
+
+    U kodu nema upisanih lozinki: uzima se iz okoline (`SEED_LOZINKA_<KORIME>`, npr.
+    `SEED_LOZINKA_MARIO_AZINOVIC`), inače nasumična. Vlasnik je vidi na portalu
+    (šifrirana kopija, vidi `lozinke_vidljive`) ili postavi novu u Šifrarniku.
+    Postojeći računi se ovime ne diraju — jednokratni koraci su guardani zastavicama."""
+    kljuc = "SEED_LOZINKA_" + re.sub(r"[^A-Z0-9]", "_", korisnicko_ime.upper())
+    return os.environ.get(kljuc) or secrets.token_urlsafe(12)
+
+
+def _postavi_lozinku(k: Korisnik, lozinka: str) -> None:
+    """Hash za prijavu + šifrirana kopija vidljiva vlasniku."""
+    from .lozinke_vidljive import zapamti
+    k.lozinka_hash = hash_lozinka(lozinka)
+    zapamti(k, lozinka)
+
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 
 
@@ -26,8 +47,10 @@ def seed(db: Session) -> None:
     voditelj = Korisnik(
         ime=settings.seed_admin_ime,
         korisnicko_ime=settings.seed_admin_username,
-        lozinka_hash=hash_lozinka(settings.seed_admin_password),
         uloga=Uloga.voditelj,
+    )
+    _postavi_lozinku(
+        voditelj, settings.seed_admin_password or _pocetna_lozinka(settings.seed_admin_username)
     )
     db.add(voditelj)
     db.commit()
@@ -157,12 +180,13 @@ def oznaci_neprijavljene_radnike(db: Session) -> None:
         log.info("Označeno %d radnika kao 'ne prijavljuje se'.", promijenjeno)
 
 
-# (ime za prikaz/kreiranje, tokeni za pronalazak postojećeg, korisničko ime, lozinka, uloga)
+# (ime za prikaz/kreiranje, tokeni za pronalazak postojećeg, korisničko ime, uloga)
+# Lozinke NISU u kodu — vidi `_pocetna_lozinka` (okolina ili nasumična).
 _BATCH_KORISNICI = [
-    ("Mario Azinović", {"mario", "azinovic"}, "mario.azinovic", "Mario7391", Uloga.voditelj),
-    ("Davor Kobeščak", {"davor", "kobescak"}, "davor.kobescak", "Davor2648", Uloga.voditelj),
-    ("Dominik Bahal", {"dominik", "bahal"}, "dominik.bahal", "Dominik4157", Uloga.voditelj),
-    ("Akshay", {"akshay"}, "akshay", "Akshay8264", Uloga.radnik),
+    ("Mario Azinović", {"mario", "azinovic"}, "mario.azinovic", Uloga.voditelj),
+    ("Davor Kobeščak", {"davor", "kobescak"}, "davor.kobescak", Uloga.voditelj),
+    ("Dominik Bahal", {"dominik", "bahal"}, "dominik.bahal", Uloga.voditelj),
+    ("Akshay", {"akshay"}, "akshay", Uloga.radnik),
 ]
 
 
@@ -187,11 +211,13 @@ def osiguraj_vlasnika(db: Session) -> None:
         if promjena:
             db.commit()
         return
-    lozinka = settings.vlasnik_lozinka or "bravel123"
-    db.add(Korisnik(
+    lozinka = settings.vlasnik_lozinka or _pocetna_lozinka(uname)
+    novi = Korisnik(
         ime=settings.vlasnik_ime or uname, korisnicko_ime=uname,
-        lozinka_hash=hash_lozinka(lozinka), uloga=Uloga.voditelj, aktivan=True,
-    ))
+        uloga=Uloga.voditelj, aktivan=True,
+    )
+    _postavi_lozinku(novi, lozinka)
+    db.add(novi)
     db.commit()
 
 
@@ -481,16 +507,16 @@ def osiguraj_dodatne_korisnike(db: Session) -> None:
         pass
     svi = db.query(Korisnik).all()
     zauzeta = {k.korisnicko_ime for k in svi}
-    for ime, tset, kor, lozinka, uloga in _BATCH_KORISNICI:
+    for ime, tset, kor, uloga in _BATCH_KORISNICI:
         postoji = next((k for k in svi if tset and tset <= _tokeni(k.ime)), None)
-        h = hash_lozinka(lozinka)
+        lozinka = _pocetna_lozinka(kor)
         if postoji:
             # postavi čisto korisničko ime ako je slobodno (ili već njegovo)
             if kor == postoji.korisnicko_ime or kor not in zauzeta:
                 zauzeta.discard(postoji.korisnicko_ime)
                 postoji.korisnicko_ime = kor
                 zauzeta.add(kor)
-            postoji.lozinka_hash = h
+            _postavi_lozinku(postoji, lozinka)
             postoji.uloga = uloga
             postoji.aktivan = True
         else:
@@ -500,7 +526,8 @@ def osiguraj_dodatne_korisnike(db: Session) -> None:
                 i += 1
                 ime_kor = f"{kor}{i}"
             zauzeta.add(ime_kor)
-            novi = Korisnik(ime=ime, korisnicko_ime=ime_kor, lozinka_hash=h, uloga=uloga, aktivan=True)
+            novi = Korisnik(ime=ime, korisnicko_ime=ime_kor, uloga=uloga, aktivan=True)
+            _postavi_lozinku(novi, lozinka)
             db.add(novi)
             svi.append(novi)
     db.commit()
@@ -521,15 +548,15 @@ def osiguraj_poslovodju(db: Session) -> None:
             return
     except OSError:
         pass
-    ime, tset, kor, lozinka = "Gmitrović Miloš", {"milos", "gmitrovic"}, "milos.gmitrovic", "Milos4826"
+    ime, tset, kor = "Gmitrović Miloš", {"milos", "gmitrovic"}, "milos.gmitrovic"
+    lozinka = _pocetna_lozinka(kor)
     svi = db.query(Korisnik).all()
     zauzeta = {k.korisnicko_ime for k in svi}
     postoji = next((k for k in svi if tset <= _tokeni(k.ime)), None)
-    h = hash_lozinka(lozinka)
     if postoji:
         if kor == postoji.korisnicko_ime or kor not in zauzeta:
             postoji.korisnicko_ime = kor
-        postoji.lozinka_hash = h
+        _postavi_lozinku(postoji, lozinka)
         postoji.uloga = Uloga.poslovodja
         postoji.aktivan = True
     else:
@@ -537,8 +564,9 @@ def osiguraj_poslovodju(db: Session) -> None:
         while ime_kor in zauzeta:
             i += 1
             ime_kor = f"{kor}{i}"
-        db.add(Korisnik(ime=ime, korisnicko_ime=ime_kor, lozinka_hash=h,
-                        uloga=Uloga.poslovodja, aktivan=True))
+        novi = Korisnik(ime=ime, korisnicko_ime=ime_kor, uloga=Uloga.poslovodja, aktivan=True)
+        _postavi_lozinku(novi, lozinka)
+        db.add(novi)
     db.commit()
     try:
         zastavica.parent.mkdir(parents=True, exist_ok=True)
@@ -630,7 +658,7 @@ def osiguraj_mihaela_i_zvonimira(db: Session) -> None:
 
 def osiguraj_pristup_zvonimir(db: Session) -> None:
     """Jednokratno: Azinović Zvonimir dobije AKTIVAN račun i poznatu lozinku,
-    da pristupni podaci (zvonimir.azinovic / Zvonko2026) rade odmah, bez ručnog
+    (lozinka iz okoline ili nasumična, vidljiva vlasniku), bez ručnog
     resetiranja. Guardano zastavicom — ne gazi kasniju Tonijevu promjenu lozinke."""
     zastavica = Path(settings.upload_dir).parent / ".zvonimir_pristup_v1"
     try:
@@ -642,7 +670,7 @@ def osiguraj_pristup_zvonimir(db: Session) -> None:
     if k:
         k.aktivan = True
         k.uloga = Uloga.radnik
-        k.lozinka_hash = hash_lozinka("Zvonko2026")
+        _postavi_lozinku(k, _pocetna_lozinka("zvonimir.azinovic"))
         db.commit()
         log.info("Zvonimir Azinović: račun aktiviran i lozinka postavljena za pristup.")
     try:

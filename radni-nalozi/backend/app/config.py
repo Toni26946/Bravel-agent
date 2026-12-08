@@ -156,7 +156,7 @@ class Settings(BaseSettings):
 
     # Početni voditelj (seed) — kreira se pri prvom pokretanju ako baza je prazna
     seed_admin_username: str = "voditelj"
-    seed_admin_password: str = "bravel123"
+    seed_admin_password: str = ""   # SEED_ADMIN_PASSWORD; prazno = nasumična (vidljiva vlasniku)
     seed_admin_ime: str = "Glavni voditelj"
 
     @property

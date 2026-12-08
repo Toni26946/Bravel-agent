@@ -8,7 +8,7 @@ Kad korisnik SAM promijeni lozinku (Profil), kopija se briše — njegovu osobnu
 čuvamo; vlasnik mu po potrebi postavi novu.
 
 Za stare račune (prije ove izmjene) jednokratno se provjeri jesu li još na nekoj od poznatih
-zadanih lozinki (radnik123 i lozinke iz seeda) pa se te upišu.
+zadanih lozinki (radnik123 i lozinke iz okoline) pa se te upišu.
 """
 from __future__ import annotations
 
@@ -52,9 +52,10 @@ def zapamti(k: Korisnik, lozinka: str | None) -> None:
 
 def _kandidati() -> list[str]:
     from .config import settings
-    from .seed import _BATCH_KORISNICI
-    lista = ["radnik123", "Milos4826", "Zvonko2026", "bravel123"]
-    lista += [b[3] for b in _BATCH_KORISNICI]
+    # Samo javno poznata zadana lozinka novih radnika + lozinke iz okoline (bez upisanih u kodu).
+    lista = ["radnik123"]
+    if settings.seed_admin_password:
+        lista.append(settings.seed_admin_password)
     if settings.vlasnik_lozinka:
         lista.append(settings.vlasnik_lozinka)
     vidjeno: list[str] = []
