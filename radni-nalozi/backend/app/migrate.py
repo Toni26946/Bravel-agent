@@ -126,6 +126,8 @@ _STUPCI = [
     ("narudzbe_dijelovi", "kasni_javljeno", "DATE"),
     # Jezik korisnika — obavijesti mu idu na tom jeziku (07.12.2026.)
     ("korisnici", "jezik", "VARCHAR(5)"),
+    # Kartica „Tko što radi" — kad je korisnik zadnji put otvorio aplikaciju (08.12.2026.)
+    ("korisnici", "zadnje_viden", "TIMESTAMP"),
 ]
 
 

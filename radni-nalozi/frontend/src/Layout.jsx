@@ -11,6 +11,7 @@ const DEMO = import.meta.env.MODE === 'demo'
 // Jedinstven redoslijed kartica u izborniku — isti za SVE korisnike.
 const NAV_RED = [
   '/karta',   // 🗺 Karta radione na vrhu (Toni 07.12.2026.)
+  '/tko-sto-radi',   // 👥 Tko što radi (Toni 08.12.2026.)
   '/plan', '/radiona-3d', 'grupa:plan',
   '/izbornik', '/vozila-u-radu', '/nalozi', '/izasli',
   '/samostalno', '/moja-radiona', '/moj-ucinak', '/prijave',
@@ -245,6 +246,11 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
         vidljiviTabovi.push({ do: m.key, ikona: m.ikona, txt: m.literal ? m.txt : t(m.txt) })
       }
     }
+  }
+
+  // 👥 Tko što radi vide SVI korisnici (i uz vlastiti popis modula); mehaničarsko sučelje se ne dira.
+  if (korisnik && korisnik.uloga !== 'radnik' && !vidljiviTabovi.some((x) => x.do === '/tko-sto-radi')) {
+    vidljiviTabovi = [...vidljiviTabovi, { do: '/tko-sto-radi', ikona: '👥', txt: t('tab.tkoStoRadi') }]
   }
 
   // Jedinstven redoslijed kartica za SVE korisnike (bez obzira na ulogu/dodjelu).

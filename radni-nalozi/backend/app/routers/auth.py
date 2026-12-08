@@ -4,6 +4,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from ..aktivnost import zabiljezi_viden
 from ..auth import hash_lozinka, kreiraj_token, provjeri_lozinku, trenutni_korisnik
 from ..database import get_db
 from ..models import Korisnik
@@ -41,11 +42,13 @@ def login(
     if not korisnik.aktivan:
         raise HTTPException(status_code=403, detail="Korisnički račun je deaktiviran")
     ocisti(kljuc)
+    zabiljezi_viden(db, korisnik)
     return Token(access_token=kreiraj_token(korisnik), korisnik=KorisnikOut.model_validate(korisnik))
 
 
 @router.get("/me", response_model=KorisnikOut)
-def me(korisnik: Korisnik = Depends(trenutni_korisnik)):
+def me(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
+    zabiljezi_viden(db, korisnik)
     return korisnik
 
 
