@@ -1,60 +1,69 @@
-"""WhatsApp upit vozaču pri ODLASKU s baze: koje priključno vozilo vuče?
+"""WhatsApp provjera prikolice pri IZLASKU s parkinga / radione.
 
-Veljko 28.11.2026. (#458): „svaki vozač prilikom napuštanja lokacije BRAVEL parking
-(Pevex), Parking Apital, BREZANI radiona (BRAVEL) i Radiona Bravel mora upisati koje
-priključno vozilo vuče — da dobije obavijest i dijaloški okvir".
+Veljko 28.11.2026. (#458) — prva verzija: vozač upiše koju prikolicu vuče.
+Toni 08.12.2026. — nova verzija (sve odluke):
+  * pita se vozač TEGLJAČA i DIZALIČAR koji u sustavu ima prikolicu (Flota OS odlučuje,
+    /api/flota/izlaz-provjera → `pitaj`), UVIJEK (i noću i vikendom), pri izlasku s radione
+    ili bilo kojeg od parkinga iz Radnih naloga (Parkirališta);
+  * vozač (iz Flotinih zaduženja) dobije predložak na SVOM jeziku (hr/en):
+        „Imaš prikopčanu prikolicu GB81?"   [Da] [Druga prikolica] [Bez prikolice]
+    ili, kad sustav ne zna ni za jednu, „Jesi prikopčao prikolicu?"   [Da] [Bez prikolice]
+  * Da     → potvrđeno prikapčanje (Radni nalozi + Flota);
+    Druga  → vozač upiše GB (odmah se ispravi u oba portala, stara prikolica ostaje na tom
+             parkingu) ILI stisne „Javi Karthicku" → koordinator prikolica dobije poruku
+             (engleski) s linkom na RN Prikapčanje;
+    Bez    → kamion otkačen, prikolica ostaje na parkingu;
+  * bez odgovora: 3 poruke (0 / 5 / 10 min), pa automatski poziv (Twilio, glas na jeziku
+    vozača; tipka 1 = da, 2 = druga → Karthick, 3 = bez). Dok Twilio nije postavljen, poziv se
+    preskače i Karthick dobije „vozač nije odgovorio";
+  * najviše jedna provjera po izlasku (WHATSAPP_ODLAZAK_TIHI_MIN, zadano 120 min po kamionu).
 
-Scheduler prati GPS pozicije svih kamiona (Mobilisis). Kad kamion koji je stajao
-UNUTAR jedne od baza (krug oko lokacije) izađe VAN kruga, ZADNJEM vozaču tog kamiona
-(Flota OS /api/flota/zadnji-vozac) ide predložak `prikolica_odlazak`:
+Sve se upisuje u DNEVNIK PRIKAPČANJA Radnih naloga preko Flote OS (POST /api/flota/prikapcanje);
+Flota ga povlači svakih 5 min (kompozicije / zaduženja).
 
-    „Bok Ivan, kamion GB363 je krenuo s lokacije Radiona Bravel. Koje priključno
-     vozilo vučeš? Upiši garažni broj prikolice (npr. 81)."   [Bez prikolice]
-
-Odgovor (broj prikolice ili „bez prikolice") se upisuje u DNEVNIK PRIKAPČANJA
-Radnih naloga (preko Flote OS, POST /api/flota/prikapcanje — jedna evidencija za
-obje aplikacije; prethodnu prikolicu tog kamiona Radni nalozi otkače sami).
-„Bez prikolice" ne upisuje ništa (ne otkačujemo naslijepo).
-
-SIGURNOST / TROŠAK: svaka poruka je naplativi predložak → cijela funkcija je iza
-prekidača WHATSAPP_ODLAZAK_ON=1 (default OFF) i javlja se najviše jednom u
-WHATSAPP_ODLAZAK_TIHI_MIN po kamionu (prolazak pokraj baze, skretanje na pumpu i
-povratak ne smiju spamati vozača).
-
-Baze: zadane koordinate iz baze lokacija Flote OS (data/lokacije.json). „Parking
-Apital" tamo NE postoji, pa ga (i bilo koju drugu bazu) treba dodati u
-WHATSAPP_ODLAZAK_ZONE: 'Naziv=lat,lon[,radijus_m]; Drugi=lat,lon' — dodaje se na
-zadane (isti naziv zamijeni zadanu).
+SIGURNOST / TROŠAK: poruke su naplativi predlošci → sve iza prekidača: env WHATSAPP_ODLAZAK_ON=1
+ILI postavka u bazi bota `postavi("ukljuceno", "1")` (env ima prednost). U bazi se drže i
+`zone` (isti oblik kao WHATSAPP_ODLAZAK_ZONE) i `samo_gb` (proba na par kamiona).
 
 Postavke (env):
   WHATSAPP_ODLAZAK_ON         "1" = uključeno (default off)
   WHATSAPP_ODLAZAK_POLL_SEC   razmak provjere pozicija (default 120 s)
-  WHATSAPP_ODLAZAK_TIHI_MIN   min. razmak upita po kamionu (default 180 min)
+  WHATSAPP_ODLAZAK_TIHI_MIN   min. razmak provjera po kamionu (default 120 min)
   WHATSAPP_ODLAZAK_UPIT_SATI  koliko dugo vrijedi otvoreni upit (default 12 h)
-  WHATSAPP_ODLAZAK_ZONE       dodatne baze (vidi gore)
+  WHATSAPP_ODLAZAK_PODSJETNIK_MIN  razmak ponovljenih poruka (default 5 min)
+  WHATSAPP_ODLAZAK_ZONE       dodatne/ispravljene zone: 'Naziv=lat,lon[,radijus_m]; …'
   WHATSAPP_ODLAZAK_SAMO_GB    (test) samo ovi GB-ovi, zarezom; prazno = svi
+  RN_JAVNI_URL                adresa Radnih naloga za link koordinatoru
+  TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_BROJ — glasovni poziv (twilio_poziv.py)
 """
 
 import math
 import os
+import secrets
 import threading
 import time
 
 import mobilisis
 import monitoring
+import twilio_poziv
 import whatsapp
 
-PREDLOZAK = "prikolica_odlazak"
+PREDLOZAK = "prikolica_izlaz"            # sustav zna koju prikolicu vuče
+PREDLOZAK_NOVA = "prikolica_izlaz_nova"  # sustav ne zna ni za jednu
+PREDLOZAK_KOORD = "prikolica_koordinator"  # Karthicku (engleski)
 
-# Zadane baze — koordinate iz Flota OS baze lokacija (data/lokacije.json).
-# Radijus je namjerno malen (parkinzi su poligoni od ~100 m); izlazak se broji tek
-# kad kamion bude dalje od radijus + _HISTEREZA_M, da GPS skakanje na rubu ne okida.
+# Zone = parkinzi iz Radnih naloga (Parkirališta) + radiona. Naziv je ISTI kao u RN-u, jer
+# „Bez prikolice” upisuje lokaciju prikolice (registar RN-a) tim nazivom.
+# Radijus je namjerno malen; izlazak se broji tek iza radijus + _HISTEREZA_M (GPS skakanje).
 ZADANE_ZONE = [
-    {"naziv": "BRAVEL parking (Pevex)", "lat": 45.8809, "lon": 16.3899, "r": 250},
-    {"naziv": "BREZANI radiona (BRAVEL)", "lat": 45.9220, "lon": 16.3348, "r": 250},
-    {"naziv": "Radiona Bravel", "lat": 45.8758, "lon": 16.4142, "r": 250},
+    {"naziv": "Shopping centar", "lat": 45.8809, "lon": 16.3899, "r": 250},   # parking kod Pevexa
+    {"naziv": "Brezani", "lat": 45.9220, "lon": 16.3348, "r": 250},
+    {"naziv": "Radiona", "lat": 45.8758, "lon": 16.4142, "r": 250},
+    {"naziv": "Bad Soden", "lat": 50.2713, "lon": 9.3788, "r": 250},
+    {"naziv": "Apital", "lat": 45.87421, "lon": 16.396589, "r": 250},  # Toni 08.12.2026. (Google pin)
 ]
 _HISTEREZA_M = 150
+_MAX_PORUKA = 3
 
 
 def _log(msg):
@@ -65,7 +74,7 @@ def _log(msg):
 _db = None             # tvornica konekcija (main.db)
 _flota_get = None      # main._flota_os_get(path, params) -> dict
 _flota_post = None     # main._flota_os_post(path, telo) -> dict
-_telefon_za_ime = None  # whatsapp_paljenje._telefon_za_ime(ime) -> broj | None
+_telefon_za_ime = None  # whatsapp_paljenje._telefon_za_ime(ime) -> broj | None (rezerva)
 
 
 def konfiguriraj(db_factory, flota_get, flota_post, telefon_za_ime):
@@ -80,8 +89,39 @@ def konfiguriraj(db_factory, flota_get, flota_post, telefon_za_ime):
 
 # ==================== POSTAVKE ====================
 
+_POSTAVKE_KES = {"ts": 0.0, "v": {}}
+
+
+def postavke():
+    """Postavke iz baze bota (tablica odlazak_postavke) — da se funkcija može uključiti i zone
+    dopuniti BEZ fly secretsa. Env ima prednost. Keš 60 s."""
+    if _db is None:
+        return {}
+    if time.time() - _POSTAVKE_KES["ts"] > 60:
+        try:
+            with _db() as c:
+                _POSTAVKE_KES["v"] = {r["kljuc"]: r["vrijednost"] for r in
+                                      c.execute("SELECT kljuc, vrijednost FROM odlazak_postavke")}
+            _POSTAVKE_KES["ts"] = time.time()
+        except Exception:
+            pass
+    return _POSTAVKE_KES["v"]
+
+
+def postavi(kljuc, vrijednost):
+    """Upiši postavku (npr. ('ukljuceno','1'), ('zone','Apital=45.88,16.39,200'))."""
+    with _db() as c:
+        c.execute("INSERT INTO odlazak_postavke (kljuc, vrijednost) VALUES (?,?) "
+                  "ON CONFLICT(kljuc) DO UPDATE SET vrijednost=excluded.vrijednost",
+                  (kljuc, "" if vrijednost is None else str(vrijednost)))
+    _POSTAVKE_KES["ts"] = 0.0
+
+
 def _ukljuceno():
-    return os.getenv("WHATSAPP_ODLAZAK_ON", "").strip() == "1"
+    env = os.getenv("WHATSAPP_ODLAZAK_ON", "").strip()
+    if env:
+        return env == "1"
+    return str(postavke().get("ukljuceno") or "").strip() == "1"
 
 
 def _broj_env(ime, zadano, najmanje=0.0):
@@ -96,23 +136,31 @@ def _poll_sec():
 
 
 def _tihi_s():
-    return _broj_env("WHATSAPP_ODLAZAK_TIHI_MIN", 180) * 60.0
+    return _broj_env("WHATSAPP_ODLAZAK_TIHI_MIN", 120) * 60.0
 
 
 def _upit_valjan_s():
     return _broj_env("WHATSAPP_ODLAZAK_UPIT_SATI", 12) * 3600.0
 
 
+def _podsjetnik_s():
+    return _broj_env("WHATSAPP_ODLAZAK_PODSJETNIK_MIN", 5, 1) * 60.0
+
+
+def _rn_url():
+    return os.getenv("RN_JAVNI_URL", "https://bravel-radni-nalozi.fly.dev").rstrip("/")
+
+
 def _samo_gb():
-    raw = os.getenv("WHATSAPP_ODLAZAK_SAMO_GB", "")
+    raw = os.getenv("WHATSAPP_ODLAZAK_SAMO_GB", "") or str(postavke().get("samo_gb") or "")
     return {g.strip().lstrip("0") or g.strip()
             for g in raw.replace(";", ",").split(",") if g.strip()}
 
 
 def zone():
-    """Zadane baze + dodatne iz WHATSAPP_ODLAZAK_ZONE (isti naziv zamijeni zadanu)."""
+    """Zadane zone + dodatne iz WHATSAPP_ODLAZAK_ZONE (isti naziv zamijeni zadanu)."""
     po_imenu = {z["naziv"].lower(): dict(z) for z in ZADANE_ZONE}
-    raw = os.getenv("WHATSAPP_ODLAZAK_ZONE", "")
+    raw = str(postavke().get("zone") or "") + ";" + os.getenv("WHATSAPP_ODLAZAK_ZONE", "")
     for dio in raw.replace("\n", ";").split(";"):
         if "=" not in dio:
             continue
@@ -143,7 +191,7 @@ def _udaljenost_m(la1, lo1, la2, lo2):
 
 
 def zona_za(lat, lon, popis=None, rub=0.0):
-    """Naziv baze u kojoj je točka (radijus + `rub` metara), ili None."""
+    """Naziv zone u kojoj je točka (radijus + `rub` metara), ili None."""
     if lat is None or lon is None:
         return None
     for z in (popis if popis is not None else zone()):
@@ -152,14 +200,67 @@ def zona_za(lat, lon, popis=None, rub=0.0):
     return None
 
 
+# ==================== TEKSTOVI (hr / en) ====================
+
+T = {
+    "hr": {
+        "potvrdeno": "✅ Zabilježeno: kamion {k} vuče prikolicu {p}. Hvala!",
+        "bez": "✅ U redu, zabilježeno: kamion {k} vozi bez prikolice.{ostaje} Hvala!",
+        "ostaje": " Prikolica {p} ostaje na lokaciji {z}.",
+        "upisi_gb": "Upiši garažni broj prikolice koju vučeš (npr. 81) ili stisni „Javi Karthicku”.",
+        "gumb_koord": "Javi Karthicku",
+        "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
+        "svoj_kamion": "{k} je tvoj kamion. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
+        "nije_upisano": "⚠️ Prikolicu {p} nisam uspio zabilježiti (možda broj ne postoji). "
+                        "Provjeri broj i upiši ga ponovno.",
+        "nepoznato": "Odgovori gumbom ili upiši garažni broj prikolice (npr. 81) ili „bez prikolice”.",
+        "poziv": "Pozdrav {ime}, ovdje Bravel. Kamion {k} je krenuo s lokacije {z}. ",
+        "poziv_pitanje": "Ako vučeš prikolicu {p}, pritisni 1. Ako vučeš drugu prikolicu, pritisni 2. "
+                         "Ako voziš bez prikolice, pritisni 3.",
+        "poziv_nova": "Ako si prikopčao prikolicu, pritisni 2. Ako voziš bez prikolice, pritisni 3.",
+        "poziv_hvala": "Hvala, zabilježeno. Sretan put!",
+        "poziv_ponovi": "Nisam razumio odgovor.",
+    },
+    "en": {
+        "potvrdeno": "✅ Saved: truck {k} is pulling trailer {p}. Thank you!",
+        "bez": "✅ OK, saved: truck {k} is driving without a trailer.{ostaje} Thank you!",
+        "ostaje": " Trailer {p} stays at {z}.",
+        "upisi_gb": "Type the garage number of the trailer you are pulling (e.g. 81) or press “Tell Karthick”.",
+        "gumb_koord": "Tell Karthick",
+        "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
+        "svoj_kamion": "{k} is your truck. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
+        "nije_upisano": "⚠️ I could not save trailer {p} (maybe the number does not exist). "
+                        "Check the number and type it again.",
+        "nepoznato": "Answer with a button or type the trailer garage number (e.g. 81) or “no trailer”.",
+        "poziv": "Hello {ime}, this is Bravel. Truck {k} has left {z}. ",
+        "poziv_pitanje": "If you are pulling trailer {p}, press 1. If you are pulling a different trailer, "
+                         "press 2. If you are driving without a trailer, press 3.",
+        "poziv_nova": "If you coupled a trailer, press 2. If you are driving without a trailer, press 3.",
+        "poziv_hvala": "Thank you, saved. Have a safe trip!",
+        "poziv_ponovi": "I did not understand the answer.",
+    },
+}
+
+
+def _t(jezik, kljuc, **kw):
+    j = jezik if jezik in T else "hr"
+    return T[j][kljuc].format(**kw)
+
+
 # ==================== BAZA ====================
+
+_STUPCI = {   # dodani 08.12.2026. (nova verzija) — ALTER na postojećoj tablici
+    "ocekivana": "TEXT", "jezik": "TEXT", "poslano": "INTEGER", "zadnje": "REAL",
+    "faza": "TEXT", "token": "TEXT", "koord_ime": "TEXT", "koord_tel": "TEXT",
+}
+
 
 def _init_tablice():
     with _db() as c:
         c.execute("""
             CREATE TABLE IF NOT EXISTS odlazak_stanje (
                 gb          TEXT PRIMARY KEY,
-                zona        TEXT,     -- baza u kojoj je kamion zadnji put viđen (NULL = vani)
+                zona        TEXT,     -- zona u kojoj je kamion zadnji put viđen (NULL = vani)
                 zadnji_upit REAL      -- kad smo zadnji put pitali za ovaj kamion
             )
         """)
@@ -168,10 +269,15 @@ def _init_tablice():
                 broj   TEXT PRIMARY KEY,  -- vozačev telefon (385…)
                 gb     TEXT,             -- kamion koji je krenuo
                 vozac  TEXT,             -- ime vozača kojeg smo pitali
-                zona   TEXT,             -- s koje baze je krenuo
-                ts     REAL
+                zona   TEXT,             -- s koje zone je krenuo
+                ts     REAL              -- prva poruka
             )
         """)
+        c.execute("CREATE TABLE IF NOT EXISTS odlazak_postavke (kljuc TEXT PRIMARY KEY, vrijednost TEXT)")
+        postoje = {r[1] for r in c.execute("PRAGMA table_info(odlazak_upit)").fetchall()}
+        for ime, tip in _STUPCI.items():
+            if ime not in postoje:
+                c.execute(f"ALTER TABLE odlazak_upit ADD COLUMN {ime} {tip}")
 
 
 def _stanja():
@@ -188,25 +294,42 @@ def _spremi_stanje(gb, zona, zadnji_upit):
             (gb, zona, zadnji_upit))
 
 
-def _postavi_upit(broj, gb, vozac, zona):
+def _postavi_upit(broj, gb, vozac, zona, ocekivana, jezik, koord_ime, koord_tel):
+    now = time.time()
     with _db() as c:
+        c.execute("DELETE FROM odlazak_upit WHERE broj=?", (broj,))
         c.execute(
-            "INSERT INTO odlazak_upit (broj, gb, vozac, zona, ts) VALUES (?,?,?,?,?) "
-            "ON CONFLICT(broj) DO UPDATE SET gb=excluded.gb, vozac=excluded.vozac, "
-            "zona=excluded.zona, ts=excluded.ts",
-            (broj, gb, vozac, zona, time.time()))
+            "INSERT INTO odlazak_upit (broj, gb, vozac, zona, ts, ocekivana, jezik, poslano, zadnje, "
+            "faza, token, koord_ime, koord_tel) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (broj, gb, vozac, zona, now, ocekivana or "", jezik or "hr", 1, now, "pitano",
+             secrets.token_urlsafe(16), koord_ime or "", koord_tel or ""))
+
+
+def _azuriraj(broj, **polja):
+    if not polja:
+        return
+    with _db() as c:
+        c.execute("UPDATE odlazak_upit SET " + ", ".join(f"{k}=?" for k in polja) + " WHERE broj=?",
+                  (*polja.values(), broj))
 
 
 def _dohvati_upit(broj):
     with _db() as c:
-        r = c.execute("SELECT broj, gb, vozac, zona, ts FROM odlazak_upit WHERE broj=?",
-                      (broj,)).fetchone()
+        r = c.execute("SELECT * FROM odlazak_upit WHERE broj=?", (broj,)).fetchone()
     if not r:
         return None
-    if time.time() - (r["ts"] or 0) > _upit_valjan_s():
+    if time.time() - (r["ts"] or 0) > _upit_valjan_s() or (r["faza"] or "pitano") == "gotovo":
         _obrisi_upit(broj)
         return None
-    return r
+    return dict(r)
+
+
+def _upit_po_tokenu(token):
+    if not token:
+        return None
+    with _db() as c:
+        r = c.execute("SELECT * FROM odlazak_upit WHERE token=?", (str(token),)).fetchone()
+    return dict(r) if r else None
 
 
 def _obrisi_upit(broj):
@@ -219,17 +342,25 @@ def _fmt_gb(gb):
     return g if (not g or g.upper().startswith("GB")) else f"GB{g}"
 
 
+def _isti_gb(a, b):
+    return bool(a) and bool(b) and (str(a).strip().lstrip("0") or "0") == (str(b).strip().lstrip("0") or "0")
+
+
 # ==================== SCHEDULER ====================
 
 _zadnji_poll = 0.0
+_zadnji_podsjetnik = 0.0
 
 
 def tick():
     """Pozvati često (iz check_reminders). Ne blokira — teški dio ide u nit."""
-    global _zadnji_poll
+    global _zadnji_poll, _zadnji_podsjetnik
     if not _ukljuceno():
         return
     now = time.time()
+    if now - _zadnji_podsjetnik >= 30:
+        _zadnji_podsjetnik = now
+        threading.Thread(target=obradi_podsjetnike, daemon=True).start()
     if now - _zadnji_poll < _poll_sec():
         return
     _zadnji_poll = now
@@ -237,8 +368,8 @@ def tick():
 
 
 def obradi_ciklus(pozicije=None):
-    """Jedan prolaz: otkrij kamione koji su izašli iz baze i pitaj vozača za
-    prikolicu. Best-effort; nikad ne baca."""
+    """Jedan prolaz: otkrij kamione koji su izašli iz zone i pitaj vozača za prikolicu.
+    Best-effort; nikad ne baca."""
     if _db is None:
         return
     if pozicije is None:
@@ -265,13 +396,13 @@ def obradi_ciklus(pozicije=None):
             zadnji_upit = prosli["zadnji_upit"] if prosli else None
 
             if bila:
-                # Bio u bazi: je li još unutra (s histerezom, da rub ne okida)?
+                # Bio u zoni: je li još unutra (s histerezom, da rub ne okida)?
                 if zona_za(lat, lon, popis_zona, rub=_HISTEREZA_M):
                     sad = zona_za(lat, lon, popis_zona)
-                    if sad and sad != bila:          # prešao u drugu (blisku) bazu
+                    if sad and sad != bila:          # prešao u drugu (blisku) zonu
                         _spremi_stanje(gb, sad, zadnji_upit)
                     continue
-                # IZAŠAO iz baze.
+                # IZAŠAO iz zone.
                 if zadnji_upit is None or now - zadnji_upit >= tihi:
                     poslano = _posalji_upit(gb, bila)
                     _spremi_stanje(gb, None, now if poslano else zadnji_upit)
@@ -280,8 +411,8 @@ def obradi_ciklus(pozicije=None):
                     _spremi_stanje(gb, None, zadnji_upit)
                 continue
 
-            # Bio vani (ili prvi put viđen): ulazak u bazu samo zapamti.
-            # Prvi put viđen kamion izvan baze se ne pita (nismo vidjeli odlazak).
+            # Bio vani (ili prvi put viđen): ulazak u zonu samo zapamti.
+            # Prvi put viđen kamion izvan zone se ne pita (nismo vidjeli izlazak).
             sad = zona_za(lat, lon, popis_zona)
             if prosli is None or sad:
                 _spremi_stanje(gb, sad, zadnji_upit)
@@ -289,43 +420,174 @@ def obradi_ciklus(pozicije=None):
         monitoring.error("Odlazak: ciklus", source="wa_odlazak", exc=e)
 
 
+def _podaci_izlaza(gb):
+    """Flota OS: vozač, telefon, jezik, očekivana prikolica, koordinator. Rezerva za stariju
+    Flotu: zadnji vozač + WHATSAPP_DRIVERS."""
+    odg = _flota_get("/api/flota/izlaz-provjera", {"gb": gb}) or {}
+    if "pitaj" not in odg:
+        z = _flota_get("/api/flota/zadnji-vozac", {"gb": gb}) or {}
+        odg = {"vozac": z.get("vozac"), "pitaj": True, "jezik": "hr", "prikolica": None,
+               "koordinator": {}}
+    if odg.get("vozac") and not odg.get("telefon") and _telefon_za_ime:
+        odg["telefon"] = _telefon_za_ime(odg["vozac"])
+    return odg
+
+
+def _komponente(jezik, ime, gb, zona, prikolica):
+    par = [ime, _fmt_gb(gb), zona] + ([_fmt_gb(prikolica)] if prikolica else [])
+    return [{"type": "body", "parameters": [{"type": "text", "text": str(v)} for v in par]}]
+
+
+def _posalji_predlozak(broj, jezik, vozac, gb, zona, prikolica):
+    ime = vozac.split()[0] if vozac and vozac.split() else (vozac or "")
+    return whatsapp.send_template(
+        broj, PREDLOZAK if prikolica else PREDLOZAK_NOVA, "en" if jezik == "en" else "hr",
+        components=_komponente(jezik, ime, gb, zona, prikolica))
+
+
 def _posalji_upit(gb, zona):
-    """Zadnjem vozaču kamiona pošalji predložak. Vrati True ako je poslano."""
-    odg = _flota_get("/api/flota/zadnji-vozac", {"gb": gb}) or {}
+    """Vozaču kamiona pošalji provjeru prikolice. Vrati True ako je poslano."""
+    odg = _podaci_izlaza(gb)
+    if not odg.get("pitaj", True):
+        _log(f"GB{gb}: ne pitam ({odg.get('razlog') or 'Flota kaže ne'}).")
+        return False
     vozac = odg.get("vozac")
     if not vozac:
-        _log(f"GB{gb}: nema zadnjeg vozača (Flota OS) — preskačem.")
+        _log(f"GB{gb}: nema vozača (Flota OS) — preskačem.")
         return False
-    broj = _telefon_za_ime(vozac) if _telefon_za_ime else None
+    broj = "".join(ch for ch in str(odg.get("telefon") or "") if ch.isdigit())
     if not broj:
-        _log(f"GB{gb}: vozač nema WhatsApp broj (WHATSAPP_DRIVERS) — preskačem.")
+        _log(f"GB{gb}: vozač nema broj telefona (Flota imenik / kontakt) — preskačem.")
         return False
-    ime_kratko = vozac.split()[0] if vozac.split() else vozac
-    res = whatsapp.send_template(
-        broj, PREDLOZAK, "hr",
-        components=[{"type": "body", "parameters": [
-            {"type": "text", "text": ime_kratko},
-            {"type": "text", "text": _fmt_gb(gb)},
-            {"type": "text", "text": zona},
-        ]}])
+    jezik = "en" if odg.get("jezik") == "en" else "hr"
+    prikolica = str(odg.get("prikolica") or "").strip() or None
+    res = _posalji_predlozak(broj, jezik, vozac, gb, zona, prikolica)
     if res.get("ok"):
-        _postavi_upit(broj, gb, vozac, zona)
-        _log(f"GB{gb}: upit o prikolici poslan (odlazak s '{zona}').")
+        k = odg.get("koordinator") or {}
+        _postavi_upit(broj, str(gb), vozac, zona, prikolica, jezik, k.get("ime"), k.get("telefon"))
+        _log(f"GB{gb}: provjera prikolice poslana (izlazak s '{zona}', očekivana {prikolica or '—'}).")
         return True
-    _log(f"GB{gb}: slanje upita o prikolici nije uspjelo: {res.get('data')}")
+    _log(f"GB{gb}: slanje provjere prikolice nije uspjelo: {res.get('data')}")
     return False
+
+
+def obradi_podsjetnike():
+    """Bez odgovora: ponovi poruku svakih 5 min (ukupno 3), pa poziv / javi koordinatoru."""
+    if _db is None:
+        return
+    try:
+        with _db() as c:
+            redovi = [dict(r) for r in c.execute(
+                "SELECT * FROM odlazak_upit WHERE COALESCE(faza,'pitano') IN ('pitano','zvano')").fetchall()]
+        now = time.time()
+        korak = _podsjetnik_s()
+        for u in redovi:
+            if now - (u["ts"] or 0) > _upit_valjan_s():
+                _obrisi_upit(u["broj"])
+                continue
+            poslano = u.get("poslano") or 1
+            proslo = now - (u.get("zadnje") or u["ts"] or now)
+            if u.get("faza") == "zvano":
+                if proslo >= 2 * korak:          # poziv bez odgovora → javi koordinatoru
+                    _javi_koordinatoru(u, "no answer (WhatsApp ×3 + phone call)")
+                    _obrisi_upit(u["broj"])
+                continue
+            if proslo < korak:
+                continue
+            if poslano < _MAX_PORUKA:
+                res = _posalji_predlozak(u["broj"], u.get("jezik"), u["vozac"], u["gb"], u["zona"],
+                                         u.get("ocekivana") or None)
+                _azuriraj(u["broj"], poslano=poslano + 1, zadnje=now)
+                _log(f"GB{u['gb']}: podsjetnik {poslano + 1}/{_MAX_PORUKA} "
+                     f"{'poslan' if res.get('ok') else 'NIJE poslan'}.")
+                continue
+            # 3 poruke bez odgovora → poziv (ako je Twilio postavljen), inače koordinator.
+            if twilio_poziv.konfiguriran() and _nazovi(u):
+                _azuriraj(u["broj"], faza="zvano", zadnje=now)
+            else:
+                _javi_koordinatoru(u, "no answer (3 WhatsApp messages)")
+                _obrisi_upit(u["broj"])
+    except Exception as e:
+        monitoring.error("Odlazak: podsjetnici", source="wa_odlazak", exc=e)
+
+
+# ==================== POZIV (Twilio) ====================
+
+def _poziv_tekst(u):
+    j = u.get("jezik") or "hr"
+    ime = (u.get("vozac") or "").split()[0] if (u.get("vozac") or "").split() else ""
+    uvod = _t(j, "poziv", ime=ime, k=_gb_govor(u["gb"]), z=u["zona"])
+    if u.get("ocekivana"):
+        return uvod + _t(j, "poziv_pitanje", p=_gb_govor(u["ocekivana"]))
+    return uvod + _t(j, "poziv_nova")
+
+
+def _gb_govor(gb):
+    """„GB81” se glasom čita loše → „G B 81”."""
+    return "G B " + str(gb or "").strip().upper().removeprefix("GB")
+
+
+def _nazovi(u):
+    akcija = twilio_poziv.akcija_url(u["token"])
+    twiml = twilio_poziv.twiml_pitanje(u.get("jezik") or "hr", _poziv_tekst(u), akcija,
+                                       _t(u.get("jezik"), "poziv_ponovi"))
+    res = twilio_poziv.nazovi(u["broj"], twiml)
+    _log(f"GB{u['gb']}: poziv vozaču {'krenuo' if res.get('ok') else 'NIJE uspio'}.")
+    return res.get("ok")
+
+
+def twilio_odgovor(token, tipka):
+    """Vozač je na pozivu pritisnuo tipku → TwiML odgovor (tekst XML-a)."""
+    u = _upit_po_tokenu(token)
+    if not u:
+        return twilio_poziv.twiml_reci("hr", "Hvala.")
+    j = u.get("jezik") or "hr"
+    tipka = str(tipka or "").strip()[:1]
+    if tipka == "1" and u.get("ocekivana"):
+        _rijesi(u["broj"], u, "__DA__", kanal="poziv")
+    elif tipka == "2":
+        _javi_koordinatoru(u, "driver says: DIFFERENT trailer (phone call)")
+        _obrisi_upit(u["broj"])
+    elif tipka == "3":
+        _rijesi(u["broj"], u, "__BEZ__", kanal="poziv")
+    else:
+        return twilio_poziv.twiml_pitanje(j, _t(j, "poziv_ponovi") + " " + _poziv_tekst(u),
+                                          twilio_poziv.akcija_url(u["token"]), _t(j, "poziv_ponovi"))
+    return twilio_poziv.twiml_reci(j, _t(j, "poziv_hvala"))
+
+
+# ==================== KOORDINATOR (Karthick) ====================
+
+def _javi_koordinatoru(u, odgovor):
+    """Koordinator prikolica dobije poruku na engleskom s linkom na RN Prikapčanje."""
+    tel = "".join(ch for ch in str(u.get("koord_tel") or "") if ch.isdigit())
+    tekst_sustav = _fmt_gb(u.get("ocekivana")) if u.get("ocekivana") else "none"
+    if not tel:
+        _log(f"GB{u['gb']}: koordinator nema broj — ne mogu javiti ({odgovor}).")
+        monitoring.warning(f"Odlazak: koordinator prikolica nema broj (GB{u['gb']}, {odgovor})",
+                           source="wa_odlazak")
+        return False
+    res = whatsapp.send_template(tel, PREDLOZAK_KOORD, "en", components=[{
+        "type": "body", "parameters": [{"type": "text", "text": str(v)} for v in (
+            _fmt_gb(u["gb"]), u["zona"], u.get("vozac") or "?", tekst_sustav, odgovor,
+            f"{_rn_url()}/prikapcanje")]}])
+    _log(f"GB{u['gb']}: koordinatoru {'javljeno' if res.get('ok') else 'NIJE javljeno'} ({odgovor}).")
+    return bool(res.get("ok"))
 
 
 # ==================== ODGOVOR VOZAČA ====================
 
 _BEZ = {"bez prikolice", "bez", "nema", "nemam", "ništa", "nista", "-", "ne", "solo",
-        "bez prikolice.", "nijedna", "nijednu"}
+        "bez prikolice.", "nijedna", "nijednu", "no trailer", "without trailer", "none"}
+_DA = {"da", "yes", "da, prikopčao sam", "da prikopčao sam", "imam", "ok da"}
+_DRUGA = {"druga prikolica", "druga", "drugu", "other trailer", "different trailer", "other"}
+_KOORD = {"javi karthicku", "tell karthick", "karthick", "__koord__"}
 
 
 def parse_prikolica(tekst):
     """„81", „GB 81", „gb81", „prikolica 81" → '81'; inače None."""
     t = " ".join(str(tekst or "").lower().split())
-    for prefiks in ("prikolica", "prikolicu", "šlepa", "slepa", "šlepu", "slepu"):
+    for prefiks in ("prikolica", "prikolicu", "šlepa", "slepa", "šlepu", "slepu", "trailer"):
         if t.startswith(prefiks):
             t = t[len(prefiks):].strip()
     if t.startswith("gb"):
@@ -353,31 +615,42 @@ def _paljenje_ceka(frm):
         return False
 
 
-def lici_na_odgovor(frm, tekst):
-    """Upit o prikolici smije „pojesti" SAMO poruku koja liči na odgovor: garažni broj,
-    tablica ili „bez prikolice". Sve ostalo (potvrda paljenja, račun, pitanje…) ide
-    dalje normalno (tjedni pregled 07.12.2026.: prije je 12 h gutao SVE poruke)."""
-    low = " ".join(str(tekst or "").lower().split()).strip(" .!")
+def _norm(tekst):
+    return " ".join(str(tekst or "").lower().split()).strip(" .!")
+
+
+def lici_na_odgovor(frm, tekst, gumb=False):
+    """Upit o prikolici smije „pojesti" SAMO poruku koja liči na odgovor: gumb, garažni broj,
+    tablica, „da”/„druga”/„bez prikolice”. Sve ostalo ide dalje normalno (tjedni pregled
+    07.12.2026.). „Da”/„Ne” utipkani dok čeka i upit o PALJENJU pripadaju paljenju."""
+    low = _norm(tekst)
     if parse_prikolica(tekst) or _je_tablica(tekst):
         return True
-    if low in _BEZ:
-        # „ne" je i odgovor na upit o paljenju — tad ga prepusti paljenju.
-        return not (low == "ne" and _paljenje_ceka(frm))
+    if low in _DRUGA or low in _KOORD:
+        return True
+    if low in _DA or low in _BEZ:
+        if gumb:
+            return True
+        return not (low in ("da", "ne") and _paljenje_ceka(frm))
     return False
 
 
 def _tekst_poruke(msg):
+    """(tekst, je_gumb) ili (None, False) za sliku/dokument/…"""
     tip = msg.get("type")
     if tip == "button":
-        return (msg.get("button") or {}).get("text", "")
+        b = msg.get("button") or {}
+        return (b.get("text") or b.get("payload") or ""), True
     if tip == "interactive":
         inter = msg.get("interactive") or {}
-        return ((inter.get("button_reply") or {}).get("title")
-                or (inter.get("button_reply") or {}).get("id")
-                or (inter.get("list_reply") or {}).get("title") or "")
+        br = inter.get("button_reply") or {}
+        if br.get("id") == "prikolica_koord":
+            return "__koord__", True
+        return (br.get("title") or br.get("id")
+                or (inter.get("list_reply") or {}).get("title") or ""), True
     if tip == "text":
-        return (msg.get("text") or {}).get("body", "")
-    return None   # slika/dokument/… → nije odgovor
+        return (msg.get("text") or {}).get("body", ""), False
+    return None, False
 
 
 def obradi_odgovor(frm, ime, msg):
@@ -392,8 +665,8 @@ def obradi_odgovor(frm, ime, msg):
         return False
     if not upit:
         return False
-    tekst = _tekst_poruke(msg)
-    if tekst is None or not lici_na_odgovor(frm, tekst):
+    tekst, gumb = _tekst_poruke(msg)
+    if tekst is None or not lici_na_odgovor(frm, tekst, gumb):
         return False   # nije odgovor na upit — upit ostaje otvoren, poruka ide dalje
     try:
         _rijesi(frm, upit, tekst)
@@ -402,46 +675,84 @@ def obradi_odgovor(frm, ime, msg):
     return True
 
 
-def _rijesi(frm, upit, tekst):
-    gb, vozac, zona = upit["gb"], upit["vozac"], upit["zona"]
-    low = " ".join(str(tekst or "").lower().split()).strip(" .!")
-    prikolica = parse_prikolica(tekst)
+def _upisi(vrsta, prikolica, upit, lokacija=None, napomena=""):
+    telo = {"prikolica_gb": str(prikolica), "vrsta": vrsta, "kamion_gb": str(upit["gb"]),
+            "vozac": upit["vozac"], "napomena": napomena}
+    if lokacija:
+        telo["lokacija"] = lokacija
+    return (_flota_post("/api/flota/prikapcanje", telo) or {}).get("ok")
 
-    if prikolica and prikolica.lstrip("0") == str(gb).lstrip("0"):
-        whatsapp.send_text(frm, f"{_fmt_gb(gb)} je tvoj kamion. Upiši garažni broj "
-                                "PRIKOLICE koju vučeš (npr. 81) ili „bez prikolice”.")
+
+def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
+    gb, zona = upit["gb"], upit["zona"]
+    j = upit.get("jezik") or "hr"
+    ocek = (upit.get("ocekivana") or "").strip() or None
+    low = _norm(tekst)
+    prikolica = parse_prikolica(tekst)
+    javi = kanal == "WhatsApp"
+    napomena = f"{kanal}: vozač pri izlasku s lokacije {zona}"
+
+    def posalji(t):
+        if javi:
+            whatsapp.send_text(frm, t)
+
+    if low in _KOORD:
+        ok = _javi_koordinatoru(upit, "driver says: DIFFERENT trailer, needs check")
+        _obrisi_upit(frm)
+        posalji(_t(j, "javljeno") if ok else _t(j, "upisi_gb"))
+        return
+
+    if prikolica and _isti_gb(prikolica, gb):
+        posalji(_t(j, "svoj_kamion", k=_fmt_gb(gb)))
+        return
+
+    if low in _DA or tekst == "__DA__":
+        if not ocek:            # sustav ne zna koju → neka upiše broj
+            _azuriraj(frm, faza="ceka_gb")
+            if javi:
+                whatsapp.send_buttons(frm, _t(j, "upisi_gb"),
+                                      [("prikolica_koord", _t(j, "gumb_koord"))])
+            return
+        prikolica = ocek
+
+    if low in _DRUGA:
+        _azuriraj(frm, faza="ceka_gb")
+        whatsapp.send_buttons(frm, _t(j, "upisi_gb"), [("prikolica_koord", _t(j, "gumb_koord"))])
         return
 
     if prikolica:
-        odg = _flota_post("/api/flota/prikapcanje", {
-            "prikolica_gb": prikolica,
-            "vrsta": "prikaceno",
-            "kamion_gb": str(gb),
-            "vozac": vozac,
-            "napomena": f"WhatsApp: vozač pri odlasku s lokacije {zona}",
-        }) or {}
-        if odg.get("ok"):
+        # Druga prikolica od one koju sustav zna → stara ostaje na parkingu s kojeg je krenuo.
+        if ocek and not _isti_gb(ocek, prikolica):
+            _upisi("otkaceno", ocek, upit, lokacija=zona,
+                   napomena=f"{napomena} — vozač uzeo drugu prikolicu ({_fmt_gb(prikolica)})")
+        if _upisi("prikaceno", prikolica, upit, napomena=napomena):
             _obrisi_upit(frm)
             try:   # paljenje (#469) zna da kamion ima prikolicu → ne pita ga pri svakom paljenju
                 import whatsapp_paljenje
                 whatsapp_paljenje.zapamti_prikolicu(gb, prikolica)
             except Exception:
                 pass
-            whatsapp.send_text(frm, f"✅ Zabilježeno: kamion {_fmt_gb(gb)} vuče prikolicu "
-                                    f"{_fmt_gb(prikolica)}. Hvala!")
+            posalji(_t(j, "potvrdeno", k=_fmt_gb(gb), p=_fmt_gb(prikolica)))
         else:
-            _log(f"GB{gb}: upis prikolice nije uspio: {odg.get('greska') or odg}")
+            _log(f"GB{gb}: upis prikolice {prikolica} nije uspio.")
             monitoring.warning(f"Odlazak: upis prikolice GB{prikolica} na GB{gb} nije uspio",
                                source="wa_odlazak")
-            whatsapp.send_text(frm, f"⚠️ Prikolicu {_fmt_gb(prikolica)} nisam uspio zabilježiti "
-                                    "(možda broj ne postoji). Provjeri broj i upiši ga ponovno.")
+            posalji(_t(j, "nije_upisano", p=_fmt_gb(prikolica)))
         return
 
-    if low in _BEZ:
+    if low in _BEZ or tekst == "__BEZ__":
+        ostaje = ""
+        if ocek:
+            _upisi("otkaceno", ocek, upit, lokacija=zona, napomena=f"{napomena} — vozi bez prikolice")
+            ostaje = _t(j, "ostaje", p=_fmt_gb(ocek), z=zona)
         _obrisi_upit(frm)
-        whatsapp.send_text(frm, f"✅ U redu, zabilježeno: kamion {_fmt_gb(gb)} vozi bez prikolice. Hvala!")
+        try:
+            import whatsapp_paljenje
+            whatsapp_paljenje.zapamti_prikolicu(gb, None)
+        except Exception:
+            pass
+        posalji(_t(j, "bez", k=_fmt_gb(gb), ostaje=ostaje))
         _log(f"GB{gb}: vozač javio da vozi bez prikolice.")
         return
 
-    whatsapp.send_text(frm, "Upiši garažni broj prikolice koju vučeš (npr. 81), "
-                            "ili napiši „bez prikolice”.")
+    posalji(_t(j, "nepoznato"))

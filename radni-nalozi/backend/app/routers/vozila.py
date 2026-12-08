@@ -391,9 +391,10 @@ async def vozaci_izbor(_: Korisnik = Depends(prikapcanje_pristup)) -> dict:
 
 
 @router.put("/vozac-kamiona")
-async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(voditelj_ili_poslovodja)) -> dict:
+async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(prikapcanje_pristup)) -> dict:
     """Odabir vozača kamiona iz padajućeg izbornika → zaduženje u Flota OS-u (jedini izvor vozač ↔
-    kamion), s poviješću i autorom. Novi vozač zamjenjuje dosadašnjeg — privremenih nema (Toni
+    kamion), s poviješću i autorom. Smije svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom
+    bude Karthick upisivao koji vozač je na kojem kamionu”). Novi vozač zamjenjuje dosadašnjeg — privremenih nema (Toni
     08.12.2026.). 409 = vozač je već na drugom kamionu (treba potvrda: premjesti ili vozi oba)."""
     if podaci.vrsta not in ("stalno", "bez"):
         raise HTTPException(status_code=400, detail="Vrsta mora biti stalno ili bez")
@@ -446,6 +447,8 @@ def _trenutno(db: Session, zad: dict | None) -> list[dict]:
             "vozac": vozac,
             "vozac_izvor": izvor,
             "vozac_vrsta": fl.get("vrsta") if fl else None,
+            "vozac_promijenio": fl.get("promijenio") if fl else None,
+            "vozac_promijenjeno": fl.get("promijenjeno") if fl else None,
             "vozac_upisan": d.vozac,
             "vrijeme": d.vrijeme,
         })
