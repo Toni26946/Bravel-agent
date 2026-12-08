@@ -286,3 +286,42 @@ def test_ponisti_apross_broj_primke():
     assert p.apross_broj is None
     with pytest.raises(HTTPException):
         aross_ponisti_primku(99999, db=db, _=None)
+
+
+def test_storno_primka_ne_ide_u_apross_nego_se_oznaci(monkeypatch):
+    """Storno račun C.I.A.K. 3655-19-900, količina -1 (08.12.2026.): umjesto „Nema stavki"
+    jasna poruka; skladištar ga upiše ručno i označi obrađeno."""
+    import os
+    os.environ.setdefault("DATABASE_URL", "sqlite://")
+    from fastapi import HTTPException
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.database import Base
+    from app.models import Korisnik, Primka, Uloga
+    from app.routers.integracije import PrimkaIn, PrimkaStavkaIn, aross_posalji_primku
+    from app.routers.primke import storno_obradjeno
+    from app.schemas import PrimkaOut
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    db = sessionmaker(bind=eng, autoflush=False)()
+    k = Korisnik(ime="Sk", korisnicko_ime="sk", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(k); db.commit()
+    p = Primka(dobavljac="C.I.A.K. AUTO", broj_otpremnice="3655-19-900", kreirao_id=k.id,
+               stavke=[{"artikl": "IGNITION SWITCH (6055Z05-POL)", "kolicina": -1, "cijena": 50.4, "sifra": 123}])
+    obicna = Primka(dobavljac="FRENUM", broj_otpremnice="1-1", kreirao_id=k.id, stavke=[{"artikl": "X", "kolicina": 2}])
+    db.add_all([p, obicna]); db.commit()
+    assert p.je_storno and not obicna.je_storno
+    assert Primka(broj_otpremnice="ODOBRENJE 55", stavke=[]).je_storno
+    monkeypatch.setattr(aross, "konfigurirano", lambda db=None: True)
+    monkeypatch.setattr(aross, "kreiraj_primku", lambda *a, **kw: pytest.fail("storno ne smije u Apross"))
+    with pytest.raises(HTTPException) as e:
+        aross_posalji_primku(PrimkaIn(broj_primke="3655-19-900", sifra_dobavljaca=1, datum="2026-12-07",
+                                      sifra_skladista=2, primka_id=p.id,
+                                      stavke=[PrimkaStavkaIn(sifraArtikla=123, kolicina=-1, cijena=50.4)]), db=db, _=None)
+    assert e.value.status_code == 400 and "ručno" in e.value.detail
+    with pytest.raises(HTTPException):
+        storno_obradjeno(obicna.id, ponisti=False, korisnik=k, db=db)
+    out = PrimkaOut.model_validate(storno_obradjeno(p.id, ponisti=False, korisnik=k, db=db))
+    assert out.je_storno and out.storno_obradjen is not None and p.storno_obradio_id == k.id
+    storno_obradjeno(p.id, ponisti=True, korisnik=k, db=db)
+    assert p.storno_obradjen is None

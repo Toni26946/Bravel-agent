@@ -202,6 +202,11 @@ EN: dict[str, str] = {
     "Čitanje nije pronađeno — pošalji datoteku ponovno.": "Reading not found — send the file again.",
     "Podržani su Excel (.xlsx), CSV i PDF/slika.": "Supported: Excel (.xlsx), CSV and PDF/photo.",
     "Datoteku nije moguće pročitati.": "The file cannot be read.",
+    "Ova primka nije storno ni odobrenje.": "This goods receipt is not a cancellation or credit note.",
+    ("Storno / odobrenje (povrat robe) Apross ne prima kao primku — upiši ga u Apross ručno "
+     "kao povrat dobavljaču, pa ovdje klikni „Označi obrađeno”."):
+        ("Apross does not accept a cancellation / credit note (goods return) as a goods receipt — enter it "
+         "in Apross manually as a return to supplier, then click “Mark as processed” here."),
 }
 
 

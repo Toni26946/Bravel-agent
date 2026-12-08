@@ -533,10 +533,26 @@ class Primka(Base):
     # [{artikl, kolicina, jedinica, cijena, narucio_id, razduzenja:[{gb, kolicina}]}]
     stavke: Mapped[list | None] = mapped_column(JSON, nullable=True)
     apross_broj: Mapped[int | None] = mapped_column(Integer, nullable=True)  # ERP broj primke kad je poslana u Apross
+    # Storno / odobrenje (povrat robe dobavljaču): Apross API prima samo primke s pozitivnom
+    # količinom, pa skladištar povrat upiše u Apross ručno i ovdje označi da je obrađeno (08.12.2026.).
+    storno_obradjen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    storno_obradio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
     kreirao: Mapped["Korisnik"] = relationship(foreign_keys=[kreirao_id])
+
+    @property
+    def je_storno(self) -> bool:
+        """Storno račun / odobrenje / povrat: negativna količina ili riječ na dokumentu."""
+        for s in (self.stavke or []):
+            try:
+                if float(s.get("kolicina") or 0) < 0:
+                    return True
+            except (TypeError, ValueError, AttributeError):
+                continue
+        tekst = f"{self.broj_otpremnice or ''} {self.napomena or ''}".upper()
+        return any(r in tekst for r in ("STORNO", "ODOBRENJE", "POVRAT ROBE", "GUTSCHRIFT", "CREDIT NOTE"))
 
 
 # ---------------------------------------------------------------------------

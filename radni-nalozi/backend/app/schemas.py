@@ -794,6 +794,8 @@ class PrimkaOut(ORM):
     fotografije: list[str] | None = None
     stavke: list[PrimkaStavka] | None = None
     apross_broj: int | None = None
+    je_storno: bool = False
+    storno_obradjen: datetime | None = None
     kreirao: KorisnikOut | None = None
     kreiran: datetime
 
