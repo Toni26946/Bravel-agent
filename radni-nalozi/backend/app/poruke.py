@@ -88,6 +88,14 @@ PORUKE: dict[str, dict[str, str]] = {
         "en": "Working hours end in {min} min. Return to the workshop: {popis}.",
         "uk": "Робочий час закінчується через {min} хв. Поверни в майстерню: {popis}.",
     },
+    # --- kamere radione ne daju sliku (radiona_kamere.py) — poslovođi, push i WhatsApp ---
+    "push_kamere_stale_naslov": {"hr": "Kamere radione ne rade", "en": "Workshop cameras are down",
+                                 "uk": "Камери майстерні не працюють"},
+    "kamere_stale": {
+        "hr": "Kamere u radioni ne daju sliku od {od}. Provjeri je li laptop u radioni upaljen i spojen na internet.",
+        "en": "The workshop cameras have given no image since {od}. Check that the laptop in the workshop is on and connected to the internet.",
+        "uk": "Камери в майстерні не дають зображення з {od}. Перевір, чи ноутбук у майстерні увімкнений і підключений до інтернету.",
+    },
 }
 
 

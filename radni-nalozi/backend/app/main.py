@@ -182,6 +182,9 @@ async def lifespan(app: FastAPI):
     # Izdatnice: kad se nalog zatvori, neposlani dijelovi sami idu u Apross (02.12.2026.).
     from . import izdatnice_auto
     izd_task = asyncio.create_task(izdatnice_auto.petlja())
+    # Kamere radione ne daju sliku → poruka poslovođi u radno vrijeme (Toni 08.12.2026.).
+    from . import radiona_kamere
+    kamere_task = asyncio.create_task(radiona_kamere.petlja())
     log.info("Bravel Radni Nalozi backend spreman.")
     yield
     if flota_task:
@@ -194,6 +197,7 @@ async def lifespan(app: FastAPI):
     pregledi_task.cancel()
     pregledi_obav_task.cancel()
     izd_task.cancel()
+    kamere_task.cancel()
 
 
 # Bez javnih /docs, /redoc i /openapi.json — popis svih ruta ne treba biti javan.
