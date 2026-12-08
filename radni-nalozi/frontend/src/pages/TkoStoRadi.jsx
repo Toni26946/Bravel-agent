@@ -1,4 +1,5 @@
-import { useEffect, useState, Fragment } from 'react'
+import { useEffect, useRef, useState, Fragment } from 'react'
+import { useNavigate } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner } from '../ui'
@@ -21,6 +22,69 @@ const KORACI = {
 }
 
 const dvije = (n) => String(n).padStart(2, '0')
+
+// Popis stavki jednog koraka (Toni 08.12.2026.: „kad stisnem na korak, skroz dolje se pokaže… ružno").
+// Na mobitelu se otvara ODMAH ISPOD stisnute kućice (harmonika), na računalu ispod reda kućica + skok do njega.
+// Kartica stavke: GB (reg) · broj naloga · kvar · 👤 tko drži · koliko stoji (crveno ako kasni). Dodir → nalog.
+const PRVIH = 15
+function StavkePopis({ tok, k, t, kad, trajanje, onZatvori, dolje }) {
+  const nav = useNavigate()
+  const ref = useRef(null)
+  const [sve, setSve] = useState(false)
+  useEffect(() => {
+    // pomakni do popisa da se vidi (blok „nearest" — ne skače ako je već na ekranu)
+    const el = ref.current
+    if (el && el.offsetParent !== null) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [])
+  const stavke = k.stavke || []
+  const vidljive = sve ? stavke : stavke.slice(0, PRVIH)
+  const josNa = stavke.length < k.broj && (sve || PRVIH >= stavke.length)   // ostatak nije ni poslan
+  return (
+    <div ref={ref} className={`tko-popis ${dolje ? 'tko-popis-dolje' : 'tko-popis-inline'}`}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+        <b style={{ flex: 1, fontSize: 14 }}>{t(`TkoStoRadi.k.${tok.id}.${k.kljuc}`)} · {k.broj}</b>
+        <button className="btn mali sekund" onClick={onZatvori} aria-label={t('TkoStoRadi.zatvoriPopis')}>✕</button>
+      </div>
+      {stavke.length === 0 ? <p className="meta" style={{ margin: 0 }}>{k.broj ? t('TkoStoRadi.samoBroj') : t('TkoStoRadi.nistaNeCeka')}</p> : (
+        <>
+          {!k.zavrsni && <div className="meta" style={{ marginBottom: 6 }}>{t('TkoStoRadi.najstarijePrvo')}</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {[...vidljive].sort((a, b) => k.zavrsni ? 0 : (b.sati ?? -1) - (a.sati ?? -1)).map((s, i) => {
+              const kasni = s.kasni || (!k.zavrsni && s.sati != null && s.sati > (k.prag_sati || 1e9))
+              const vrijeme = k.zavrsni ? kad(s.od) : trajanje(s.sati)
+              const klik = s.nalog_id ? () => nav(`/nalozi/${s.nalog_id}`) : undefined
+              const naslov = s.gb ? `GB ${s.gb}` : s.opis
+              return (
+                <div key={i} className={`tko-stavka${kasni ? ' kasni' : ''}${klik ? ' klik' : ''}`} onClick={klik}
+                  role={klik ? 'link' : undefined} title={vrijeme ? t('TkoStoRadi.stoji', { v: vrijeme }) : undefined}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>
+                        {naslov}{s.gb && s.reg ? <span className="meta" style={{ fontWeight: 400 }}> ({s.reg})</span> : null}
+                      </div>
+                      {(s.broj || s.kvar) && (
+                        <div style={{ fontSize: 13.5, marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {s.broj && <span style={{ color: '#1976d2', fontWeight: 600 }}>{s.broj}</span>}
+                          {s.broj && s.kvar ? ' · ' : ''}{s.kvar}
+                        </div>
+                      )}
+                      {s.tko && <div className="meta" style={{ marginTop: 1 }}>👤 {s.tko}</div>}
+                    </div>
+                    {vrijeme && <span className={`tko-vrijeme${kasni ? ' kasni' : ''}`}>{kasni ? '⏳ ' : ''}{vrijeme}</span>}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          {!sve && stavke.length > PRVIH && (
+            <button className="btn mali sekund" style={{ marginTop: 8, width: '100%' }} onClick={() => setSve(true)}>{t('TkoStoRadi.prikaziSve', { n: stavke.length })}</button>
+          )}
+          {josNa && <p className="meta" style={{ margin: '6px 0 0' }}>{t('TkoStoRadi.josN', { n: k.broj - stavke.length })}</p>}
+        </>
+      )}
+    </div>
+  )
+}
 
 // Kartica osobe (vlasnik 08.12.2026., prijedlog D) — klik na osobu → njezin dan. Na mobitelu preko
 // cijelog ekrana. „otvori →" vodi na mjesto gdje se stavka rješava (RN ili Flota OS).
@@ -479,31 +543,15 @@ export default function TkoStoRadi() {
                                 </span>
                               )}
                             </span>
+                            <span className="tko-strelica-otv" aria-hidden="true">{akt ? '▴' : '▾'}</span>
                           </button>
+                          {akt && <StavkePopis key={'i' + kljuc} tok={tok} k={k} t={t} kad={kad} trajanje={trajanje} onZatvori={() => setOtvoren(null)} />}
                         </Fragment>
                       )
                     })}
                   </div>
                 )}
-                {otv && (
-                  <div style={{ marginTop: 10, borderLeft: '3px solid #1976d2', paddingLeft: 10 }}>
-                    <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>{t(`TkoStoRadi.k.${tok.id}.${otv.kljuc}`)} · {otv.broj}</div>
-                    {(otv.stavke || []).length === 0 ? <p className="meta">{otv.broj ? t('TkoStoRadi.samoBroj') : t('TkoStoRadi.nistaNeCeka')}</p> : (
-                      <div style={{ maxHeight: 320, overflowY: 'auto' }}>
-                        {otv.stavke.map((s, i) => {
-                          const kasni = s.kasni || (!otv.zavrsni && s.sati != null && s.sati > (otv.prag_sati || 1e9))
-                          return (
-                            <div key={i} style={{ display: 'flex', gap: 10, fontSize: 13, borderBottom: '1px solid var(--rub)', padding: '3px 0' }}>
-                              <span style={{ flex: 1 }}>{kasni ? '🔴 ' : ''}{s.opis}</span>
-                              <span className="meta" style={{ whiteSpace: 'nowrap', color: kasni ? '#d32f2f' : undefined }}>{otv.zavrsni ? kad(s.od) : trajanje(s.sati)}</span>
-                            </div>
-                          )
-                        })}
-                        {otv.broj > otv.stavke.length && <p className="meta">{t('TkoStoRadi.josN', { n: otv.broj - otv.stavke.length })}</p>}
-                      </div>
-                    )}
-                  </div>
-                )}
+                {otv && <StavkePopis key={'d' + otvoren} dolje tok={tok} k={otv} t={t} kad={kad} trajanje={trajanje} onZatvori={() => setOtvoren(null)} />}
               </div>
             )
           })}
