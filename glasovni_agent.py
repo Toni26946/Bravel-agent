@@ -283,6 +283,8 @@ def brza_odluka(tekst, s):
     if gb_reg and not _isti(gb_reg, s["gb"]):
         return ("da" if _isti(gb_reg, s.get("ocekivana")) else "druga", gb_reg)
     brojevi = [b for b in _BROJ.findall(low) if not _isti(b, s["gb"])]
+    if any(len(b) >= 4 for b in brojevi):
+        return None                                  # „zagreb 4570 FP” = dio tablice, ne GB → model
     if len(set(brojevi)) == 1:
         b = brojevi[0]
         if s.get("ocekivana") and _isti(b, s["ocekivana"]):
@@ -305,7 +307,8 @@ Pitali smo ga vuče li prikolicu. Iz njegovog odgovora (prepoznati govor, može 
 - "nejasno" = ne može se zaključiti (pitanje, šala, nešto drugo, nepotpuno)
 Brojeve izgovorene riječima pretvori u znamenke ("osamdeset jedan" → "81"). Broj kamiona NIJE broj prikolice.
 Ako je vozač rekao REGISTRACIJU (tablicu) prikolice, upiši je u "registracija" bez razmaka, velikim
-slovima; izgovorena slova pretvori u slova ("ze ge pet šest sedam osam ce de" → "ZG5678CD").
+slovima; izgovorena slova pretvori u slova ("ze ge pet šest sedam osam ce de" → "ZG5678CD"),
+izgovoreni grad u oznaku ("zagreb 4570 ef pe" → "ZG4570FP", "varaždin" → "VŽ").
 Samo "ne" bez ičega drugog znači "druga" bez broja.
 Odgovori SAMO JSON-om: {"odluka": "da|druga|bez|nejasno", "prikolica": "97" ili null, "registracija": "ZG5678CD" ili null}"""
 
@@ -318,7 +321,8 @@ def _model_odluka(tekst, s):
         pitanje = (f"Kamion: {_br(s['gb'])}. Spomenuta prikolica: {_br(s.get('ocekivana')) or 'nijedna'}.\n"
                    f"Zadnje pitanje: {s['razgovor'][-1]['tekst'] if s['razgovor'] else _pozdrav(s)}\n"
                    f"Vozačev odgovor: {tekst}")
-        r = c.messages.create(model=os.getenv("GLAS_MODEL", "claude-haiku-5-5"), max_tokens=60,
+        # Haiku 5.5 prvo razmišlja (~300 tokena) — s max_tokens=60 je vraćao PRAZAN odgovor
+        r = c.messages.create(model=os.getenv("GLAS_MODEL", "claude-haiku-5-5"), max_tokens=800,
                               system=_SUSTAV, messages=[{"role": "user", "content": pitanje}])
         txt = "".join(getattr(b, "text", "") for b in r.content)
         m = re.search(r"\{.*\}", txt, re.S)
