@@ -2228,7 +2228,8 @@ _WA_PREDLOSCI_DEF = [
     # Izlazak s parkinga/radione → provjera prikolice gumbima (whatsapp_odlazak.py, Toni 08.12.2026.).
     {"name": "prikolica_izlaz", "category": "UTILITY", "language": "hr", "components": [
         {"type": "BODY",
-         "text": "Bok {{1}}, kamion {{2}} je krenuo s lokacije {{3}}. Imaš prikopčanu prikolicu {{4}}?",
+         "text": "Bok {{1}}, kamion {{2}} je krenuo s lokacije {{3}}. Je li prikolica {{4}} prikopčana "
+                 "na tvoj kamion?",
          "example": {"body_text": [["Ivan", "GB363", "Radiona", "GB81"]]}},
         {"type": "BUTTONS", "buttons": [
             {"type": "QUICK_REPLY", "text": "Da"},
