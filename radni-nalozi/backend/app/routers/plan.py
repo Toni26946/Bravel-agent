@@ -266,8 +266,6 @@ def _zadnji_vozaci(db: Session, nalozi, reg_map: dict) -> dict:
 @router.get("")
 def plan(_: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     from .dispecer import radi_na as _radi_na
-    if _hitne_u_prioritete(db):   # hitna vozila izvan liste prioriteta → na listu (08.12.2026.)
-        db.commit()
     nalozi = db.query(Nalog).options(*nalog_eager()).filter(Nalog.status.in_(_AKTIVNI)).all()
     nalozi = [n for n in nalozi if _gb(n) not in _SKRIVENI_GB]   # bez internih (RADIONA)
     nalozi.sort(key=lambda n: (
@@ -836,6 +834,9 @@ def _postavi_hitno(db: Session, n: Nalog, hitno: bool, na_listu: bool) -> None:
         ids = _lista_ids(db)
         ids += [i for i in grupa if i not in ids]
         _postavi_listu(db, ids)
+    if na_listu:
+        db.flush()
+        _hitne_u_prioritete(db)   # i ranije označena hitna vozila izvan liste → na listu
     _slozi_prioritete(db)
 
 
