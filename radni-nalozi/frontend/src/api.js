@@ -495,8 +495,6 @@ export const api = {
 
   // 👥 Tko što radi — izračun je u Flota OS-u, ovdje samo prikaz (svi prijavljeni)
   tkoStoRadi: (osvjezi = false) => zahtjev('/tko-sto-radi' + (osvjezi ? '?osvjezi=1' : '')),
-  // „Tonijevi zadaci — Bravel" — backend ga daje SAMO Toniju i tati (ostalima 403)
-  tonijeviZadaci: (osvjezi = false) => zahtjev('/tko-sto-radi/tonijevi-zadaci' + (osvjezi ? '?osvjezi=1' : '')),
 
   // Push
   pushKljuc: () => zahtjev('/push/kljuc'),

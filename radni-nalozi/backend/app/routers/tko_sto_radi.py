@@ -30,30 +30,6 @@ def sirovo(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depend
     return aktivnost.izracunaj(db)
 
 
-def smije_tonijeve_zadatke(k: Korisnik) -> bool:
-    """„Tonijevi zadaci — Bravel" vide SAMO Toni i tata (config: korisnička imena ili puno ime)."""
-    imena = {x.strip().lower() for x in settings.tonijevi_zadaci_korisnici.split(",") if x.strip()}
-    puna = {" ".join(x.split()).lower() for x in settings.tonijevi_zadaci_imena.split(",") if x.strip()}
-    return bool(k and k.aktivan and ((k.korisnicko_ime or "").lower() in imena
-                                     or " ".join((k.ime or "").split()).lower() in puna))
-
-
-@router.get("/tko-sto-radi/tonijevi-zadaci")
-async def tonijevi_zadaci(osvjezi: bool = False, korisnik: Korisnik = Depends(trenutni_korisnik)) -> dict:
-    if not smije_tonijeve_zadatke(korisnik):
-        raise HTTPException(status_code=403, detail="Nemate ovlasti")
-    if not settings.flota_service_key:
-        raise HTTPException(status_code=503, detail="Veza s Flota OS-om nije postavljena")
-    try:
-        async with httpx.AsyncClient(base_url=settings.flota_api_base, timeout=25) as c:
-            r = await c.get("/api/tko-sto-radi/tonijevi-zadaci", params={"osvjezi": "true"} if osvjezi else None,
-                            headers={"X-Service-Key": settings.flota_service_key, "X-Za-Korisnika": "ok"})
-        r.raise_for_status()
-        return r.json()
-    except Exception:  # noqa: BLE001
-        raise HTTPException(status_code=503, detail="Flota OS trenutno nije dostupan")
-
-
 @router.get("/tko-sto-radi")
 async def pregled(osvjezi: bool = False, _: Korisnik = Depends(trenutni_korisnik)) -> dict:
     if not osvjezi and _KES["d"] is not None and time.time() - _KES["t"] < _KES_S:

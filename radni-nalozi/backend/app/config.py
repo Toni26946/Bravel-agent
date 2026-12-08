@@ -100,10 +100,6 @@ class Settings(BaseSettings):
     # AI Poslovođa — vidljiva SAMO ovom korisničkom imenu (dok nije spremno za sve).
     # Prazno = fallback na voditelja (da se ne zaključa).
     ai_poslovodja_user: str = "toni"
-    # 👥 Tko što radi → „Tonijevi zadaci — Bravel" (08.12.2026.): vide SAMO Toni i tata (Velimir Jendriš).
-    # Korisnička imena (zarezom) ILI puno ime računa; provjera je na backendu.
-    tonijevi_zadaci_korisnici: str = "toni"
-    tonijevi_zadaci_imena: str = "Velimir Jendriš"
     # Lozinka za seed račun vlasnika (fly secret VLASNIK_LOZINKA) — samo ako račun
     # treba tek kreirati. Ako prazno — privremena. Postojeći račun se ne dira.
     vlasnik_lozinka: str = ""

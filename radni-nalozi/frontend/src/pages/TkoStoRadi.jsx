@@ -186,13 +186,11 @@ export default function TkoStoRadi() {
   const [ucitava, setUcitava] = useState(false)
   const [otvoren, setOtvoren] = useState(null)
   const [clanovi, setClanovi] = useState(false)
-  const [tz, setTz] = useState(null)   // Tonijevi zadaci — samo Toni i tata (ostalima backend vrati 403)
   const [osobaId, setOsobaId] = useState(null)   // otvorena kartica osobe
 
   const ucitaj = async (osvjezi = false) => {
     setUcitava(true)
     try { setD(await api.tkoStoRadi(osvjezi)); setGreska('') } catch (e) { setGreska(e.message) }
-    try { setTz(await api.tonijeviZadaci(osvjezi)) } catch (e) { if (e.status === 403) setTz(null) }
     setUcitava(false)
   }
   useEffect(() => {
@@ -271,31 +269,6 @@ export default function TkoStoRadi() {
           {cip(z.radi || 0, t('TkoStoRadi.zRadi'), BOJA.radi)}
           {(z.odsutan || 0) + (z.ostalo || 0) > 0 && cip((z.odsutan || 0) + (z.ostalo || 0), t('TkoStoRadi.zOstalo'), BOJA.sivo)}
           <div className="meta" style={{ width: '100%' }}>{t('TkoStoRadi.stanje', { v: kad(d.sada) })}</div>
-        </div>
-      )}
-
-      {tz && (
-        <div className="karta">
-          <h3>{t('TkoStoRadi.tzNaslov')}</h3>
-          <p className="meta">{t('TkoStoRadi.tzOpis')}{tz.zastarjelo ? ' · ' + t('TkoStoRadi.tzZastarjelo') : ''}</p>
-          {!tz.dostupno ? <p className="meta">{t('TkoStoRadi.tzNedostupno')}</p> : (
-            <div className="tko-tz">
-              {[['radi', '#ed6c02'], ['napravljeno', '#2e7d32'], ['treba', '#1976d2']].map(([k, boja]) => (
-                <div key={k} style={{ border: `1px solid ${boja}55`, borderTop: `3px solid ${boja}`, borderRadius: 10, padding: '8px 10px' }}>
-                  <div style={{ fontWeight: 700, color: boja, marginBottom: 6 }}>{t('TkoStoRadi.tz.' + k)} · {(tz[k] || []).length}</div>
-                  {(tz[k] || []).length === 0 && <p className="meta">—</p>}
-                  <div style={{ maxHeight: 340, overflowY: 'auto' }}>
-                    {(tz[k] || []).map((x, i) => (
-                      <div key={i} style={{ fontSize: 13.5, borderBottom: '1px solid var(--rub)', padding: '4px 0' }}>
-                        <div>{x.tekst}</div>
-                        <div className="meta" style={{ color: '#1976d2' }}>👤 {x.tko}{x.projekt ? ' · ' + x.projekt : ''}{x.kada ? ' · ' + kad(x.kada) : ''}</div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
