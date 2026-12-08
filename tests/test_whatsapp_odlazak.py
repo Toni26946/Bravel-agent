@@ -99,7 +99,10 @@ class TestOdlazak(unittest.TestCase):
         args, kw = self.poslano[0]
         self.assertEqual((args[1], args[2]), (wo.PREDLOZAK, "hr"))
         vrijednosti = [p["text"] for p in kw["components"][0]["parameters"]]
-        self.assertEqual(vrijednosti, ["Ivan", "GB363", "Radiona", "GB81"])
+        # vozaču bez „GB” (Toni 08.12.2026.: „kamion 363”, „prikolica 81”)
+        self.assertEqual(vrijednosti, ["Ivan", "363", "Radiona", "81"])
+        wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da"))
+        self.assertTrue(self.tekstovi and "GB" not in self.tekstovi[-1], self.tekstovi)
 
     def test_bez_prikolice_u_sustavu_i_engleski(self):
         self.izlaz.update(prikolica=None, jezik="en")
@@ -132,7 +135,7 @@ class TestOdlazak(unittest.TestCase):
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da")))
         self.assertEqual(self._upisi(), [("prikaceno", "81", None)])
         self.assertEqual(self.postovi[0][1]["vozac"], "Ivan Horvat")
-        self.assertIn("GB81", self.tekstovi[-1])
+        self.assertIn("prikolicu 81", self.tekstovi[-1])
         self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", _txt("82")))   # upit zatvoren
 
     def test_druga_pa_broj_otkaci_staru_na_parkingu(self):

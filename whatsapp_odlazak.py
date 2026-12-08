@@ -216,7 +216,7 @@ T = {
         "upisi_gb": "Upiši garažni broj prikolice koju vučeš (npr. 81) ili stisni „Javi Karthicku”.",
         "gumb_koord": "Javi Karthicku",
         "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
-        "svoj_kamion": "{k} je tvoj kamion. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
+        "svoj_kamion": "{k} je broj tvog kamiona. Upiši garažni broj PRIKOLICE (npr. 81) ili „bez prikolice”.",
         "nije_upisano": "⚠️ Prikolicu {p} nisam uspio zabilježiti (možda broj ne postoji). "
                         "Provjeri broj i upiši ga ponovno.",
         "nepoznato": "Odgovori gumbom ili upiši garažni broj prikolice (npr. 81) ili „bez prikolice”.",
@@ -231,7 +231,7 @@ T = {
         "upisi_gb": "Type the garage number of the trailer you are pulling (e.g. 81) or press “Tell Karthick”.",
         "gumb_koord": "Tell Karthick",
         "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
-        "svoj_kamion": "{k} is your truck. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
+        "svoj_kamion": "{k} is your truck number. Type the garage number of the TRAILER (e.g. 81) or “no trailer”.",
         "nije_upisano": "⚠️ I could not save trailer {p} (maybe the number does not exist). "
                         "Check the number and type it again.",
         "nepoznato": "Answer with a button or type the trailer garage number (e.g. 81) or “no trailer”.",
@@ -337,8 +337,15 @@ def _obrisi_upit(broj):
 
 
 def _fmt_gb(gb):
+    """„GB81” — samo za Karthicka i napomene u RN-u."""
     g = str(gb or "").strip()
     return g if (not g or g.upper().startswith("GB")) else f"GB{g}"
+
+
+def _br(gb):
+    """Broj vozila u porukama VOZAČU je bez „GB” (Toni 08.12.2026.: „kamion 363”, „prikolica 81”)."""
+    g = str(gb or "").strip()
+    return g[2:].strip() if g.upper().startswith("GB") else g
 
 
 def _isti_gb(a, b):
@@ -433,7 +440,7 @@ def _podaci_izlaza(gb):
 
 
 def _komponente(jezik, ime, gb, zona, prikolica):
-    par = [ime, _fmt_gb(gb), zona] + ([_fmt_gb(prikolica)] if prikolica else [])
+    par = [ime, _br(gb), zona] + ([_br(prikolica)] if prikolica else [])
     return [{"type": "body", "parameters": [{"type": "text", "text": str(v)} for v in par]}]
 
 
@@ -686,7 +693,7 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
         return
 
     if prikolica and _isti_gb(prikolica, gb):
-        posalji(_t(j, "svoj_kamion", k=_fmt_gb(gb)))
+        posalji(_t(j, "svoj_kamion", k=_br(gb)))
         return
 
     if low in _DA or tekst == "__DA__":
@@ -715,26 +722,26 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
                 whatsapp_paljenje.zapamti_prikolicu(gb, prikolica)
             except Exception:
                 pass
-            posalji(_t(j, "potvrdeno", k=_fmt_gb(gb), p=_fmt_gb(prikolica)))
+            posalji(_t(j, "potvrdeno", k=_br(gb), p=_br(prikolica)))
         else:
             _log(f"GB{gb}: upis prikolice {prikolica} nije uspio.")
             monitoring.warning(f"Odlazak: upis prikolice GB{prikolica} na GB{gb} nije uspio",
                                source="wa_odlazak")
-            posalji(_t(j, "nije_upisano", p=_fmt_gb(prikolica)))
+            posalji(_t(j, "nije_upisano", p=_br(prikolica)))
         return
 
     if low in _BEZ or tekst == "__BEZ__":
         ostaje = ""
         if ocek:
             _upisi("otkaceno", ocek, upit, lokacija=zona, napomena=f"{napomena} — vozi bez prikolice")
-            ostaje = _t(j, "ostaje", p=_fmt_gb(ocek), z=zona)
+            ostaje = _t(j, "ostaje", p=_br(ocek), z=zona)
         _obrisi_upit(frm)
         try:
             import whatsapp_paljenje
             whatsapp_paljenje.zapamti_prikolicu(gb, None)
         except Exception:
             pass
-        posalji(_t(j, "bez", k=_fmt_gb(gb), ostaje=ostaje))
+        posalji(_t(j, "bez", k=_br(gb), ostaje=ostaje))
         _log(f"GB{gb}: vozač javio da vozi bez prikolice.")
         return
 
