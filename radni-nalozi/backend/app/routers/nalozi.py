@@ -1164,6 +1164,23 @@ def _pokreni_radnicke_mjerace(z: Zadatak, rids=None) -> None:
             zr.zapoceto = sad
 
 
+def zaustavi_samo_radnike(z: Zadatak, rids) -> None:
+    """Zaustavi mjerač SAMO zadanim radnicima na zadatku (čuva vrijeme). Ako nakon toga
+    nikome od dodijeljenih mjerač više ne teče, zaustavi i cijeli zadatak. Kolegi koji
+    i dalje radi mjerač NE staje (Ankudy + Antony, GB 499, 08.12.2026.: Antony krenuo
+    drugi posao → Ankudyju je stao mjerač, plan „Čeka potvrdu", a on je i dalje radio)."""
+    rids = set(rids)
+    sad = datetime.now(timezone.utc)
+    for zr in z.vremena:
+        if zr.radnik_id in rids and zr.zapoceto:
+            zr.utroseno_sek = int(zr.utroseno_sek or 0) + max(
+                0, int((sad - _aware(zr.zapoceto)).total_seconds()))
+            zr.zapoceto = None
+    aktivni = {r.id for r in z.radnici}
+    if not any(zr.zapoceto and zr.radnik_id in aktivni for zr in z.vremena):
+        _zaustavi_mjerac(z)
+
+
 def _zaustavi_mjerac(z: Zadatak) -> None:
     """Ako mjerač radi, pribroji proteklo vrijeme i zaustavi ga (+ po radniku)."""
     if z.zapoceto:
@@ -1273,11 +1290,14 @@ def _odjavi_iz_drugih(db: Session, z: Zadatak) -> None:
             _uskladi_radnicke_mjerace(d)  # zadatak i dalje radi — zaustavi samo otišle radnike
 
 
-def _zaustavi_druge_mjerace(db: Session, z: Zadatak) -> None:
+def _zaustavi_druge_mjerace(db: Session, z: Zadatak, samo_rids=None) -> None:
     """Zaustavi SAMO pokrenute mjerače radnika ovog zadatka na DRUGIM zadacima,
     ali IM ZADRŽI dodjelu (red čekanja ostaje). Radnik fizički radi jedno, no
-    zadaci koji ga čekaju ostaju dodijeljeni (dispečerov red)."""
+    zadaci koji ga čekaju ostaju dodijeljeni (dispečerov red).
+    `samo_rids` → samo ti radnici (onaj tko je stisnuo Počinjem), ne i kolege."""
     rids = {r.id for r in z.radnici}
+    if samo_rids is not None:
+        rids &= set(samo_rids)
     if not rids:
         return
     # Bez SQL `DISTINCT` (Postgres ne zna usporediti JSON stupac dijelovi_foto) →
@@ -1291,7 +1311,9 @@ def _zaustavi_druge_mjerace(db: Session, z: Zadatak) -> None:
     )
     drugi = list({d.id: d for d in rows}.values())
     for d in drugi:
-        _zaustavi_mjerac(d)   # akumulira vrijeme i zaustavi, ali zadrži radnike
+        # Zaustavi samo NJIHOVE mjerače (zadrži dodjelu); kolega koji na tom zadatku
+        # i dalje radi nastavlja — cijeli zadatak staje tek kad nikome ne teče.
+        zaustavi_samo_radnike(d, rids)
 
 
 def _pokreni_mjerac(db: Session, z: Zadatak, odjavi_druge: bool = True,
@@ -1308,8 +1330,11 @@ def _pokreni_mjerac(db: Session, z: Zadatak, odjavi_druge: bool = True,
         if odjavi_druge:
             _odjavi_iz_drugih(db, z)
         else:
-            _zaustavi_druge_mjerace(db, z)
+            _zaustavi_druge_mjerace(db, z, None if radnik_id is None else [radnik_id])
         z.zapoceto = datetime.now(timezone.utc)
+    elif radnik_id is not None and not odjavi_druge:
+        # Pridružuje se kolegi na zadatku koji već teče → i njemu stanu drugi mjerači.
+        _zaustavi_druge_mjerace(db, z, [radnik_id])
     _uskladi_radnicke_mjerace(z)   # osigura zapise + reconcilea (bez auto-starta)
     _pokreni_radnicke_mjerace(z, None if radnik_id is None else [radnik_id])
 

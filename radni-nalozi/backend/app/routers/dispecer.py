@@ -32,7 +32,8 @@ from ..models import (Fotografija, Korisnik, MehanicarLink, Nalog, NormaPosla, O
 from ..poruke import jezik_od, normaliziraj, tekst
 from ..push import obavijesti_korisnika, obavijesti_ulogu
 from .nalozi import (_auto_status_naloga, _pokreni_mjerac, _svi_radnici_gotovi, _zatvori_kao_nije_gotovo,
-                     _zaustavi_mjerac, _zavrsi_radnika, dio_zavrsen, nalog_eager, servis_odradjen)
+                     _zaustavi_mjerac, _zavrsi_radnika, dio_zavrsen, nalog_eager, servis_odradjen,
+                     zaustavi_samo_radnike)
 from .plan import _AKTIVNI, _SKRIVENI_GB, _gb, _plan_status
 
 log = logging.getLogger("dispecer")
@@ -628,6 +629,15 @@ def _pripremi_sljedeci(db: Session, radnik: Korisnik) -> None:
     db.commit()
 
 
+def _pauziraj_za_radnika(z: Zadatak, rid: int) -> None:
+    """„Nije gotovo" / kraj smjene za JEDNOG mehaničara: ako kolega na istoj operaciji
+    i dalje radi, stane samo njegov mjerač (kolegi ne); inače se zadatak pauzira cijeli."""
+    if any(radi_na(z, r.id) for r in z.radnici if r.id != rid):
+        zaustavi_samo_radnike(z, [rid])
+    else:
+        _zatvori_kao_nije_gotovo(z)
+
+
 def _nedovrseni_iza_hitnih(z: Zadatak, nz: Zadatak, preostali: list) -> None:
     """„Nije gotovo": nedovršeni zadatak ostaje mehaničaru u redu — iza HITNIH, a ispred
     svih ostalih (prvi sljedeći čim završi zadatak koji mu se upravo pokazao).
@@ -776,7 +786,7 @@ def z_nije_gotovo(token: str, p: UredjajIn, db: Session = Depends(get_db)):
         db.commit()
         return {"nema": True, "ime": link.radnik.ime, "opci_radovi": OPCI_RADOVI}
     z = red[0][2]
-    _zatvori_kao_nije_gotovo(z)    # zabilježi vrijeme i zaustavi (ostaje u pauzi)
+    _pauziraj_za_radnika(z, link.radnik.id)   # zabilježi vrijeme i zaustavi (ostaje u pauzi)
     db.flush()
     _auto_status_naloga(db, z.operacija.nalog, link.radnik)
     db.commit()
@@ -838,7 +848,7 @@ def z_smjena(token: str, p: SmjenaIn, db: Session = Depends(get_db)):
             zavrseno += 1
         elif radi_na(z, rid) or (not z.zapoceto and (z.utroseno_sek or 0) > 0):   # tuđi mjerač ne diraj
             # „⏸ Nije gotovo" / gotov za danas → pokrenuti ostaju nedovršeni (pauza, čuvaju vrijeme)
-            _zatvori_kao_nije_gotovo(z)
+            _pauziraj_za_radnika(z, rid)
             _auto_status_naloga(db, z.operacija.nalog, link.radnik)
             zatvoreno += 1
     db.commit()
