@@ -286,6 +286,36 @@ class PovijestPregleda(Base):
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
+class MichelinUgovor(Base):
+    """🛞 Michelin ugovor za gume po vozilu (GB). Toni 08.12.2026.: evidencija je PREBAČENA iz
+    Flota OS-a u Radne naloge — RN je glavni izvor (Vozila → Michelin ugovor), Flota ga čita odavde.
+    `gb` je bez vodećih nula („045" → „45"), kao u Floti."""
+    __tablename__ = "michelin_ugovor"
+
+    gb: Mapped[str] = mapped_column(String(40), primary_key=True)
+    ugovor: Mapped[bool | None] = mapped_column(Boolean, nullable=True)   # True DA · False NE · None neoznačeno
+    broj: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    od: Mapped[date | None] = mapped_column(Date, nullable=True)
+    do: Mapped[date | None] = mapped_column(Date, nullable=True)
+    napomena: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    autor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
+class MichelinPovijest(Base):
+    """Svaka promjena Michelin zapisa (staro → novo kao JSON, tko, kada, otkud: „ekran" ili
+    „Flota OS (prijenos …)" za povijest prenesenu iz Flote)."""
+    __tablename__ = "michelin_povijest"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    gb: Mapped[str] = mapped_column(String(40), index=True)
+    staro: Mapped[str | None] = mapped_column(Text, nullable=True)
+    novo: Mapped[str | None] = mapped_column(Text, nullable=True)
+    autor: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    izvor: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 # ---------------------------------------------------------------------------
 # Prijava kvara (vozač)
 # ---------------------------------------------------------------------------

@@ -10,13 +10,14 @@ import re
 
 from ..storage import obrisi_sliku, spremi_sliku
 
-from .. import flota, zadnji_vozaci
+from .. import flota, michelin, zadnji_vozaci
 from ..config import settings
 from ..auth import trenutni_korisnik, zahtijevaj_uloge
 from ..database import get_db
 from ..models import (
     DnevnikPrikapcanja,
     Korisnik,
+    MichelinUgovor,
     Nalog,
     Parking,
     PovijestPregleda,
@@ -596,12 +597,12 @@ def pregledi(
     # Vozač uz vozilo = živi zadnji vozač iz Flote (isti kao na ostalim ekranima), NE stari
     # jednokratni uvoz iz GS-a u registru — ondje su bili vozači koji više ne rade (#463).
     zivi = zadnji_vozaci.za_gbove(db, [r.gb for r in redovi], {r.gb: r for r in redovi})
-    mich = flota.michelin_mapa()
+    mich = michelin.mapa(db)
     out = []
     for r in redovi:
         o = RegistarVozilaOut.model_validate(r)
         o.vozac = zivi.get(r.gb)
-        o.michelin = mich.get(r.gb)
+        o.michelin = michelin.za_gb(mich, r.gb)
         out.append(o)
     return out
 
@@ -640,7 +641,7 @@ def pregledi_vozila(
     if r is None:
         return None
     o = RegistarVozilaOut.model_validate(r)
-    o.michelin = flota.michelin_mapa().get(r.gb)   # 🛞 Michelin ugovor iz Flote (keš popisa)
+    o.michelin = michelin.za_gb(michelin.mapa(db), r.gb)   # 🛞 Michelin ugovor (RN je izvor)
     return o
 
 
@@ -681,6 +682,86 @@ def pregledi_povijest(
               .limit(200).all())
     return [PovijestPregledaOut(polje=p.polje, staro=p.staro, novo=p.novo, izvor=p.izvor,
                                 korisnik=ime, kreiran=p.kreiran) for p, ime in redovi]
+
+
+# ── 🛞 Michelin ugovor (od 08.12.2026. glavni izvor = Radni nalozi, Vozila → Michelin ugovor) ──
+
+def _michelin_ovlast(korisnik: Korisnik = Depends(trenutni_korisnik)) -> Korisnik:
+    """Voditelj/poslovođa, ili korisnik kojem je dodijeljen modul /michelin."""
+    if korisnik.uloga in (Uloga.voditelj, Uloga.poslovodja):
+        return korisnik
+    if "/michelin" in (korisnik.moduli or []):
+        return korisnik
+    raise HTTPException(status_code=403, detail="Nemate pristup Michelin ugovoru")
+
+
+class MichelinUnos(BaseModel):
+    ugovor: bool | None = None
+    broj: str | None = None
+    od: date | None = None
+    do: date | None = None
+    napomena: str | None = None
+
+
+class MichelinUvoz(BaseModel):
+    zapisi: list[dict] = []
+    dnevnik: list[dict] = []
+
+
+@router.get("/michelin")
+def michelin_popis(_: Korisnik = Depends(_michelin_ovlast), db: Session = Depends(get_db)):
+    """Kamioni i priključna vozila iz registra s Michelin zapisom (+ vozila koja imaju zapis, a
+    nisu u registru). Osobni/službeni auti se ne prikazuju."""
+    m = michelin.mapa(db)
+    sve = {z.gb: z for z in db.query(MichelinUgovor).all()}
+    vozila, vidjeni = [], set()
+    for r in db.query(RegistarVozila).all():
+        g = michelin.norm_gb(r.gb)
+        if g in vidjeni:
+            continue
+        kat = (r.kategorija or "").lower()
+        if kat not in ("kamion", "prikolica") and g not in sve:
+            continue
+        vidjeni.add(g)
+        vozila.append({"gb": g, "kategorija": kat or None, "vrsta": r.vrsta, "vozilo": r.vozilo,
+                       "reg": r.registracija, "status": r.status.value if r.status else None,
+                       "michelin": michelin.zapis(sve.get(g))})
+    for g, z in sve.items():
+        if g not in vidjeni:
+            vozila.append({"gb": g, "kategorija": None, "vrsta": None, "vozilo": None, "reg": None,
+                           "status": None, "michelin": michelin.zapis(z)})
+    vozila.sort(key=lambda v: (len(v["gb"]), v["gb"]))
+    return {"vozila": vozila,
+            "da": sum(1 for z in m.values() if z["ugovor"] is True),
+            "ne": sum(1 for z in m.values() if z["ugovor"] is False)}
+
+
+@router.get("/michelin/mapa")
+def michelin_mapa(_: Korisnik = Depends(_michelin_ovlast), db: Session = Depends(get_db)):
+    """{GB: {ugovor, broj, od, do, …}} označenih vozila — za Flota OS (servisni ključ)."""
+    return michelin.mapa(db)
+
+
+@router.put("/michelin/{gb}")
+def michelin_uredi(gb: str, podaci: MichelinUnos,
+                   korisnik: Korisnik = Depends(_michelin_ovlast), db: Session = Depends(get_db)):
+    try:
+        z, promijenjeno = michelin.postavi(db, gb, podaci.ugovor, podaci.broj, podaci.od, podaci.do,
+                                           podaci.napomena, autor=korisnik.ime)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"gb": michelin.norm_gb(gb), **z, "promijenjeno": promijenjeno}
+
+
+@router.get("/michelin/{gb}/povijest")
+def michelin_povijest(gb: str, _: Korisnik = Depends(_michelin_ovlast), db: Session = Depends(get_db)):
+    return michelin.povijest(db, gb)
+
+
+@router.post("/michelin/uvoz")
+def michelin_uvoz(podaci: MichelinUvoz, _: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
+    """Jednokratni prijenos iz Flota OS-a (zapisi + dnevnik); postojeće u RN-u se ne gazi."""
+    return michelin.uvezi(db, podaci.zapisi, podaci.dnevnik)
 
 
 @router.get("/parkinzi", response_model=list[ParkingOut])
@@ -738,12 +819,12 @@ async def registar(
     # stabilan poredak: po duljini GB pa GB (kao u Floti)
     redovi.sort(key=lambda r: (len(r.gb), r.gb))
     nalozi = _nalog_po_gb(db)
-    mich = flota.michelin_mapa()   # 🛞 Michelin ugovor iz Flote (popis je upravo osvježen)
+    mich = michelin.mapa(db)   # 🛞 Michelin ugovor (RN je glavni izvor od 08.12.2026.)
     out = []
     for r in redovi:
         n = nalozi.get(r.gb) or nalozi.get(r.gb.lstrip("0") or r.gb)
         stavka = RegistarVozilaOut.model_validate(r)
-        stavka.michelin = mich.get(r.gb) or mich.get(r.gb.lstrip("0") or r.gb)
+        stavka.michelin = michelin.za_gb(mich, r.gb)
         stavka.nalog_id = n.id if n else None
         stavka.broj = n.broj if n else None
         # Izvedeno „u radionici": ručni/Mobilisis status, ILI oba uvjeta zajedno —
