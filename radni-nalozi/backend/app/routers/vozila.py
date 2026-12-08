@@ -348,13 +348,22 @@ def dnevnik(
 
 
 @router.get("/prikapcanje/trenutno")
-def prikapcanje_trenutno(
+async def prikapcanje_trenutno(
     korisnik: Korisnik = Depends(prikapcanje_pristup), db: Session = Depends(get_db),
 ):
     """Trenutno stanje — tko vozi koju prikolicu.
 
     Za svaku prikolicu gleda ZADNJI događaj; vraća samo one čiji je zadnji
-    događaj `prikaceno` (dakle još prikačene). Obogaćeno reg/tip iz matičnog popisa."""
+    događaj `prikaceno` (dakle još prikačene). Obogaćeno reg/tip iz matičnog popisa.
+
+    VOZAČ = zaduženje kamiona u Flota OS-u (Toni 08.12.2026.: „RN uvijek pokazuje isto što
+    Flota”); ime upisano pri prikapčanju je samo `vozac_upisan` (povijest). Kad Flota ne
+    odgovara i nema keša, ostaje upisano ime (`vozac_izvor` = "dnevnik")."""
+    zad = await flota.vozaci_zaduzenja()
+    return _trenutno(db, zad)
+
+
+def _trenutno(db: Session, zad: dict | None) -> list[dict]:
     svi = (
         db.query(DnevnikPrikapcanja)
         .order_by(
@@ -373,13 +382,21 @@ def prikapcanje_trenutno(
     for d in aktivni:
         r = regmap.get(d.prikolica_gb)
         rk = regmap.get(d.kamion_gb) if d.kamion_gb else None
+        fl = (zad or {}).get(flota._gb_kljuc(d.kamion_gb)) if d.kamion_gb else None
+        if fl is not None:
+            vozac, izvor = fl.get("vozac"), "flota"          # i prazno: Flota kaže „bez vozača”
+        else:
+            vozac, izvor = d.vozac, "dnevnik"                # Flota ne zna taj kamion / nedostupna
         out.append({
             "prikolica_gb": d.prikolica_gb,
             "reg": r.registracija if r else None,
             "tip": r.tip if r else None,
             "kamion_gb": d.kamion_gb,
             "kamion_reg": rk.registracija if rk else None,
-            "vozac": d.vozac,
+            "vozac": vozac,
+            "vozac_izvor": izvor,
+            "vozac_vrsta": fl.get("vrsta") if fl else None,
+            "vozac_upisan": d.vozac,
             "vrijeme": d.vrijeme,
         })
     def _num(g):
