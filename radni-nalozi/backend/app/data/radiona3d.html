@@ -166,6 +166,8 @@ aside{display:flex;flex-direction:column;gap:12px}
 .sklp .skl-rez{display:flex;flex-direction:column;margin-top:4px}
 .sklp .skl-rez button{display:flex;justify-content:space-between;gap:8px;text-align:left;font:inherit;font-size:13px;padding:7px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);cursor:pointer}
 .sklp .skl-rez button:hover{background:var(--bg)}
+.sklp .skl-ur{display:inline-block;margin-top:6px;font-weight:600;color:var(--demo);text-decoration:none;white-space:nowrap}
+.sklp .skl-ur:hover{text-decoration:underline}
 .sklp .skl-rez b{font:600 12px ui-monospace,Consolas,monospace;color:var(--demo);white-space:nowrap}
 /* ručno namještanje 3D pogleda kamere (12_namjesti.js): živa slika preko 3D-a + klizači */
 .prekrij{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
@@ -314,6 +316,11 @@ var IZVOR=(function(){
       if(zadnje.primljeno==null) return new Date(s.t);
       return new Date(kad-(zadnje.primljeno+zadnje.starost_s*1000-s.t)); },   // sat poslužitelja → sat ovog uređaja
     datoteka:function(ime){ return baza?fetch(baza+"/datoteka/"+ime,{headers:zagl()}):fetch(ime); },
+    // skladište: raspored regala + prebrojani dijelovi iz Radnih naloga (Skladište → Inventura), samo čitanje; null ako nije dostupno.
+    // U portalu izravno (prijava korisnika), lokalno preko posrednika (kam/skladiste.json, ključ ostaje na računalu).
+    skladiste:function(){
+      return (baza?fetch(baza.replace(/radiona3d$/,"inventura"),{cache:"no-store",headers:zagl()}):fetch("kam/skladiste.json",{cache:"no-store"}))
+        .then(function(r){ return r.ok?r.json():null; }); },
     // zadnja slika kamere u <img>: lokalno izravno s posrednika; u RN-u s prijavom (pa kao blob), samo kad stigne novija
     slika:function(img,kid){
       if(!baza){ img.src="kam/"+kid+".jpg?t="+Date.now(); return; }
@@ -1920,17 +1927,19 @@ window.__radiona&&(window.__radiona.rnNalog=rnNalog);   // za provjeru prozora n
 // ================================================================ 11 SKLADIŠTE (prostorija „URED + SPREMIŠTE" iza zida hale)
 // Nacrt izvedenog stanja (Ratkaj 2024, tlocrt prizemlja): u bloku ureda, stupac uz halu, južni kraj nacrta; svijetla mjera 4,60 × 12,34 m.
 // Nacrt je prema ovom 3D-u okrenut za 180° (vrata hale su na nacrtu gore), pa je soba u tlocrtu hale na x 40,25–44,85 i y 0,25–12,59.
-// Lokalne koordinate sobe (kao u skladiste-3d.html): xs od zida prema hodniku (0) do zida prema hali (4,6), zs od WC-a (0) prema vanjskom zidu (12,34).
-// Oznaka mjesta = "R<regal>-P<polica>", P1 = najniža. Dijelovi su PROBNI dok Radni nalozi ne daju lokacije (polje „Lokacija na skladištu").
+// Lokalne koordinate sobe (kao u Radnim nalozima): xs od zida prema hodniku (0) do zida prema hali (4,6), zs od WC-a (0) prema vanjskom zidu (12,34).
+// RASPORED REGALA I DIJELOVI dolaze iz Radnih naloga (Skladište → Inventura; 08.12.2026.): tamo se regali uređuju (povlačenje, okret, mjere,
+// oznaka), a ovdje se samo crtaju – zato oznake „R<regal>-P<polica>" uvijek odgovaraju lokacijama artikala u RN-u. P1 = NAJVIŠA polica (kao u RN-u).
+// Dok RN ne odgovori (artifact, bez veze): procjena rasporeda iz videa + probni dijelovi.
 var SKL=(function(){
-  var SW=4.6, SD=12.34, ORIG=P(44.85,12.59), REG=[], META=[], MJ={}, NAT=[];
-  function red(prvi,x,z0,duz,n,d,ok,opis){ var w=duz/n; for(var i=0;i<n;i++) REG.push({id:"R"+(prvi+i),x:x,z:z0+(i+.5)*w,w:w,d:d,h:2.4,police:6,ok:ok,vrsta:"drvo",opis:opis}); }
+  var SW=4.6, SD=12.34, ORIG=P(44.85,12.59), REG=[], META=[], MJ={}, DIJ=[], PRAVI=false, POC=[];
+  function red(prvi,x,z0,duz,n,d,ok,opis){ var w=duz/n; for(var i=0;i<n;i++) POC.push({oznaka:"R"+(prvi+i),x:x,z:z0+(i+.5)*w,sirina:w,dubina:d,visina:2.4,police:6,okrenut:ok,vrsta:"drvo",opis:opis}); }
   red(1,.30,6.5,5.7,5,.5,"E","uz zid prema hodniku");
   red(6,2.02,7.2,3.8,5,.55,"W","otok, strana prema hodniku");
   red(11,2.58,7.2,3.8,5,.55,"E","otok, strana prema hali");
   red(16,4.30,7.2,4.9,5,.5,"W","uz zid prema hali (servis kamiona)");
-  REG.push({id:"R21",x:2.95,z:12.1,w:.9,d:.45,h:1.5,police:5,ok:"S",vrsta:"metal",opis:"plavi metalni regal ispod prozora"});
-  var DIJ=[["PROBA-001","Filter ulja MAN TGX",6,"kom","R1-P3"],["PROBA-002","Filter goriva MAN TGS",4,"kom","R1-P3"],["PROBA-003","Filter zraka DAF XF",2,"kom","R1-P5"],
+  POC.push({oznaka:"R21",x:2.95,z:12.1,sirina:.9,dubina:.45,visina:1.5,police:5,okrenut:"S",vrsta:"metal",opis:"plavi metalni regal ispod prozora"});
+  var PROBA=[["PROBA-001","Filter ulja MAN TGX",6,"kom","R1-P3"],["PROBA-002","Filter goriva MAN TGS",4,"kom","R1-P3"],["PROBA-003","Filter zraka DAF XF",2,"kom","R1-P5"],
     ["PROBA-004","Kočione pločice prednje (set)",3,"set","R2-P2"],["PROBA-005","Kočioni disk 430 mm",2,"kom","R2-P1"],["PROBA-006","Remen alternatora",5,"kom","R3-P4"],
     ["PROBA-007","Žarulja H7 24V",20,"kom","R4-P5"],["PROBA-008","Stop svjetlo LED prikolica",4,"kom","R4-P4"],["PROBA-009","Hidraulično crijevo 1/2\" 1 m",8,"kom","R7-P2"],
     ["PROBA-010","Brtva hidraulike (set)",6,"set","R7-P3"],["PROBA-011","Hidraulični filter dizalice",3,"kom","R8-P3"],["PROBA-012","Klin dizalice Ø40",2,"kom","R9-P1"],
@@ -1951,37 +1960,57 @@ var SKL=(function(){
   [[.85,.9,1.5,.8],[3.65,.9,1.5,.8],[3.2,5.4,2.5,.7]].forEach(function(s){ box(s[2],.75,s[3],drvoStol,s[0],.375,s[1],G); });
   [2.9,3.5].forEach(function(x){ box(.5,.32,.04,mat("#22272c",.4,.2),x,.95,5.6,G); });
   box(.5,1.2,.6,mat("#dcc8a8",.8,0),1.4,.6,5.4,G);
-
-  // ---- regali (svaki regal svoji materijali, da se ostali mogu učiniti prozirnima)
-  var rnd=mulberry(77), BOJE=["#2f5fb3","#2f5fb3","#d8d2c4","#b08a5a","#e0e0e0","#c0392b","#2f5fb3","#f0c040"];
-  function nm(c){ return new THREE.MeshStandardMaterial({color:c,roughness:.8,metalness:0,envMapIntensity:ENV}); }
-  REG.forEach(function(r){
-    var g=new THREE.Group(), rot={E:-Math.PI/2,W:Math.PI/2,N:Math.PI,S:0}[r.ok];   // prednja strana lokalno prema -z
-    g.position.set(r.x,0,r.z); g.rotation.y=rot; G.add(g);
-    var okv=nm(r.vrsta==="drvo"?"#c8924f":"#24408f"), led=nm(r.vrsta==="drvo"?"#d9a866":"#2a4a9c"), roba=BOJE.map(nm), deb=.025, korak=r.h/r.police, i, j;
-    r.mats=[okv,led].concat(roba);
-    [-1,1].forEach(function(s){ box(deb,r.h,r.d,okv,s*(r.w/2-deb/2),r.h/2,0,g); });
-    box(r.w,r.h,.01,led,0,r.h/2,r.d/2-.005,g);
-    for(i=0;i<=r.police;i++) box(r.w-2*deb,deb,r.d,okv,0,i===0?.04:i*korak,0,g);
-    for(j=1;j<=r.police;j++){
-      var y0=(j-1)*korak+(j===1?.05:deb), vis=korak-deb-.02, x=-r.w/2+.05;
-      while(x<r.w/2-.12){ var bw=.1+rnd()*.22; if(x+bw>r.w/2-.04) break;
-        var bh=Math.min(vis*.9,.08+rnd()*vis*.7), bd=r.d*(.55+rnd()*.35);
-        if(rnd()>.18) box(bw*.92,bh,bd,roba[Math.floor(rnd()*roba.length)],x+bw/2,y0+bh/2,(r.d-bd)/2-.01,g);
-        x+=bw; }
-      var oz=r.id+"-P"+j, me=new THREE.Mesh(new THREE.BoxGeometry(r.w-.06,vis,r.d+.04),new THREE.MeshBasicMaterial({visible:false}));
-      me.position.set(0,y0+vis/2,0); me.userData.nepeci=true; me.userData.skl=oz; g.add(me); META.push(me); MJ[oz]={r:r,p:j,me:me};
-    }
-    ispeci(g); r.g=g;
-    var t=document.createElement("div"); t.className="tag skl"; t.textContent=r.id; lblBox.appendChild(t);
-    r.el=t; r.oznPos=new THREE.Vector3(0,r.h+.25,-.3);
-  });
   var glavni=document.createElement("div"); glavni.className="tag skl glavni"; glavni.textContent="📦 Skladište"; lblBox.appendChild(glavni);
   glavni.onclick=function(){ otvori(); };
   G.updateMatrixWorld(true);
-  REG.forEach(function(r){ r.g.localToWorld(r.oznPos); });
   var centar=new THREE.Vector3(SW/2,0,8.5); G.localToWorld(centar);
   var glavniPos=new THREE.Vector3(SW/2,3.2,6); G.localToWorld(glavniPos);
+
+  // ---- regali (svaki regal svoji materijali, da se ostali mogu učiniti prozirnima); slažu se iznova kad RN javi drugi raspored
+  var BOJE=["#2f5fb3","#2f5fb3","#d8d2c4","#b08a5a","#e0e0e0","#c0392b","#2f5fb3","#f0c040"];
+  function nm(c){ return new THREE.MeshStandardMaterial({color:c,roughness:.8,metalness:0,envMapIntensity:ENV}); }
+  function ocisti(){
+    REG.forEach(function(r){ G.remove(r.g); r.g.traverse(function(o){ if(o.geometry) o.geometry.dispose(); }); r.mats.forEach(function(m){ m.dispose(); }); if(r.el.parentNode) r.el.parentNode.removeChild(r.el); });
+    REG.length=0; META.length=0; Object.keys(MJ).forEach(function(k){ delete MJ[k]; });
+  }
+  function slozi(regali,dijelovi,pravi){
+    ocisti(); PRAVI=!!pravi; DIJ.length=0; dijelovi.forEach(function(d){ DIJ.push(d); });
+    var rnd=mulberry(77), naMj={}; DIJ.forEach(function(d){ naMj[d.lok]=(naMj[d.lok]||0)+1; });
+    regali.forEach(function(d){
+      var r={id:String(d.oznaka),x:+d.x,z:+d.z,w:+d.sirina,d:+d.dubina,h:+d.visina,police:Math.max(1,d.police|0),ok:d.okrenut,vrsta:d.vrsta==="metal"?"metal":"drvo",opis:d.opis||""};
+      var g=new THREE.Group(), rot={E:-Math.PI/2,W:Math.PI/2,N:Math.PI,S:0}[r.ok]||0;   // prednja strana lokalno prema -z
+      g.position.set(r.x,0,r.z); g.rotation.y=rot; G.add(g);
+      var okv=nm(r.vrsta==="drvo"?"#c8924f":"#24408f"), led=nm(r.vrsta==="drvo"?"#d9a866":"#2a4a9c"), roba=BOJE.map(nm), deb=.025, korak=r.h/r.police, i, j, k;
+      r.mats=[okv,led].concat(roba);
+      [-1,1].forEach(function(s){ box(deb,r.h,r.d,okv,s*(r.w/2-deb/2),r.h/2,0,g); });
+      box(r.w,r.h,.01,led,0,r.h/2,r.d/2-.005,g);
+      for(i=0;i<=r.police;i++) box(r.w-2*deb,deb,r.d,okv,0,i===0?.04:i*korak,0,g);
+      for(j=1;j<=r.police;j++){
+        var y0=(j-1)*korak+(j===1?.05:deb), vis=korak-deb-.02, pol=r.police-j+1, oz=r.id+"-P"+pol;   // P1 = najviša (broji se odozgo, kao u RN-u)
+        if(PRAVI){   // kutije samo gdje je nešto prebrojano (koliko artikala, najviše 6)
+          var nk=Math.min(6,naMj[oz]||0), kw=(r.w-.1)/6, kh=Math.min(vis*.7,.25);
+          for(k=0;k<nk;k++) box(kw*.85,kh,r.d*.7,roba[(k*3+pol)%roba.length],-r.w/2+.05+(k+.5)*kw,y0+kh/2,.02,g);
+        } else {     // procjena: nasumična roba, samo za dojam
+          var x=-r.w/2+.05;
+          while(x<r.w/2-.12){ var bw=.1+rnd()*.22; if(x+bw>r.w/2-.04) break;
+            var bh=Math.min(vis*.9,.08+rnd()*vis*.7), bd=r.d*(.55+rnd()*.35);
+            if(rnd()>.18) box(bw*.92,bh,bd,roba[Math.floor(rnd()*roba.length)],x+bw/2,y0+bh/2,(r.d-bd)/2-.01,g);
+            x+=bw; }
+        }
+        var me=new THREE.Mesh(new THREE.BoxGeometry(r.w-.06,vis,r.d+.04),new THREE.MeshBasicMaterial({visible:false}));
+        me.position.set(0,y0+vis/2,0); me.userData.nepeci=true; me.userData.skl=oz; g.add(me); META.push(me); MJ[oz]={r:r,p:pol,me:me};
+      }
+      ispeci(g); r.g=g;
+      var t=document.createElement("div"); t.className="tag skl"; t.textContent=r.id; lblBox.appendChild(t);
+      r.el=t; r.oznPos=new THREE.Vector3(0,r.h+.25,-.3);
+      REG.push(r);
+    });
+    G.updateMatrixWorld(true);
+    REG.forEach(function(r){ r.g.localToWorld(r.oznPos); });
+    naslovi();
+    if(odabrano){ if(MJ[odabrano]) istakni(odabrano,false); else { makni(); ploca(null); } }
+    else if(!el.hidden) ploca(null);
+  }
 
   // ---- isticanje police
   var ist=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:"#1aa3ff",emissive:"#0a5fd0",transparent:true,opacity:.5,depthWrite:false}));
@@ -2004,31 +2033,41 @@ var SKL=(function(){
 
   // ---- ploča (lebdeći prozor kao kod radnog naloga): pretraga + sadržaj police
   var el=document.createElement("div"); el.className="nalog sklp"; el.hidden=true; el.setAttribute("role","dialog"); el.setAttribute("aria-label","Skladište");
-  el.innerHTML='<button class="nx" aria-label="Zatvori">×</button><div class="n-prim">Skladište · probni dijelovi</div>'+
+  el.innerHTML='<button class="nx" aria-label="Zatvori">×</button><div class="n-prim"></div>'+
     '<input class="skl-q" type="search" placeholder="Traži dio, šifru ili oznaku (R3-P2)" autocomplete="off"><div class="skl-rez"></div><div class="skl-sad"></div>'+
-    '<div class="n-foot">Prostorija po nacrtu 4,60 × 12,34 m · broj regala i polica procjena iz videa · dijelovi probni dok Radni nalozi ne daju lokacije.</div>';
+    '<div class="n-foot"></div>';
   stage.appendChild(el);
   var qEl=el.querySelector(".skl-q"), rezEl=el.querySelector(".skl-rez"), sadEl=el.querySelector(".skl-sad"), aktivno=false;
   el.querySelector(".nx").onclick=function(){ el.hidden=true; aktivno=false; makni(); };
+  // Raspored se uređuje u Radnim nalozima (jedno mjesto za sve); u portalu poveznica vodi iz okvira na tu stranicu.
+  var UREDI=IZVOR.rn?"/skladiste/inventura?nacin=regali":"https://bravel-radni-nalozi.fly.dev/skladiste/inventura?nacin=regali";
+  function naslovi(){
+    el.querySelector(".n-prim").textContent=PRAVI?"Skladište · inventura iz Radnih naloga":"Skladište · probni dijelovi";
+    el.querySelector(".n-foot").innerHTML=PRAVI
+      ?'Raspored regala i prebrojani dijelovi su iz Radnih naloga (Skladište → Inventura). P1 = najviša polica. '+
+       '<a class="skl-ur" href="'+UREDI+'" target="'+(IZVOR.rn?"_top":"_blank")+'" rel="noopener">✏️ Uredi raspored polica</a>'
+      :'Prostorija po nacrtu 4,60 × 12,34 m · broj regala i polica procjena iz videa · dijelovi probni dok Radni nalozi ne daju lokacije.';
+  }
   function norm(s){ return String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/đ/g,"d"); }
+  function kolTxt(k){ return String(k).replace(".",","); }
   function ploca(oz){
     el.hidden=false; zatvoriNalog();
-    if(!oz){ sadEl.innerHTML='<div class="n-sub" style="margin-top:8px">Klikni policu u 3D-u ili potraži dio. '+REG.length+' regala, '+Object.keys(MJ).length+' polica.</div>'; return; }
+    if(!oz){ sadEl.innerHTML='<div class="n-sub" style="margin-top:8px">Klikni policu u 3D-u ili potraži dio. '+REG.length+' regala, '+Object.keys(MJ).length+' polica'+(PRAVI?', prebrojanih artikala: '+DIJ.length:'')+'.</div>'; return; }
     var m=MJ[oz], na=DIJ.filter(function(d){ return d.lok===oz; });
-    sadEl.innerHTML='<div class="n-voz">'+esc(oz)+' · regal '+esc(m.r.id.slice(1))+', polica '+m.p+'</div><div class="n-sub">'+esc(m.r.opis)+' · polica '+m.p+' od '+m.r.police+' (P1 = najniža)</div>'+
-      (na.length?'<ul class="ops" style="margin-top:8px">'+na.map(function(d){ return '<li class="z"><span>•</span><span>'+esc(d.naziv)+' — <b>'+d.kol+' '+esc(d.jmj)+'</b><small>'+esc(d.sifra)+'</small></span></li>'; }).join("")+'</ul>'
-               :'<div class="n-sub" style="margin-top:8px">Nema upisanih dijelova na ovoj polici.</div>');
+    sadEl.innerHTML='<div class="n-voz">'+esc(oz)+' · regal '+esc(m.r.id)+', polica '+m.p+'</div><div class="n-sub">'+(m.r.opis?esc(m.r.opis)+' · ':'')+'polica '+m.p+' od '+m.r.police+' (P1 = najviša)</div>'+
+      (na.length?'<ul class="ops" style="margin-top:8px">'+na.map(function(d){ return '<li class="z"><span>•</span><span>'+esc(d.naziv)+' — <b>'+esc(kolTxt(d.kol))+' '+esc(d.jmj)+'</b><small>'+esc(d.sifra)+'</small></span></li>'; }).join("")+'</ul>'
+               :'<div class="n-sub" style="margin-top:8px">'+(PRAVI?'Na ovoj polici još ništa nije prebrojano.':'Nema upisanih dijelova na ovoj polici.')+'</div>');
   }
   qEl.addEventListener("input",function(){
     var t=norm(qEl.value.trim()); if(!t){ rezEl.innerHTML=""; return; }
-    var w=t.split(/\s+/), oz=t.toUpperCase().replace(/\s/g,""), h="";
-    if(MJ[oz]) h+='<button data-o="'+oz+'">Mjesto '+oz+'</button>';
+    var w=t.split(/\s+/), oz=qEl.value.trim().toUpperCase().replace(/\s/g,""), h="", cilj=[];   // oznake idu preko rednog broja (upisuje ih korisnik u RN-u → ne u atribut)
+    if(MJ[oz]){ h+='<button data-i="'+cilj.length+'">Mjesto '+esc(oz)+'</button>'; cilj.push(oz); }
     DIJ.filter(function(d){ var s=norm(d.naziv+" "+d.sifra+" "+d.lok); return w.every(function(x){ return s.indexOf(x)>=0; }); }).slice(0,20)
-      .forEach(function(d){ h+='<button data-o="'+d.lok+'"><span>'+esc(d.naziv)+'</span><b>'+d.lok+'</b></button>'; });
+      .forEach(function(d){ h+='<button data-i="'+cilj.length+'"><span>'+esc(d.naziv)+'</span><b>'+esc(d.lok)+'</b></button>'; cilj.push(d.lok); });
     rezEl.innerHTML=h||'<div class="n-sub">Nema pogodaka</div>';
-    rezEl.querySelectorAll("[data-o]").forEach(function(b){ b.onclick=function(){ rezEl.innerHTML=""; qEl.blur(); istakni(b.getAttribute("data-o"),true); }; });
+    rezEl.querySelectorAll("[data-i]").forEach(function(b){ b.onclick=function(){ rezEl.innerHTML=""; qEl.blur(); istakni(cilj[+b.getAttribute("data-i")],true); }; });
   });
-  qEl.addEventListener("keydown",function(e){ if(e.key==="Enter"){ var b=rezEl.querySelector("[data-o]"); if(b) b.click(); } });
+  qEl.addEventListener("keydown",function(e){ if(e.key==="Enter"){ var b=rezEl.querySelector("[data-i]"); if(b) b.click(); } });
 
   function otvori(){
     aktivno=true; makni(); ploca(null);
@@ -2049,7 +2088,8 @@ var SKL=(function(){
     if(h&&h.distance<30){ istakni(h.object.userData.skl,false); }
   });
   // izravno: radiona-3d.html#R3-P2 (npr. poveznica iz Radnih naloga)
-  function izHasha(){ var h=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(MJ[h]) istakni(h,true); }
+  var hashGotov=false;
+  function izHasha(){ var h=decodeURIComponent(location.hash.slice(1)).toUpperCase(); if(MJ[h]){ hashGotov=true; istakni(h,true); } }
   window.addEventListener("hashchange",izHasha); setTimeout(izHasha,2000);   // nakon početnog pogleda i učitavanja okolice
 
   // natpisi (zove ih petlja preko oznake())
@@ -2059,6 +2099,19 @@ var SKL=(function(){
     if(blizu){ glavni.style.display="none"; } else { v3.copy(glavniPos); polozi(glavni,v3,w,h); }
     if(odabrano){ v3.copy(natMjPos); polozi(natMj,v3,w,h); } else natMj.style.display="none";
   }
+
+  // ---- podaci: prvo procjena, pa stvarni raspored iz Radnih naloga (osvježava se svake minute – izmjene rasporeda se vide same)
+  slozi(POC,PROBA,false);
+  var zadnje="";
+  function ucitaj(){
+    IZVOR.skladiste().then(function(s){
+      if(!s||!s.regali||!s.regali.length) return;
+      var kljuc=JSON.stringify([s.regali,s.stavke]); if(kljuc===zadnje) return; zadnje=kljuc;
+      slozi(s.regali,(s.stavke||[]).map(function(d){ return {sifra:String(d.sifra),naziv:d.naziv||"",kol:d.kolicina,jmj:d.jmj||"",lok:d.lokacija||""}; }),true);
+      if(!hashGotov&&!odabrano) izHasha();
+    }).catch(function(){});
+  }
+  ucitaj(); setInterval(function(){ if(!document.hidden) ucitaj(); },60000);
   return {natpisi:natpisi,istakni:istakni,otvori:otvori,MJ:MJ,REG:REG,DIJ:DIJ};
 })();
 

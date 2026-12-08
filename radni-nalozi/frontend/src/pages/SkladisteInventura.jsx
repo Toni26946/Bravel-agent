@@ -243,7 +243,7 @@ export default function SkladisteInventura() {
       </div>
       <p className="meta" style={{ marginTop: 0 }}>{nacin === 'brojanje' ? t('Inventura.uputaBrojanje') : t('Inventura.uputaRegali')}</p>
 
-      <div className="skl3d">
+      <div className={'skl3d' + (nacin === 'regali' ? ' uredi' : '')}>
         <Suspense fallback={<Spinner />}>
           <SkladisteGL soba={podaci.soba} regali={regali3d} brojPoMjestu={brojPoMjestu} odabrano={odabrano}
             nacin={nacin} onOdaberi={(o) => odaberi(o, false)} pogled={pogled}
