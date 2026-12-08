@@ -392,6 +392,16 @@
   /* Prikolica iz iste kompozicije — uvučena ispod kamiona */
   .prio-row.par{margin-left:22px}
   .prio-par{font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .prio-gb{white-space:nowrap}
+  /* Mobitel: GB, kućica i ✕ u prvom retku; vozilo i lokacija u drugom */
+  @media (max-width:600px){
+    .prio-row{flex-wrap:wrap;gap:6px}
+    .prio-row.par{margin-left:12px}
+    .prio-par{order:8}
+    .prio-voz{flex-basis:100%;order:9}
+    .prio-mj{order:10;max-width:100%}
+    .prio-x{margin-left:auto}
+  }
 
   .foot{color:var(--muted);font-size:11.5px;text-align:center;margin:20px 0 4px}
   .modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
@@ -623,7 +633,7 @@
   };
   function prioT(k,zam){ var j="hr"; try{ j=localStorage.getItem("jezik")||"hr"; }catch(e){} var s=(PRIO_T[j]||PRIO_T.hr)[k]||PRIO_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.split("{"+z+"}").join(zam[z]); }); return s; }
   // Broj hitnih KOMPOZICIJA (kamion + prikolica = jedna); popis GB-ova po kompoziciji.
-  function hitneKomp(osim){ var m={}; nalozi.forEach(function(n){ if(n.hitno){ var k=n.komp||("n"+n.id); if(k!==osim && !m[k]) m[k]=n.gb; } }); return m; }
+  function hitneKomp(osim){ var m={}; nalozi.forEach(function(n){ if(n.hitno){ var k=n.komp||("n"+n.id); if(k!==osim) m[k]=k.charAt(0)==="n"?n.gb:k; } }); return m; }   // GB kamiona kompozicije
   function prikTekst(p){
     if(!p) return "";
     if(!p.prikacena) return "🔗 "+prikT("otk")+(p.lokacija?" · 📍 "+p.lokacija:"");
