@@ -65,6 +65,13 @@ def paznja(db: Session = Depends(get_db), _: Korisnik = Depends(_voditelj_ili_po
     return _brojevi(db)
 
 
+@router.get("/nesklad")
+def nesklad(db: Session = Depends(get_db), _: Korisnik = Depends(_voditelj_ili_poslovodja)) -> dict:
+    """Nesklad stranica mehaničara ↔ Plan radione — samo čitanje (sat-provjera, rn-nesklad.yml)."""
+    from ..nesklad import provjeri
+    return provjeri(db)
+
+
 @router.get("/mozak")
 def paznja_mozak(db: Session = Depends(get_db), _: Korisnik | None = Depends(vlasnik_ili_mozak)) -> dict:
     """Sažetak radione za Tonijev „Moj mozak" (zaglavlje X-Mozak-Kljuc ili prijava vlasnika).

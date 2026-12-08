@@ -1,0 +1,31 @@
+name: RN nesklad mehaničar ↔ Plan (svaki sat, samo čitanje)
+
+# Toni 08.12.2026.: za svakog mehaničara usporedi stanje zadatka na njegovoj stranici
+# (mjerač teče / gotovo) sa statusom u Planu radione. Nesklad → Moj mozak (sustav „rn-nesklad",
+# status greska s popisom) da agent popravi. Prijava bez lozinke (GitHub OIDC → „nocni-test",
+# samo čita). Neokrugla minuta jer GitHub cron kasni na punim satima.
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: rn-nesklad
+  cancel-in-progress: true
+
+jobs:
+  provjera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/nesklad
+      - name: Provjeri nesklad
+        env:
+          MOZAK_JAVI_TOKEN: ${{ secrets.MOZAK_JAVI_TOKEN }}
+        run: python3 .github/nesklad/provjeri_nesklad.py
