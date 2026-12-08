@@ -747,6 +747,60 @@ def test_zastarjela_oznaka_gotov_ne_skriva_dodijeljeni_zadatak():
     assert op["gotoviIds"] == [meh.id]
 
 
+def test_kolega_krene_drugi_posao_meni_mjerac_tece_dalje():
+    """08.12.2026. (Ankudy + Antony, GB 499): obojica rade akumulatore; Antony krene
+    drugi zadatak (ili stisne Nije gotovo) → Ankudyju mjerač mora teći dalje. Prije je
+    stao cijeli zadatak: plan „Čeka potvrdu" + ⚠, a Ankudyjeva stranica „timer running"."""
+    from app.routers.dispecer import _red, z_nije_gotovo
+    db = _session()
+    ank = Korisnik(ime="Ankudy", korisnicko_ime="ank", lozinka_hash="x", uloga=Uloga.radnik)
+    ant = Korisnik(ime="Antony", korisnicko_ime="ant", lozinka_hash="x", uloga=Uloga.radnik)
+    voz = Vozilo(gb="499", marka="MAN"); voz2 = Vozilo(gb="136", marka="KRONE")
+    db.add_all([ank, ant, voz, voz2]); db.flush()
+    n = Nalog(broj="RN-499", vozilo_id=voz.id, naslov="499", kreirao_id=ank.id,
+              status=StatusNaloga.u_radu, plan_rang=0)
+    n2 = Nalog(broj="RN-136", vozilo_id=voz2.id, naslov="136", kreirao_id=ant.id,
+               status=StatusNaloga.u_radu, plan_rang=1)
+    db.add_all([n, n2]); db.flush()
+    op = Operacija(nalog_id=n.id, kategorija="AKUMULATORI"); op2 = Operacija(nalog_id=n2.id, kategorija="KOČNICE")
+    db.add_all([op, op2]); db.flush()
+    z = Zadatak(operacija_id=op.id, opis="akumulatori", ceka_potvrdu=True); z.radnici = [ank, ant]
+    z2 = Zadatak(operacija_id=op2.id, opis="obloge"); z2.radnici = [ant]
+    db.add_all([z, z2])
+    db.add_all([MehanicarLink(radnik_id=ank.id, token="tank", aktivan=True),
+                MehanicarLink(radnik_id=ant.id, token="tant", aktivan=True)])
+    db.commit()
+
+    def _radi(zad, rid):
+        db.refresh(zad)
+        return any(v.radnik_id == rid and v.zapoceto for v in zad.vremena)
+
+    z_pocinjem("tank", UredjajIn(uredjaj="A"), db=db)
+    z_pocinjem("tant", UredjajIn(uredjaj="B"), db=db)
+    assert _radi(z, ank.id) and _radi(z, ant.id)
+
+    # 1) Antony „Nije gotovo" na akumulatorima → Ankudy i dalje radi.
+    r = z_nije_gotovo("tant", UredjajIn(uredjaj="B"), db=db)
+    assert _radi(z, ank.id), "kolegin Nije gotovo ne smije zaustaviti moj mjerač"
+    assert not _radi(z, ant.id)
+    assert z.zapoceto is not None, "zadatak i dalje teče (Ankudy radi)"
+    assert r["zadatak_id"] == z2.id
+
+    # 2) Antony krene drugi posao (GB 136) → Ankudyju mjerač na GB 499 i dalje teče.
+    z_pocinjem("tant", UredjajIn(uredjaj="B"), db=db)
+    assert _radi(z2, ant.id)
+    assert _radi(z, ank.id), "kolegin Počinjem na drugom zadatku ne smije zaustaviti moj mjerač"
+    assert z_stanje("tank", UredjajIn(uredjaj="A"), db=db)["stanje"] == "radu"
+
+    # 3) Antony se vrati na akumulatore dok Ankudy radi → stane mu GB 136 (radi jedno).
+    z2.ceka_potvrdu = False; db.commit()
+    from app.routers.nalozi import _pokreni_mjerac
+    _pokreni_mjerac(db, z, odjavi_druge=False, radnik_id=ant.id); db.commit()
+    assert _radi(z, ant.id) and _radi(z, ank.id)
+    assert not _radi(z2, ant.id), "pridružio se kolegi → drugi mjerač mu stane"
+    assert z2.zapoceto is None
+
+
 def test_dvojica_na_zadatku_kolegin_mjerac_nije_moj():
     """23.11.2026. (Ronquillo + Ankudy, GB 307): kad mjerač teče samo kolegi, drugi
     mehaničar mora vidjeti „Počinjem" (ne „mjerač radi") i moći se prijaviti."""
