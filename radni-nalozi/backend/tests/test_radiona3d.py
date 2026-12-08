@@ -121,6 +121,55 @@ def test_stranica_je_iz_repoa_i_zna_gdje_su_podaci(okolina, monkeypatch, tmp_pat
     assert c.get("/api/radiona3d/stranica", headers=zag["vod"]).status_code == 404
 
 
+def test_po_planu_bez_kamere(okolina, monkeypatch):
+    """Kad kamere ne rade, 3D crta vozila po planu i GPS-u: u radu ili do 200 m od radione (Toni 08.12.2026.)."""
+    from datetime import datetime, timezone
+    from app import flota
+    from app.models import Nalog, Operacija, RegistarVozila, StatusNaloga, Vozilo, Zadatak
+    c, zag, _, r3 = okolina
+    db = next(c.app.dependency_overrides[get_db]())
+    meh = db.query(Korisnik).filter_by(korisnicko_ime="meh").one()
+    vod = db.query(Korisnik).filter_by(korisnicko_ime="vod").one()
+    #        GB     GPS m   mjerač teče   ručno „u radioni"
+    red = [("314", 110, True, False),      # u radu, kod radione
+           ("97", 150, False, False),      # samo kod radione
+           ("45", 16800, True, False),     # mjerač teče, a GPS ga vidi 16,8 km dalje → nije u radioni
+           ("441", 4200, False, False),    # ima nalog, ali je daleko
+           ("235", None, True, False),     # prikolica bez GPS-a na kojoj se radi
+           ("122", None, False, False),    # prikolica bez GPS-a, ne radi se → ne zna se gdje je
+           ("276", 900, False, True)]      # ručno označeno da je u radioni (GPS griješi)
+    for i, (gb, _u, radu, rucno) in enumerate(red):
+        voz = Vozilo(gb=gb, registracija="ZG" + gb, marka="MAN", model="TGX"); db.add(voz); db.flush()
+        n = Nalog(broj=f"RN-{i}", vozilo_id=voz.id, naslov="Kočnice", kreirao_id=vod.id,
+                  status=StatusNaloga.otvoren, plan_rang=i, u_radioni_rucno=rucno)
+        db.add(n); db.flush()
+        op = Operacija(nalog_id=n.id, kategorija="KOČNICE", redoslijed=0); db.add(op); db.flush()
+        z = Zadatak(operacija_id=op.id, opis="Obloge")
+        if radu:
+            z.radnici.append(meh); z.zapoceto = datetime.now(timezone.utc)
+        db.add(z); db.flush()
+    db.add(RegistarVozila(gb="314", vrsta="dizalica", kategorija="kamion"))
+    db.add(RegistarVozila(gb="235", vrsta="šlepa", tip="PRIKLJUČNO VOZILO", kategorija="prikolica"))
+    db.commit(); db.close()
+    gps = {gb: u for gb, u, _r, _c in red}
+    monkeypatch.setattr(flota, "udaljenost_od_radione", lambda gb: gps.get(str(gb)))
+    monkeypatch.setitem(r3._plan_kes, "vozila", None)
+
+    assert c.get("/api/radiona3d/plan").status_code == 401                       # bez prijave
+    assert c.get("/api/radiona3d/plan", headers=K).status_code == 401            # ključ za slanje ne otvara gledanje
+    assert c.get("/api/radiona3d/plan", headers=zag["meh"]).status_code == 403
+    r = c.get("/api/radiona3d/plan", headers=zag["vod"]).json()
+    v = {x["gb"]: x for x in r["vozila"]}
+    assert [x["gb"] for x in r["vozila"]] == ["314", "235", "97", "276"]         # prvo u radu, pa po udaljenosti
+    assert r["granicaM"] == 200 and v["314"]["radu"] and not v["97"]["radu"] and v["276"]["rucno"]
+    assert v["314"]["tip"] == "dizalica" and v["235"]["kategorija"] == "prikolica" and v["97"]["tip"] == ""
+    assert v["314"]["udaljenostM"] == 110 and v["235"]["udaljenostM"] is None
+    assert v["314"]["nalog"]["ops"] == [{"naziv": "Obloge", "kat": "KOČNICE", "status": "radu", "mehanicari": ["meh"]}]
+    # keš: drugi gledatelj unutar 30 s ne slaže plan ponovno
+    monkeypatch.setattr(r3, "_vozila_po_planu", lambda db: 1 / 0)
+    assert len(c.get("/api/radiona3d/plan", headers=zag["posl"]).json()["vozila"]) == 4
+
+
 def test_slike_nisu_u_javnoj_mapi(monkeypatch, tmp_path):
     """/uploads se poslužuje bez prijave — sličice kamera ne smiju biti ispod nje."""
     from app.routers import radiona3d as r3

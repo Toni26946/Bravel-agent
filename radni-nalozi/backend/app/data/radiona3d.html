@@ -71,6 +71,11 @@ h1{font-family:var(--f-disp);font-size:clamp(20px,4vw,28px);margin:0;letter-spac
   border:1.5px solid rgba(255,255,255,.9);pointer-events:auto;cursor:pointer;z-index:1}
 .tag.gb.neps{background:#8a5a00}   /* GB nije potvrđen („GB 97?“) */
 .tag.gb.nepoz{background:rgba(88,84,78,.94)}   /* GB nepoznat („GB ?“) */
+.tag.gb.plan{background:rgba(47,111,176,.94);border-style:dashed}   /* vozilo po planu, bez kamere (08.12.2026.) */
+/* natpis preko 3D-a dok kamere ne daju stanje: vozila su po planu i GPS-u, mjesto u hali nije poznato */
+.bk-traka{position:absolute;left:10px;bottom:44px;z-index:3;max-width:calc(100% - 20px);box-sizing:border-box;font-size:13px;font-weight:700;line-height:1.3;
+  color:#201a08;background:#f1c75b;border:1.5px dashed #201a08;border-radius:9px;padding:6px 10px;box-shadow:0 1px 4px rgba(0,0,0,.4);pointer-events:none}
+@media (max-width:560px){.bk-traka{font-size:11px;padding:5px 8px}}
 @media (max-width:560px){.tag.mj{font-size:8px;padding:2px 4px}.tag.gb{font-size:11px;padding:3px 6px}}
 .meh-tag{position:absolute;transform:translate(-50%,-100%);width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
   background:#1f9d55;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)}
@@ -214,6 +219,7 @@ aside{display:flex;flex-direction:column;gap:12px}
       <div class="lbls" id="lbls"></div>
       <div class="prekrij" id="prekrij" hidden><img id="prekrij-img" alt=""></div>
       <div class="kamnatpis" id="kamnatpis" hidden></div>
+      <div class="bk-traka" id="bk-traka" role="status" hidden></div>
       <button class="vbtn nam-btn" id="nam-btn" type="button" hidden>🎯 Namjesti pogled</button>
       <div class="nam" id="nam" hidden role="dialog" aria-label="Namjesti pogled kamere">
         <button class="nx" id="nam-x" aria-label="Zatvori">×</button>
@@ -251,6 +257,11 @@ aside{display:flex;flex-direction:column;gap:12px}
       <section class="card">
         <h2>Događaji</h2>
         <ul class="feed" id="feed"><li class="prazno">Stisni „▶ Izlaz i ulaz“ za primjer.</li></ul>
+      </section>
+      <section class="card" id="bk-card" hidden>
+        <h2>Po planu, bez kamere</h2>
+        <ul class="list" id="bk-list"></ul>
+        <p class="note" id="bk-note"></p>
       </section>
       <section class="card">
         <h2>Mjesta</h2>
@@ -315,6 +326,13 @@ var IZVOR=(function(){
     slikaKad:function(kid){ var s=zadnje&&zadnje.slike&&zadnje.slike[kid]; if(!s) return null;
       if(zadnje.primljeno==null) return new Date(s.t);
       return new Date(kad-(zadnje.primljeno+zadnje.starost_s*1000-s.t)); },   // sat poslužitelja → sat ovog uređaja
+    // vozila „po planu, bez kamere" (kad kamere hale ne daju stanje; 10_uzivo.js): u portalu ih slaže poslužitelj Radnih naloga
+    // (radi i kad je računalo s kamerama ugašeno), lokalno ih daje radnik zauzetosti (plan_rn.py); null = nema svježeg plana
+    plan:function(){
+      if(baza) return fetch(baza+"/plan",{cache:"no-store",headers:zagl()}).then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); });
+      return fetch("kam/zauzetost.json",{cache:"no-store"}).then(function(r){ return r.ok?r.json():null; }).then(function(z){ var p=z&&z.plan;
+        if(!p||!p.bez_kamere||!p.vrijeme||Date.now()-new Date(p.vrijeme).getTime()>600000) return null;
+        return {vozila:p.bez_kamere}; }); },
     datoteka:function(ime){ return baza?fetch(baza+"/datoteka/"+ime,{headers:zagl()}):fetch(ime); },
     // skladište: raspored regala + prebrojani dijelovi iz Radnih naloga (Skladište → Inventura), samo čitanje; null ako nije dostupno.
     // U portalu izravno (prijava korisnika), lokalno preko posrednika (kam/skladiste.json, ključ ostaje na računalu).
@@ -1372,6 +1390,7 @@ function ukrasi(v,o,m){
 // ================================================================ 07 STANJE, OZNAKE, NALOG, ANIMACIJA, PETLJA
 var vozilaG=new THREE.Group(); scene.add(vozilaG);
 var podloge={}, natpisi={}, lblBox=document.getElementById("lbls"), oznaka=null, tok=null;
+var bezKamera=false;   // nijedna kamera hale ne daje stanje → vozila po planu i GPS-u, mjesta „?“ (10_uzivo.js, 08.12.2026.)
 
 // nevidljive podloge za klik + zelenkasti sloj za slobodno / sivi za bez kamere
 MJESTA.forEach(function(m){
@@ -1386,9 +1405,9 @@ MJESTA.forEach(function(m){
 var gbOzn=[];
 function gbOznaka(g,o,izvan){   // izvan = vozilo koje kamera vidi izvan mjesta (10_uzivo.js crtajIzvan) – bez naloga
   var gb=o.gb||(o.model==="daf13"?"13":null), t=document.createElement("div");
-  t.className="tag gb"+(!gb?" nepoz":o.provjeri?" neps":"");
+  t.className="tag gb"+(o.plan?" plan":!gb?" nepoz":o.provjeri?" neps":"");
   t.textContent="GB "+(gb?gb+(o.provjeri?"?":""):"?");
-  t.title=!gb?"GB nepoznat":o.provjeri?"GB "+gb+" nije potvrđen":"GB "+gb+(o.naziv?" · "+o.naziv:"");
+  t.title=o.plan?"GB "+gb+(o.naziv?" · "+o.naziv:"")+" · po planu, bez kamere":!gb?"GB nepoznat":o.provjeri?"GB "+gb+" nije potvrđen":"GB "+gb+(o.naziv?" · "+o.naziv:"");
   if(izvan) t.style.pointerEvents="none"; else t.onclick=function(){ otvoriNalog(g); };
   // visina vozila iz modela; pravi model tegljača (kosti) nema pouzdan okvir → visina kabine
   var vis=4.1; if(!g.userData.eu){ var b=new THREE.Box3().setFromObject(g); if(isFinite(b.max.y)&&b.max.y>1&&b.max.y<7) vis=b.max.y; }
@@ -1400,7 +1419,7 @@ function slozi(){
   RADNICI.forEach(function(r){ if(r.el) r.el.remove(); }); RADNICI.length=0; CRVENI.length=0;
   ocisti(vozilaG); while(vozilaG.children.length) vozilaG.remove(vozilaG.children[0]);
   MJESTA.forEach(function(m){
-    var s=stanje[m.id], pod=podloge[m.id], t=natpisi[m.id], bezKam=!m.kam.length, uzbuna=false;
+    var s=stanje[m.id], pod=podloge[m.id], t=natpisi[m.id], bezKam=!m.kam.length||bezKamera, uzbuna=false;
     pod.material.color.set(bezKam?"#8a857b":"#2f8f5b");
     pod.material.opacity=s?0:(bezKam?.2:.16);
     if(s){
@@ -1420,9 +1439,10 @@ function slozi(){
       }
       // GB više nije na oznaci mjesta nego iznad vozila (07.12.); oznaka mjesta na podu je manja, da se ne preklapaju
       t.className="tag mj"+(uzbuna?" alarm":""); t.textContent=m.id+(uzbuna?" · nitko ne radi":""); t.title=s.opis;
-    } else if(bezKam){ t.className="tag mj none"; t.textContent=m.id+" ?"; t.title="nema kamere"; }
+    } else if(bezKam){ t.className="tag mj none"; t.textContent=m.id+" ?"; t.title=m.kam.length?"kamera ne daje sliku":"nema kamere"; }
     else { t.className="tag mj free"; t.textContent=m.id; t.title="slobodno"; }
   });
+  bkCrtaj();   // bez kamera: vozila po planu i GPS-u (10_uzivo.js)
   popis();
 }
 
@@ -1499,13 +1519,18 @@ function otvoriNalog(g){
   var siroko=stage.clientWidth>560, cilj=cen.clone().add(desno.multiplyScalar(siroko?pomak.length()*0.22:0));
   if(!siroko){ var gore=new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld,1); cilj.sub(gore.multiplyScalar(pomak.length()*0.2)); } // na mobitelu prozor je dolje, vozilo gore
   cilj.y=Math.max(0,cilj.y); leti(cilj.clone().add(pomak),cilj,cam.fov); oznaciGumb("");
-  var h=o.gb?'<div class="n-prim">Radni nalozi · uživo (samo čitanje)</div>'+
+  var h=o.plan?'<div class="n-prim">Po planu, bez kamere · Radni nalozi (samo čitanje)</div>'+
+      '<div class="n-voz">GB '+esc(o.gb)+(o.naziv?' · '+esc(o.naziv):'')+'</div><div class="n-sub">'+
+      (o.radu?'Na vozilu se po Radnim nalozima upravo radi':o.oznaceno?'U Radnim nalozima označeno da je u radioni':'Ima otvoren nalog')+
+      (o.udaljenostM!=null?' · GPS: '+Math.round(o.udaljenostM)+' m od radione':' · bez GPS-a')+
+      ' · mjesto u hali nije poznato jer kamere ne daju sliku</div>'
+    :o.gb?'<div class="n-prim">Radni nalozi · uživo (samo čitanje)</div>'+
       '<div class="n-voz">GB '+esc(o.gb)+(o.naziv?' · '+esc(o.naziv):'')+'</div><div class="n-sub">Mjesto '+voz.mjesto+' · '+(o.rucno?'GB upisan ručno':o.izvor==="tablica"?'GB pročitan s kamere (tablica)':'GB iz GPS-a pri ulasku')+'</div>'
     :o.t==="nepoznato"?'<div class="n-prim">Kamera vidi vozilo · uživo</div>'+
       '<div class="n-voz">GB nepoznat</div><div class="n-sub">Mjesto '+voz.mjesto+' · vozilo je bilo tu prije nego što je praćenje počelo. GB se dobiva iz GPS-a kad vozilo uđe.</div>'
     :'<div class="n-prim">Primjer naloga · nije iz Radnih naloga</div>'+
     '<div class="n-voz">GB ? · '+VRSTA[o.t]+'</div><div class="n-sub">Mjesto '+voz.mjesto+' · GB će doći iz GPS-a kad vozilo uđe</div>';
-  if(!n){ if(o.t!=="nepoznato") h+='<p class="n-naslov">Nema otvorenog naloga.</p>'; }
+  if(!n){ if(o.t!=="nepoznato"&&!o.plan) h+='<p class="n-naslov">Nema otvorenog naloga.</p>'; }
   else{
     var akt={}, dod={};
     n.ops.forEach(function(op){ op.z.forEach(function(z){ (z.r||[]).forEach(function(r){ akt[r]={min:z.min||0,nevidi:z.nevidi}; }); (z.rad||[]).forEach(function(r){ dod[r]=1; }); }); });
@@ -1535,17 +1560,18 @@ document.addEventListener("keydown",function(e){ if(e.key==="Escape") zatvoriNal
 function tikni(){ nalogSad.querySelectorAll(".tmr").forEach(function(el){ var s=Math.floor((Date.now()-(+el.getAttribute("data-od")))/1000);
   el.textContent=Math.floor(s/3600)+":"+("0"+Math.floor(s%3600/60)).slice(-2)+":"+("0"+s%60).slice(-2); }); }
 setInterval(function(){ if(!nalogEl.hidden) tikni(); },1000);
-function prebaci(id){ if(tok) return; var m=MJESTA.filter(function(x){ return x.id===id; })[0];
+function prebaci(id){ if(tok||bezKamera||IZVOR.rn) return;   // primjer vozila na klik samo u pokaznoj verziji, ne uz žive podatke
+  var m=MJESTA.filter(function(x){ return x.id===id; })[0];
   stanje[id]=stanje[id]?null:(PROBA[id]||(m.traka?ZADANO.traka:ZADANO.mjesto)); slozi(); }
 
 // ---------------------------------------------------------------- popis
 function popis(){
   var ul=document.getElementById("list"), busy=0, free=0, none=0; ul.innerHTML="";
   MJESTA.forEach(function(m){
-    var s=stanje[m.id], bez=!m.kam.length, li=document.createElement("li");
+    var s=stanje[m.id], bez=!m.kam.length||bezKamera, li=document.createElement("li");
     li.className="row"; li.tabIndex=0;
     var al=s&&s.v&&s.v.some(function(o){ return o.nalog&&o.nalog.ops.some(function(op){ return op.z.some(function(z){ return z.r&&z.nevidi; }); }); });
-    var chip=al?'<span class="chip busy">⚠ nitko ne radi</span>':s?'<span class="chip busy">zauzeto</span>':(bez?'<span class="chip none">nema kamere</span>':'<span class="chip free">slobodno</span>');
+    var chip=al?'<span class="chip busy">⚠ nitko ne radi</span>':s?'<span class="chip busy">zauzeto</span>':(bez?'<span class="chip none">'+(m.kam.length?'kamera ne radi':'nema kamere')+'</span>':'<span class="chip free">slobodno</span>');
     if(s)busy++; else if(bez)none++; else free++;
     li.innerHTML='<span class="id">'+m.id+'</span><span class="veh">'+(s?esc(s.opis):(m.traka?(m.graba?"traka s grabom":"traka uz vrata"):"mjesto za 1 vozilo"))+
       '<span class="cams">'+(m.kam.length?"kamere: "+m.kam.join(", "):"nijedna kamera ne vidi")+'</span></span>'+chip;
@@ -1747,6 +1773,8 @@ uzEl.onclick=function(e){ if(e.target!==document.getElementById("uzivo-x")) uzEl
 function pricekaj(s){ return s==null?"–":s<2?"sada":s<60?"prije "+Math.round(s)+" s":"prije "+Math.round(s/60)+" min"; }
 // natpis gore desno u Radnim nalozima: uživo ili zadnje poznato stanje s vremenom
 function natpisStanja(){ var st=IZVOR.starost(), p=IZVOR.primljeno(), zv=ZZ.vrijeme?new Date(ZZ.vrijeme):null;
+  if(bezKamera){ var zs=bkZadnjaSlika();   // kamere hale ne daju stanje → vozila po planu i GPS-u
+    demoEl.textContent="Bez kamera"+(zs?" od "+danSat(zs):"")+" · po planu i GPS-u"; demoEl.style.color=demoEl.style.borderColor="var(--warn)"; return; }
   var zStaro=zv&&(Date.now()-zv.getTime())/1000>180, uzivo=st!=null&&st<90&&!zStaro;   // zStaro: slike stižu, a stanje mjesta stoji
   demoEl.textContent=st==null?"Računalo s kamerama još nije poslalo stanje":
     uzivo?"Uživo · stanje u "+satMin(p):st<90?"Kamere uživo · stanje mjesta od "+danSat(zv):
@@ -1777,7 +1805,7 @@ function uzivoOsvjezi(){
       b.querySelector(".kpl-st").textContent=st.radi?pricekaj(st.starost_s):(st.greska||"nema slike");
       if(st.radi) b.querySelector("img").src="kam/"+k.id+".jpg?t="+Date.now(); });
     kNote.textContent=rade+" od "+KAMERE.length+" kamera daje sliku · klik = pogled iz kamere";
-    demoEl.textContent="Kamere uživo "+rade+"/"+KAMERE.length+(ZZ.radi?" · zauzetost mjesta uživo":" · stanje mjesta još s 12.11.2026.");
+    demoEl.textContent="Kamere uživo "+rade+"/"+KAMERE.length+sufiksStanja();
     if(!bilo&&UZ.k) uzivoPrikazi(UZ.k);
   }).catch(function(){
     UZ.radi=false; demoEl.textContent=DEMO0;
@@ -1835,6 +1863,8 @@ function crtajIzvan(){
 }
 function zauzetostOsvjezi(){
   IZVOR.json("kam/zauzetost.json").then(function(z){
+    if(z&&z.vrijeme) ZZ.vrijeme=z.vrijeme;
+    if(bkProvjeri(z)) return;   // nijedna kamera hale ne daje stanje → vozila po planu i GPS-u
     if(!z||!z.mjesta) throw 0;
     var staro=(Date.now()-new Date(z.vrijeme).getTime())/1000>120, promjena=false, prvi=!ZZ.radi;
     ZZ.vrijeme=z.vrijeme;
@@ -1918,9 +1948,89 @@ function zauzetostOsvjezi(){
     if(IZVOR.rn&&!ZZ.ocisceno){ ZZ.ocisceno=true; MJESTA.forEach(function(m){ stanje[m.id]=null; }); slozi(); }
   }).then(function(){
     if(IZVOR.rn){ natpisStanja(); return; }
-    if(UZ.radi) demoEl.textContent=demoEl.textContent.replace(/ · (stanje|zauzetost) mjesta.*$/,"")+(ZZ.radi?" · zauzetost mjesta uživo":" · stanje mjesta još s 12.11.2026.");
+    if(UZ.radi) demoEl.textContent=demoEl.textContent.replace(/ · (stanje mjesta|zauzetost mjesta|vozila po planu).*$/,"")+sufiksStanja();
   });
 }
+function sufiksStanja(){ return bezKamera?" · vozila po planu, bez kamere":ZZ.radi?" · zauzetost mjesta uživo":" · stanje mjesta još s 12.11.2026."; }
+
+// ---------------------------------------------------------------- bez kamera: vozila po planu i GPS-u (Toni 08.12.2026.)
+// Kad nijedna kamera hale ne daje stanje mjesta (laptop u radioni ugašen, računalo s kamerama ne šalje), hala se NE crta prazna:
+// u hali se crtaju vozila na kojima se po Radnim nalozima upravo radi, pred halom vozila s nalogom koja GPS vidi do 200 m od radione.
+// Raspored je samo niz – NE tvrdi se na kojem je mjestu koje vozilo: vozila su siva i prozirna, mjesta ostaju „?“, a preko
+// prikaza stoji natpis „po planu, bez kamere“. Čim kamere opet daju stanje, vraća se pravi prikaz.
+var BK={od:0,kl:null,vozila:[],duh:{},t:0,uTijeku:false,greska:false}, BK_U_HALI=14, BK_PRED=20, BK_POCEK_S=60, BK_STARO_S=600;
+function bkZadnjaSlika(){ var n=null; KAMERE.forEach(function(k){ var d=IZVOR.rn?IZVOR.slikaKad(k.id):null; if(d&&(!n||d>n)) n=d; }); return n; }
+// true = nijedna kamera hale ne daje stanje mjesta
+function bkUvjet(z){
+  if(IZVOR.rn){ var st=IZVOR.starost(); if(st==null||st>=BK_STARO_S) return true;                      // računalo s kamerama ne šalje
+    if(!z||!z.mjesta) return true;
+    if(z.vrijeme&&(Date.now()-new Date(z.vrijeme).getTime())/1000>BK_STARO_S+st) return true;           // šalje, ali stanje mjesta stoji
+    return !Object.keys(z.mjesta).length; }                                                             // šalje, a kamere ne daju sliku
+  if(!z||!z.mjesta||(Date.now()-new Date(z.vrijeme).getTime())/1000>120) return false;                  // lokalno bez radnika: ostaje kako je bilo
+  return !Object.keys(z.mjesta).length; }
+// poziva zauzetostOsvjezi; true = prikaz je „po planu“, uobičajena obrada stanja mjesta se preskače
+function bkProvjeri(z){
+  if(!bkUvjet(z)){ BK.od=0; if(bezKamera) bkIzadji(); return false; }
+  if(!BK.od) BK.od=Date.now();
+  if(!bezKamera&&ZZ.radi&&Date.now()-BK.od<BK_POCEK_S*1000) return false;   // kratak prekid kamere: prikaz ostaje, čeka se minuta
+  bkOsvjezi(); return true; }
+function bkOsvjezi(){
+  if(BK.uTijeku||(bezKamera&&Date.now()-BK.t<30000)) return;
+  BK.uTijeku=true;
+  IZVOR.plan().then(function(p){ return p; },function(){ return null; }).then(function(p){
+    BK.uTijeku=false; BK.t=Date.now(); BK.greska=!p;
+    var voz=(p&&p.vozila)||[], kl=voz.map(function(v){ return v.gb+(v.radu?"r":""); }).join("|")+(p?"":"!"), prvi=!bezKamera;
+    BK.vozila=voz;
+    if(!prvi&&kl===BK.kl){ bkPopis(); natpisStanja(); return; }                 // ista vozila: samo osvježi udaljenosti u popisu
+    bezKamera=true; BK.kl=kl; ZZ.zadnje={}; ZZ.izvan=[]; ZZ.izvanKl="";
+    MJESTA.forEach(function(m){ stanje[m.id]=null; }); crtajIzvan(); slozi();
+    if(prvi) dogadjaj("Kamere ne daju sliku – vozila su po planu i GPS-u ("+voz.length+"), mjesto u hali nije poznato","var(--warn)");
+    if(IZVOR.rn) natpisStanja(); else if(UZ.radi) demoEl.textContent=demoEl.textContent.replace(/ · (stanje mjesta|zauzetost mjesta|vozila po planu).*$/,"")+sufiksStanja();
+  }); }
+function bkIzadji(){ bezKamera=false; BK.kl=null; BK.vozila=[]; ZZ.zadnje={}; slozi(); dogadjaj("Kamere opet daju sliku – prikaz je uživo","var(--free)"); }
+function bkVrsta(v){ var tp=(v.tip||"").toLowerCase(), kat=(v.kategorija||"").toLowerCase();
+  if(/dizal/.test(tp)) return "dizalicar"; if(/šlep|slep|polupri/.test(tp)) return "slepa"; if(/prikol|priklj/.test(tp)||kat==="prikolica") return "prikolica";
+  if(/tegl/.test(tp)) return "tegljac";
+  if(kat==="auto"||kat==="ostalo"||/^(radiona|uprava)$/i.test((v.vozilo||"").trim())) return null;   // osobna vozila, „RADIONA“ i sl.: samo u popisu
+  return vrstaIzNaziva(v.vozilo||""); }
+// prozirno vozilo: isti model, materijali upola prozirni (jedna kopija po materijalu, dijele je sva vozila)
+function bkDuh(g){ g.traverse(function(x){ if(!x.isMesh||!x.material||Array.isArray(x.material)) return;
+  var m=x.material, d=BK.duh[m.uuid];
+  if(!d){ d=m.clone(); d.transparent=true; d.opacity=(m.opacity==null?1:m.opacity)*.55; BK.duh[m.uuid]=d; }
+  x.material=d; x.castShadow=false; }); }
+// poziva slozi() (07_ui.js): crta vozila po planu u nizu i puni karticu „Po planu, bez kamere“
+function bkCrtaj(){
+  var kart=document.getElementById("bk-card"), tr=document.getElementById("bk-traka");
+  if(kart) kart.hidden=!bezKamera; if(tr) tr.hidden=!bezKamera;
+  if(!bezKamera) return;
+  var uHali=[], pred=[];
+  BK.vozila.forEach(function(v){ v._t=bkVrsta(v); v._g=null; if(!v._t) return;
+    if((v.radu||v.rucno)&&uHali.length<BK_U_HALI) uHali.push(v); else if(pred.length<BK_PRED) pred.push(v); });
+  function postavi(v,x,y0){
+    var o={t:v._t,c:"#9aa3ad",izKamere:true,gb:v.gb,naziv:v.vozilo,plan:true,radu:!!v.radu,oznaceno:!!v.rucno,udaljenostM:v.udaljenostM,nalog:rnNalog(v.nalog)};
+    var m=napravi(o), p=P(x,y0+m.duz/2+(o.t==="prikolica"?1.15:0));
+    bkDuh(m.g); m.g.position.set(p.x,0,p.z); m.g.userData.voz={mjesto:null,o:o}; vozilaG.add(m.g); gbOznaka(m.g,o); v._g=m.g; }
+  uHali.forEach(function(v,i){ postavi(v,11+(i%7)*3.1,i<7?2:17.2); });                       // dva reda u hali, nos prema stražnjem zidu
+  pred.forEach(function(v,i){ postavi(v,3.5+(i%10)*3.7,HD+3+Math.floor(i/10)*15.5); });     // pred vratima hale
+  BK.uH=uHali.length; BK.pred=pred.length;
+  bkPopis(); }
+function bkPopis(){
+  var ul=document.getElementById("bk-list"), nt=document.getElementById("bk-note"), tr=document.getElementById("bk-traka"); if(!ul) return;
+  ul.innerHTML="";
+  BK.vozila.forEach(function(v){ var li=document.createElement("li"); li.className="row"; li.tabIndex=0;
+    var gdje=v.udaljenostM!=null?Math.round(v.udaljenostM)+" m od radione (GPS)":"bez GPS-a";
+    li.innerHTML='<span class="id">'+esc(v.gb)+'</span><span class="veh">'+esc(v.vozilo||"vozilo")+'<span class="cams">'+gdje+(v._g?"":" · nije nacrtano")+'</span></span>'+
+      (v.radu?'<span class="chip busy">u radu</span>':v.rucno?'<span class="chip busy">u radioni</span>':'<span class="chip none">kod radione</span>');
+    var akcija=function(){ if(v._g&&v._g.parent) otvoriNalog(v._g); };
+    li.onclick=akcija; li.onkeydown=function(e){ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); akcija(); } };
+    ul.appendChild(li); });
+  var zs=bkZadnjaSlika(), n=BK.vozila.length, mn=document.getElementById("mj-note");
+  if(mn) mn.textContent="Kamere ne daju sliku – stanje mjesta nije poznato.";
+  if(tr) tr.textContent="Po planu, bez kamere · "+(BK.greska?"Radni nalozi nisu dostupni":n+(n===1?" vozilo":" vozila"))+" · mjesto u hali nije poznato";
+  if(nt) nt.textContent=BK.greska?"Kamere hale ne daju sliku, a popis vozila iz Radnih naloga se nije učitao. Pokušavam ponovno svakih pola minute.":
+    "Kamere hale ne daju sliku"+(zs?" (zadnja slika "+danSat(zs)+")":"")+". "+
+    (n?"U hali su nacrtana vozila na kojima se po Radnim nalozima upravo radi ("+(BK.uH||0)+"), pred halom vozila s otvorenim nalogom koja GPS vidi do 200 m od radione ("+(BK.pred||0)+"). "+
+       "Raspored je samo niz – ne zna se na kojem je mjestu koje vozilo.":"Trenutno nema vozila s nalogom u radu ni do 200 m od radione."); }
 zauzetostOsvjezi(); setInterval(zauzetostOsvjezi,10000);
 window.__radiona&&(window.__radiona.rnNalog=rnNalog);   // za provjeru prozora naloga
 
