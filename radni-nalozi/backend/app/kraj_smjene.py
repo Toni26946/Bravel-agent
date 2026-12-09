@@ -146,13 +146,18 @@ def _tik(db, now: datetime | None = None) -> None:
                          link.radnik.ime, zatvoreno)
 
 
+def _tik_sesija() -> None:
+    with SessionLocal() as db:
+        _tik(db)
+
+
 async def petlja() -> None:
     log.info("Kraj-smjene nadzor pokrenut (interval %ss, čekanje %smin).", _INTERVAL, CEKANJE_MIN)
     while True:
         try:
             if settings.kraj_smjene_on:
-                with SessionLocal() as db:
-                    _tik(db)
+                # u niti — sinkroni upiti u glavnoj petlji zaustave cijeli RN (09.12.2026., #653)
+                await asyncio.to_thread(_tik_sesija)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # ne ruši petlju

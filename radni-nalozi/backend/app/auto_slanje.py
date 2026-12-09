@@ -109,22 +109,31 @@ def _tik(db) -> None:
         _javi_voditelju(db, hhmm, rez)
 
 
+def _tik_sesija() -> None:
+    with SessionLocal() as db:
+        _tik(db)
+
+
+def _popuni_sesija() -> None:
+    from .auto_popuni import popuni
+    with SessionLocal() as db:
+        popuni(db)
+
+
 async def petlja() -> None:
     log.info("Auto-slanje nadzor pokrenut (interval %ss).", _INTERVAL)
     while True:
         try:
             if settings.dispecer_wa_on:
-                with SessionLocal() as db:
-                    _tik(db)
+                # u niti — sinkroni upiti u glavnoj petlji zaustave cijeli RN (09.12.2026., #653)
+                await asyncio.to_thread(_tik_sesija)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # ne ruši petlju
             log.warning("Auto-slanje tik iznimka: %s", e)
         # Automatsko popunjavanje reda mehaničara (neovisno o WhatsApp slanju).
         try:
-            from .auto_popuni import popuni
-            with SessionLocal() as db:
-                popuni(db)
+            await asyncio.to_thread(_popuni_sesija)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # ne ruši petlju

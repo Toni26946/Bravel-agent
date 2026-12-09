@@ -292,12 +292,22 @@ def obavijesti_pregledara(db, base_url: str) -> int:
     return poslano
 
 
+def _obavijesti_sesija() -> None:
+    with SessionLocal() as db:
+        obavijesti_pregledara(db, settings.javni_url)
+
+
+def _tik_sesija() -> int:
+    with SessionLocal() as db:
+        return tik(db)
+
+
 async def petlja_obavijesti() -> None:
     log.info("Pregledar-obavijest pokrenuta (interval %ss, prag ostalih %s).", _OBAVIJEST_INTERVAL_S, PRAG_OSTALE)
     while True:
         try:
-            with SessionLocal() as db:
-                obavijesti_pregledara(db, settings.javni_url)
+            # u niti — sinkroni upiti u glavnoj petlji zaustave cijeli RN (09.12.2026., #653)
+            await asyncio.to_thread(_obavijesti_sesija)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001 — ne ruši petlju
@@ -393,10 +403,9 @@ async def petlja() -> None:
     log.info("Auto-pregledi pokrenut (prag %s dana, interval %s h).", PRAG_DANA, _INTERVAL_S // 3600)
     while True:
         try:
-            with SessionLocal() as db:
-                n = tik(db)
-                if n:
-                    log.info("Auto-pregledi: dodano %s operacija u naloge.", n)
+            n = await asyncio.to_thread(_tik_sesija)
+            if n:
+                log.info("Auto-pregledi: dodano %s operacija u naloge.", n)
         except asyncio.CancelledError:
             raise
         except Exception as e:  # noqa: BLE001 — ne ruši petlju
