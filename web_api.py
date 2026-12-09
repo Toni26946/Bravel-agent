@@ -448,6 +448,53 @@ async def handle_wa_webhook_verify(request):
     return web.Response(text="Forbidden", status=403)
 
 
+def _ponovi_neuspjele(neuspjele):
+    try:
+        whatsapp_dostava.rijesi_neuspjele(neuspjele)
+    except Exception as e:
+        monitoring.warning(f"Ponavljanje predloškom nije uspjelo: {e}", source="web_api")
+
+
+def _kljuc_mozga_ili_flote(request):
+    """X-Api-Key = FLOTA_OS_KEY / DISPECER_KEY ili MOZAK_WA_KLJUC (moj-mozak). None = OK."""
+    k = request.headers.get("X-Api-Key", "")
+    try:
+        import whatsapp_mozak
+        if whatsapp_mozak.ukljuceno() and k and k == whatsapp_mozak.kljuc():
+            return None
+    except Exception:
+        pass
+    return _check_key(request)
+
+
+async def handle_wa_neisporuceno(request):
+    """GET /api/whatsapp/neisporuceno?sati=24 — neriješene neisporuke WhatsApp poruka (i nakon
+    ponavljanja predloškom). Čita moj-mozak jutarnji pregled. Brojevi samo maskirani."""
+    err = _kljuc_mozga_ili_flote(request)
+    if err is not None:
+        return err
+    try:
+        sati = max(1.0, min(float(request.query.get("sati", "24")), 168.0))
+    except ValueError:
+        sati = 24.0
+    loop = asyncio.get_event_loop()
+    stavke = await loop.run_in_executor(None, lambda: whatsapp_dostava.neisporuceno(sati))
+    return _json({"sati": sati, "broj": len(stavke), "stavke": stavke})
+
+
+async def handle_wa_dostava(request):
+    """GET /api/whatsapp/dostava?id=wamid1,wamid2 — stvarno stanje poslanih poruka (Flota OS):
+    isporuceno | poslano | nije_isporuceno | nepoznato (uzima u obzir zamjenu predloškom)."""
+    err = _kljuc_mozga_ili_flote(request)
+    if err is not None:
+        return err
+    idovi = [i.strip() for i in (request.query.get("id") or "").split(",") if i.strip()][:100]
+    loop = asyncio.get_event_loop()
+    rez = await loop.run_in_executor(
+        None, lambda: {i: whatsapp_dostava.stvarno_stanje(i) for i in idovi})
+    return _json({"poruke": rez})
+
+
 def _obradi_wa_event(data):
     """Izvuci dolazne poruke iz Meta payloada i proslijedi ih _on_incoming."""
     if not isinstance(data, dict):
@@ -460,7 +507,9 @@ def _obradi_wa_event(data):
                 wa = c.get("wa_id")
                 if wa:
                     ime_po_broju[wa] = (c.get("profile") or {}).get("name")
-            # Statusi isporuke (sent/delivered/read/failed) — neuspjele javi vlasnicima
+            # Statusi isporuke (sent/delivered/read/failed). 131047 (zatvoren 24 h prozor) →
+            # sustav SAM ponovi isti sadržaj predloškom; Telegram se NE šalje (Toni 09.12.2026.),
+            # neriješeno čita mozak jutarnji pregled (GET /api/whatsapp/neisporuceno).
             try:
                 neuspjele = whatsapp_dostava.obradi_statuse(value)
             except Exception as e:
@@ -468,6 +517,9 @@ def _obradi_wa_event(data):
                 monitoring.warning(f"WhatsApp statusi nisu obrađeni: {e}", source="web_api")
             for n in neuspjele:
                 _log(f"WhatsApp NIJE isporučeno: {n['opis']} ({n['maska']}): {n['greska']}")
+            if any(n.get("kod") == whatsapp_dostava.KOD_24H for n in neuspjele):
+                # slanje je blokirajuće → zaseban thread (webhook mora odmah vratiti 200)
+                threading.Thread(target=_ponovi_neuspjele, args=(neuspjele,), daemon=True).start()
             if neuspjele and _on_status:
                 try:
                     _on_status(neuspjele)
@@ -476,6 +528,10 @@ def _obradi_wa_event(data):
             for m in value.get("messages", []) or []:
                 frm = m.get("from")
                 ime = ime_po_broju.get(frm) or frm
+                try:
+                    whatsapp_dostava.zapamti_kontakt(frm, ime_po_broju.get(frm))
+                except Exception:
+                    pass
                 if _on_incoming:
                     # Obrada (vision, SharePoint, slanje) je BLOKIRAJUĆA — u zaseban
                     # thread da ne blokira aiohttp loop i da webhook odmah vrati 200
@@ -681,6 +737,8 @@ def _run():
         app.router.add_post("/api/whatsapp/posalji", handle_wa_posalji_mozak)
         app.router.add_post("/api/whatsapp/obavijest", handle_wa_obavijest_mozak)
         app.router.add_post("/api/whatsapp/slika", handle_wa_slika_mozak)
+        app.router.add_get("/api/whatsapp/neisporuceno", handle_wa_neisporuceno)
+        app.router.add_get("/api/whatsapp/dostava", handle_wa_dostava)
 
         runner = web.AppRunner(app)
         loop.run_until_complete(runner.setup())

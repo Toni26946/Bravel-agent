@@ -114,6 +114,15 @@ def _post(path, payload):
         data = r.json()
     except ValueError:
         data = {"raw": r.text}
+    if str(path).endswith("/messages") and r.status_code == 200 and isinstance(data, dict) \
+            and data.get("messages"):
+        # Zapamti svaku predanu poruku (i iz drugih procesa) — da se kasniji „failed"
+        # (npr. 131047, zatvoren 24 h prozor) može povezati i sam ponoviti predloškom.
+        try:
+            import whatsapp_dostava
+            whatsapp_dostava.zabiljezi_slanje(payload, data)
+        except Exception as e:
+            print(f"[whatsapp] bilježenje dostave nije uspjelo: {type(e).__name__}", flush=True)
     return r.status_code, data
 
 
