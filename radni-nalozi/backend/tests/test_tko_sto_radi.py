@@ -79,6 +79,22 @@ def test_brojevi_po_osobi_i_cekanja():
     assert "lozinka" not in tekst and "telefon" not in tekst and "cijena" not in tekst
 
 
+def test_izdavanje_dijelova_po_osobi():
+    """09.12.2026.: skladištaru se broji i izdavanje dijelova na naloge (izdatnice)."""
+    from app.models import Izdatnica
+    db = _db()
+    _, akshay, _ = _okolina(db)
+    n = db.query(Nalog).filter(Nalog.broj == "RN-2").one()
+    db.add(Izdatnica(nalog_id=n.id, vozilo_gb="433", artikl_naziv="filter ulja", kolicina=1, cijena=12.5,
+                     kreirao_id=akshay.id, kreiran=SADA - timedelta(hours=1)))
+    db.commit()
+    d = aktivnost.izracunaj(db, sada=SADA)
+    ak = {k["korisnicko_ime"]: k for k in d["korisnici"]}["akshay"]["mjere"]
+    assert ak["rn_izdavanje"]["danas"] == 1
+    assert any(e["m"] == "rn_izdavanje" and "filter ulja" in e["o"] for e in ak[aktivnost.DET]["dnevnik"])
+    assert "12.5" not in str(d)                                   # bez cijene
+
+
 def test_kartica_osobe_dnevnik_dani_reakcija():
     """Prijedlog D: današnji upisi po vremenu s opisom, broj upisa po danu, parovi za reakciju."""
     db = _db()

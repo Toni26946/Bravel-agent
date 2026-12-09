@@ -274,6 +274,9 @@ def izracunaj(db: Session, sada: datetime | None = None) -> dict:
 
     for p in db.query(Primka).filter(Primka.kreiran >= od).all():
         b.dodaj(p.kreirao_id, "rn_primke", p.kreiran, f"primka · {p.dobavljac or ''}")
+    # Izdavanje dijelova na naloge (Toni 09.12.2026.: skladištaru se broji SAV rad osim narudžbi).
+    for i in db.query(Izdatnica).filter(Izdatnica.kreiran >= od).all():
+        b.dodaj(i.kreirao_id, "rn_izdavanje", i.kreiran, f"GB {i.vozilo_gb} · {i.artikl_naziv}")
     for z in db.query(NarudzbaDio).filter(NarudzbaDio.naruceno >= min(od, od30)).all():
         if utc(z.naruceno) >= utc(od):
             b.dodaj(z.obradio_id, "rn_narudzbe", z.naruceno, f"{gbt(z.vozilo_gb)} · {z.naziv}")
