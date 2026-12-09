@@ -96,6 +96,7 @@ EN: dict[str, str] = {
     "Narudžba ne postoji": "The order does not exist",
     "Nepoznat status": "Unknown status",
     "Token nije iz noćnog testa na grani main": "The token is not from the night test on the main branch",
+    "Claude izjava predugo vrijedi": "The Claude statement is valid for too long",
     "🔒 Plan je zaključan — prvo ga otključaj": "🔒 The plan is locked — unlock it first",
     "Zadatak je već gotov": "The task is already done",
     "Zadatak više nema prijedlog — osvježi plan": "The task no longer has a suggestion — refresh the plan",
