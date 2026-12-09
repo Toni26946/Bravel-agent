@@ -26,19 +26,21 @@ export default function Sifrarnik({ pocetniTab = 'vozila' }) {
   const { korisnik } = useAuth()
   const [tab, setTab] = useState(pocetniTab)
   const vlasnik = !!korisnik?.ai_poslovodja   // Integracije (ključevi) vidi samo vlasnik
+  // DEMO (prodaja, 09.12.2026.): bez ploča za naše interne sustave (GPS uređaji, ERP veza).
+  const interni = vlasnik && import.meta.env.MODE !== 'demo'
   return (
     <Layout naslov={t('sif.title')}>
       <div className="chips">
         <span className={`chip ${tab === 'vozila' ? 'akt' : ''}`} onClick={() => setTab('vozila')}>{t('sif.vozila')}</span>
         <span className={`chip ${tab === 'korisnici' ? 'akt' : ''}`} onClick={() => setTab('korisnici')}>{t('sif.korisnici')}</span>
-        {vlasnik && <span className={`chip ${tab === 'gps' ? 'akt' : ''}`} onClick={() => setTab('gps')}>{t('Sifrarnik.tabGps')}</span>}
-        {vlasnik && <span className={`chip ${tab === 'integracije' ? 'akt' : ''}`} onClick={() => setTab('integracije')}>{t('Sifrarnik.tabIntegracije')}</span>}
+        {interni && <span className={`chip ${tab === 'gps' ? 'akt' : ''}`} onClick={() => setTab('gps')}>{t('Sifrarnik.tabGps')}</span>}
+        {interni && <span className={`chip ${tab === 'integracije' ? 'akt' : ''}`} onClick={() => setTab('integracije')}>{t('Sifrarnik.tabIntegracije')}</span>}
         {vlasnik && <span className={`chip ${tab === 'cartec' ? 'akt' : ''}`} onClick={() => setTab('cartec')}>{t('Sifrarnik.tabCartec')}</span>}
       </div>
       {tab === 'korisnici' && <Korisnici />}
       {tab === 'vozila' && <Vozila />}
-      {tab === 'gps' && vlasnik && <GpsUredaji />}
-      {tab === 'integracije' && vlasnik && <Integracije />}
+      {tab === 'gps' && interni && <GpsUredaji />}
+      {tab === 'integracije' && interni && <Integracije />}
       {tab === 'cartec' && vlasnik && <CartecUredjaji />}
     </Layout>
   )

@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 import secrets
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
@@ -81,10 +82,28 @@ ZAMJENE_SUME: list[tuple[str, str]] = [
 ]
 ZAMJENE = ZAMJENE + ZAMJENE_SUME
 
+# Naši interni sustavi (Toni 09.12.2026.): Apross → ERP, Mobilisis → GPS. Samo oblici s velikim
+# slovom — mala slova su ključevi JSON-a (apross_broj…) i ne smiju se mijenjati.
+# Isto kao frontend/demo/zamjene.mjs → ZAMJENE_INTERNO(_RE).
+ZAMJENE_INTERNO: list[tuple[str, str]] = [
+    (" (Zagreb Data)", ""), ("Zagreb Data", "ERP"), ("fleet2", "GPS portal"),
+]
+_RUB, _KRAJ = r"(?<![\w$])", r"(?![\w$])"
+ZAMJENE_INTERNO_RE: list[tuple[re.Pattern, object]] = [
+    (re.compile(_RUB + r"(?:Apross|APROSS)(om|a|u)?" + _KRAJ), lambda m: "ERP" + ("-" + m[1] if m[1] else "")),
+    (re.compile(_RUB + r"(?:Mobilisis|MOBILISIS)(om|a|u)?" + _KRAJ), lambda m: "GPS" + ("-" + m[1] if m[1] else "")),
+    (re.compile("Apross"), "Erp"), (re.compile("APROSS"), "ERP"),
+    (re.compile("Mobilisis"), "Gps"), (re.compile("MOBILISIS"), "GPS"),
+]
+
 
 def brendiraj(tekst: str) -> str:
     for a, b in ZAMJENE:
         tekst = tekst.replace(a, b)
+    for a, b in ZAMJENE_INTERNO:
+        tekst = tekst.replace(a, b)
+    for r, b in ZAMJENE_INTERNO_RE:
+        tekst = r.sub(b, tekst)
     return tekst
 
 

@@ -52,11 +52,30 @@ export const ZAMJENE = [
   ['timber', 'cargo'], ['Timber', 'Cargo'],
 ]
 
+// Naši interni sustavi (Toni 09.12.2026.): u demu općeniti pojmovi — Apross → ERP, Mobilisis → GPS.
+// Samo oblici s velikim slovom (tekst za korisnika); mala slova su ključevi/putanje API-ja
+// (apross_broj, /integracije/aross) i ne smiju se mijenjati. Isti popis je u backend/app/demo.py.
+export const ZAMJENE_INTERNO = [
+  [' (Zagreb Data)', ''], ['Zagreb Data', 'ERP'], ['fleet2', 'GPS portal'],
+]
+const RUB = '(?<![\\p{L}\\p{N}_$])'
+const KRAJ = '(?![\\p{L}\\p{N}_$])'
+export const ZAMJENE_INTERNO_RE = [
+  // samostalna riječ (s padežnim nastavkom): „u Aprossu" → „u ERP-u", „Mobilisis parova" → „GPS parova"
+  [new RegExp(`${RUB}(?:Apross|APROSS)(om|a|u)?${KRAJ}`, 'gu'), (_, n) => 'ERP' + (n ? '-' + n : '')],
+  [new RegExp(`${RUB}(?:Mobilisis|MOBILISIS)(om|a|u)?${KRAJ}`, 'gu'), (_, n) => 'GPS' + (n ? '-' + n : '')],
+  // unutar imena u kodu (camelCase, ključevi prijevoda) — ostaje valjano ime
+  [/Apross/g, 'Erp'], [/APROSS/g, 'ERP'], [/Mobilisis/g, 'Gps'], [/MOBILISIS/g, 'GPS'],
+]
+
 // Riječi koje u demo buildu ne smiju ostati (provjera u zavrsi.mjs i backend testu).
 export const ZABRANJENO_SUMA = /trupc|trupac|trupac|drvn[aeiu]|pilan[aeiu]|šum(a|e|u|sk|ar)|loglift|epsilon|jonsered|palfinger|grajfer|grabilic|dizali|štic|crane|timber/i
+export const ZABRANJENO_INTERNO = /Apross|APROSS|Mobilisis|MOBILISIS|fleet2|Zagreb Data|Telegram|Google tablic|Google Sheet/
 
 export function zamijeni(tekst) {
   let t = tekst
   for (const [a, b] of ZAMJENE) t = t.split(a).join(b)
+  for (const [a, b] of ZAMJENE_INTERNO) t = t.split(a).join(b)
+  for (const [re, b] of ZAMJENE_INTERNO_RE) t = t.replace(re, b)
   return t
 }

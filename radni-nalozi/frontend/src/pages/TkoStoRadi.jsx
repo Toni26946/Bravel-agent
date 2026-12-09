@@ -111,10 +111,12 @@ function StavkePopis({ tok, k, t, kad, trajanje, onZatvori, dolje }) {
 
 // Kartica osobe (vlasnik 08.12.2026., prijedlog D) — klik na osobu → njezin dan. Na mobitelu preko
 // cijelog ekrana. „otvori →" vodi na mjesto gdje se stavka rješava (RN ili Flota OS).
-const FLOTA_URL = 'https://bravel-flota-os.fly.dev'
+// DEMO (prodaja): bez poveznica na naš Flota OS.
+const DEMO = import.meta.env.MODE === 'demo'
+const FLOTA_URL = DEMO ? '' : 'https://bravel-flota-os.fly.dev'
 const LINK_CEKANJA = {
   c_narudzbe: '/skladiste/narudzbe', c_nesklad: '/prikapcanje',
-  c_papiri: `${FLOTA_URL}/?s=plan_naloga`, c_tocenja: `${FLOTA_URL}/?s=tankovi`,
+  ...(DEMO ? {} : { c_papiri: `${FLOTA_URL}/?s=plan_naloga`, c_tocenja: `${FLOTA_URL}/?s=tankovi` }),
 }
 const IKONA_MJERE = {
   f_nalozi_poslani: '📤', f_nalozi_upisani: '✏️', f_fakturiranje: '📄', f_zaduzenja: '🔄', f_tocenja_reg: '⛽',
