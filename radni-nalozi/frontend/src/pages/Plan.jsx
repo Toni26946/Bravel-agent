@@ -10,7 +10,7 @@ const DOPUSTENE_STRANICE = ['/izbornik']
 // naloge/operacije/mjerače. Iframe popunjava cijeli prostor sadržaja (bez rubova).
 export default function Plan() {
   const nav = useNavigate()
-  const { t } = useT()
+  const { t, jezik } = useT()
 
   // Klik na garažni broj u iframeu → poruka iz plan-demo.html → otvori cijeli nalog.
   useEffect(() => {
@@ -41,8 +41,10 @@ export default function Plan() {
   return (
     <Layout naslov={t('Plan.naslov')}>
       <div style={{ height: '100%' }}>
+        {/* Jezik ide u adresu — promjena jezika ponovo učita Plan na novom jeziku (09.12.2026.). */}
         <iframe
-          src="/plan-demo.html"
+          key={jezik}
+          src={`/plan-demo.html?jezik=${encodeURIComponent(jezik)}`}
           title={t('Plan.naslov')}
           style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#fff' }}
         />

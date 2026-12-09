@@ -496,6 +496,321 @@
 <script>
 (function(){
   "use strict";
+
+  // --- Jezik (Toni 09.12.2026.: promjena jezika = SVE prevedeno) ---------------------------
+  // Jezik dolazi iz aplikacije (?jezik= u adresi iframea, inače localStorage). Svaki tekst
+  // sučelja ide kroz T("hrvatski tekst"); za sve jezike osim hrvatskog prikazuje se engleski.
+  // Test: backend/tests/test_plan_prijevod.py (pada ako ostane hrvatski tekst bez prijevoda).
+  var JEZIK = (function(){ try { return new URLSearchParams(location.search).get("jezik") || localStorage.getItem("jezik") || "hr"; } catch(_) { return "hr"; } })();
+  var PLAN_EN = {
+    " (dispečer)": " (dispatcher)",
+    " (kasno)": " (late)",
+    " <button class=\"btn ghost sm\" onclick=\"PLAN.autoOff()\">Otkaži</button></span>": " <button class=\"btn ghost sm\" onclick=\"PLAN.autoOff()\">Cancel</button></span>",
+    " <span class=\"chip c-ceka\" style=\"margin-left:auto\">⛔ Čeka dijelove</span></div>": " <span class=\"chip c-ceka\" style=\"margin-left:auto\">⛔ Waiting for parts</span></div>",
+    " <span class=\"chip htag\" style=\"margin-left:4px\">🔴 HITNO</span>": " <span class=\"chip htag\" style=\"margin-left:4px\">🔴 URGENT</span>",
+    " <span class=\"meh-ceka\">čeka svoj start</span>": " <span class=\"meh-ceka\">waiting to start</span>",
+    " <span class=\"pl-auto on\">⏰ Jednom: ": " <span class=\"pl-auto on\">⏰ Once: ",
+    " <span class=\"udalj\" title=\"Udaljenost i mjesto vozila\">📍 ": " <span class=\"udalj\" title=\"Vehicle distance and location\">📍 ",
+    " dan ": " day ",
+    " dana ": " days ",
+    " dodan u plan": " added to the plan",
+    " gotovih → servisna povijest": " finished → service history",
+    " kart.": " cards",
+    " m od radione (": " m from the workshop (",
+    " m od radione</label>": " m from the workshop</label>",
+    " m od radione”": " m from the workshop”",
+    " na ": " to ",
+    " nedovršenih operacija → novi nalog (radnici i mjerači ostaju)\n• ": " unfinished operations → new work order (workers and timers stay)\n• ",
+    " nema označeno „": " does not have „",
+    " nije u radioni.\n\nJe li vozilo ipak u radioni (GPS griješi)?\nAko potvrdiš, zadaci tog vozila mogu se staviti na bilo koje mjesto u redu radnika, i na prvo.\n\nOznaka 📌 se može maknuti klikom na nju.": " is not in the workshop.\n\nIs the vehicle in the workshop after all (GPS is wrong)?\nIf you confirm, this vehicle's tasks can be put anywhere in a worker's queue, even first.\n\nThe 📌 mark can be removed by clicking it.",
+    " odsutno": " absent",
+    " onchange=\"PLAN.toggleBlizu(this.checked)\"> 📍 Samo ≤": " onchange=\"PLAN.toggleBlizu(this.checked)\"> 📍 Only ≤",
+    " ontoggle=\"PLAN.skOtv(this.open)\"><summary><span>🧰 Što tko radi — majstor automatski dobiva samo označene poslove</span><span class=\"sk-otvori\"></span></summary>": " ontoggle=\"PLAN.skOtv(this.open)\"><summary><span>🧰 Who does what — a mechanic automatically gets only the ticked jobs</span><span class=\"sk-otvori\"></span></summary>",
+    " operacija</div>": " operations</div>",
+    " označen kao u radioni": " marked as in the workshop",
+    " prebačen": " moved",
+    " preko WhatsApp poveznice.</div></div>": " via the WhatsApp link.</div></div>",
+    " prijedloga": " suggestions",
+    " radnik": " worker",
+    " radnika": " workers",
+    " s radnika ": " from worker ",
+    " skriveno, prikazano ": " hidden, shown ",
+    " title=\"Nema nijednu kućicu — automatski neće dobiti ništa\"": " title=\"No box ticked — will not get anything automatically\"",
+    " title=\"Nije prijavljen na zadatak\"": " title=\"Not signed in to a task\"",
+    " u ": " at ",
+    " u redu</span></button>": " in queue</span></button>",
+    " već poslano": " already sent",
+    " već rade": " already working",
+    " zadataka dobiva <b>💡 prijedlog</b> (prvo hitno i prioriteti, pa plan, pa ostali nalozi; tko je to već radio ima prednost). Zadatak je njegov tek kad prijedlog <b>prihvatiš ✓</b>; prijedlog možeš povući drugom mehaničaru ili odbiti ✕. ": " tasks gets a <b>💡 suggestion</b> (urgent and priorities first, then the plan, then other work orders; whoever has done it before goes first). The task is theirs only once you <b>accept ✓</b> the suggestion; you can drag a suggestion to another mechanic or reject it ✕. ",
+    " zadataka. <b style=\"color:var(--crveno)\">Crveno</b> = nije prijavljen na zadatak.</p>": " tasks. <b style=\"color:var(--crveno)\">Red</b> = not signed in to a task.</p>",
+    " · dosad ⏱ ": " · so far ⏱ ",
+    " · preneseno ": " · carried over ",
+    " · sada: ": " · now: ",
+    " — nije prijavljen na zadatak": " — not signed in to a task",
+    " — opet po GPS-u": " — by GPS again",
+    " — prihvati ga ✓ da postane zadatak": " — accept it ✓ to make it a task",
+    " — sastav i redoslijed su zamrznuti. Dnevni rad (dodjela, slanje, štoperica) teče normalno.</div>": " — content and order are frozen. Daily work (assigning, sending, stopwatch) runs normally.</div>",
+    " — vozilo nije u radioni": " — vehicle is not in the workshop",
+    " €</b> · 🧪 shadow (plaća se ne dira) · teren se ne broji.</p>": " €</b> · 🧪 shadow (pay is not affected) · field work is not counted.</p>",
+    "\" style=\"padding:4px 6px;border:1px solid var(--rub,#ccc);border-radius:6px;font:inherit;width:92px\"> <button class=\"btn ghost sm\" onclick=\"PLAN.autoPonOn()\" title=\"Automatski svaki radni dan pošalji plan mehaničarima u ovo vrijeme\">Upali</button></span>": "\" style=\"padding:4px 6px;border:1px solid var(--rub,#ccc);border-radius:6px;font:inherit;width:92px\"> <button class=\"btn ghost sm\" onclick=\"PLAN.autoPonOn()\" title=\"Automatically send the plan to mechanics at this time every working day\">Turn on</button></span>",
+    "\" title=\"Zadnji vozač\">🧑 ": "\" title=\"Last driver\">🧑 ",
+    "\"><div class=\"rad-cell prazno\">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>": "\"><div class=\"rad-cell prazno\">no task — assign one in the plan or drag a card here</div>",
+    "\">⏳ u redu ": "\">⏳ in queue ",
+    "% završeno · ": "% done · ",
+    "%</span><button onclick=\"PLAN.zoom(1)\" aria-label=\"Povećaj\">+</button></div>": "%</span><button onclick=\"PLAN.zoom(1)\" aria-label=\"Zoom in\">+</button></div>",
+    ")\" title=\"Dodijeli ponovo — radio je na ovoj operaciji\">👷 ": ")\" title=\"Assign again — worked on this operation\">👷 ",
+    ")\" title=\"Izbaci iz plana\">✕</button>": ")\" title=\"Remove from the plan\">✕</button>",
+    ")\" title=\"Makni radnika s operacije\">✕</button>": ")\" title=\"Remove the worker from the operation\">✕</button>",
+    ")\" title=\"Makni s liste\">✕</button>": ")\" title=\"Remove from the list\">✕</button>",
+    ")\" title=\"Makni s operacije\">✕</button></span>": ")\" title=\"Remove from the operation\">✕</button></span>",
+    ")\" title=\"Makni zadatak s ovog radnika\" aria-label=\"Makni s radnika\">✕</button></div>": ")\" title=\"Remove the task from this worker\" aria-label=\"Remove from worker\">✕</button></div>",
+    ")\" title=\"Odbij prijedlog (ovom mehaničaru se više ne predlaže)\" aria-label=\"Odbij\">✕</button></div>": ")\" title=\"Reject the suggestion (no longer suggested to this mechanic)\" aria-label=\"Reject\">✕</button></div>",
+    ")\" title=\"Odbij prijedlog\">✕</button></span>": ")\" title=\"Reject the suggestion\">✕</button></span>",
+    ")\" title=\"Otvori cijeli nalog\"><span class=\"gb\">GB ": ")\" title=\"Open the whole work order\"><span class=\"gb\">GB ",
+    ")\" title=\"Označi/makni HITNO\">🔴</button>": ")\" title=\"Mark/unmark URGENT\">🔴</button>",
+    ")\" title=\"Pošalji (opet) poveznicu ovom mehaničaru\">📨 Pošalji</button>": ")\" title=\"Send the link to this mechanic (again)\">📨 Send</button>",
+    ")\" title=\"Prihvati prijedlog\">✓</button>": ")\" title=\"Accept the suggestion\">✓</button>",
+    ")\" title=\"Prihvati sve prijedloge ovom mehaničaru\">✓ Prihvati 💡": ")\" title=\"Accept all suggestions for this mechanic\">✓ Accept 💡",
+    ")\" title=\"Prihvati — zadatak postaje njegov\">✓ Prihvati</button>": ")\" title=\"Accept — the task becomes theirs\">✓ Accept</button>",
+    ")\" title=\"Prijedlog mehaničara za ovu operaciju\">⭐ ": ")\" title=\"Suggested mechanic for this operation\">⭐ ",
+    ")\" title=\"Prijedlog — ": ")\" title=\"Suggestion — ",
+    ")\" title=\"Prikaži kad i zašto\">": ")\" title=\"Show when and why\">",
+    ")\" title=\"Ručno prijavi mehaničara na zadatak (bira se računa li se kao prekršaj)\">✍️ Prijavi</button>": ")\" title=\"Sign the mechanic in to the task manually (you choose whether it counts as a violation)\">✍️ Sign in</button>",
+    ")\" title=\"Vrati u plan kao nedovršeno\">↩ Nije gotovo</button>": ")\" title=\"Return to the plan as unfinished\">↩ Not finished</button>",
+    ")\" title=\"Zatvori nalog: gotove operacije idu u povijest, a nedovršene u novi nalog pod istim GB (radnici i mjerači ostaju)\">🗂 Arhiviraj gotovo → novi nalog (": ")\" title=\"Close the work order: finished operations go to history, unfinished ones to a new work order under the same GB (workers and timers stay)\">🗂 Archive finished → new work order (",
+    ")\">⏹ Prekini / završi operaciju</button></div>": ")\">⏹ Stop / finish operation</button></div>",
+    ")\">📦 Dio stigao</button>": ")\">📦 Part arrived</button>",
+    ")\">🚚 Vozilo došlo</button>": ")\">🚚 Vehicle arrived</button>",
+    "). Prikolice i vozila bez GPS-a ostaju vidljiva.</div>": "). Trailers and vehicles without GPS stay visible.</div>",
+    ", arhivirano ": ", archived ",
+    ",'rstat-')\" title=\"Promijeni status\">": ",'rstat-')\" title=\"Change status\">",
+    ",'rstat-')\" title=\"Status (dostupan / teren, druga radiona / godišnji…)\">": ",'rstat-')\" title=\"Status (available / field, other workshop / holiday…)\">",
+    ",-1)\" title=\"Pomakni ranije\" aria-label=\"Ranije\">◀</button><button onclick=\"PLAN.pomakni(event,": ",-1)\" title=\"Move earlier\" aria-label=\"Earlier\">◀</button><button onclick=\"PLAN.pomakni(event,",
+    ",0)\" title=\"Premjesti drugom radniku\" aria-label=\"Premjesti drugom radniku\">👤</button>": ",0)\" title=\"Move to another worker\" aria-label=\"Move to another worker\">👤</button>",
+    ",1)\" title=\"Pomakni kasnije\" aria-label=\"Kasnije\">▶</button>": ",1)\" title=\"Move later\" aria-label=\"Later\">▶</button>",
+    ",1)\" title=\"Predloži drugom radniku\" aria-label=\"Predloži drugom radniku\">👤</button>": ",1)\" title=\"Suggest to another worker\" aria-label=\"Suggest to another worker\">👤</button>",
+    ",false)\" title=\"Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku\">📌 u radioni (ručno)</span>": ",false)\" title=\"Manually marked as in the workshop (GPS is wrong) — click to remove the mark\">📌 in workshop (manual)</span>",
+    ",false)\" title=\"Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku\">📌</span>": ",false)\" title=\"Manually marked as in the workshop (GPS is wrong) — click to remove the mark\">📌</span>",
+    ",true)\" title=\"Vozilo nije u radioni (GPS) — ide iza vozila u radioni. Ako GPS griješi, klikni i označi da je u radioni.\">📍 vani</span>": ",true)\" title=\"Vehicle is not in the workshop (GPS) — goes behind vehicles in the workshop. If GPS is wrong, click and mark it as in the workshop.\">📍 outside</span>",
+    ",true)\" title=\"Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe. Ako GPS griješi, klikni i označi da je u radioni.\">📍 vani · ": ",true)\" title=\"Vehicle is not in the workshop — no tasks are suggested for it until it arrives. If GPS is wrong, click and mark it as in the workshop.\">📍 outside · ",
+    ": spremljeno": ": saved",
+    "</b> → stisni (Počinjem/Gotovo) do <b>": "</b> → press (Start/Done) by <b>",
+    "</b>. Prekršaj smanjuje dio. Pool <b>": "</b>. A violation reduces the share. Pool <b>",
+    "</div><div class=\"l\">Radnika sa zadacima</div></div>": "</div><div class=\"l\">Workers with tasks</div></div>",
+    "</div><div class=\"l\">Slobodnih</div></div>": "</div><div class=\"l\">Free</div></div>",
+    "</div><div class=\"l\">Za dopunu (&lt;": "</div><div class=\"l\">To top up (&lt;",
+    "</div><div class=\"l\">Zadataka u redu</div></div>": "</div><div class=\"l\">Tasks in queue</div></div>",
+    "</div><div class=\"vozilo\">Javljeno skladištu — čeka dijelove.</div></div>": "</div><div class=\"vozilo\">Store notified — waiting for parts.</div></div>",
+    "</div><div class=\"vozilo\">Mehaničar označio nedostupnim — na kraju reda, ostaje u planu.</div></div>": "</div><div class=\"vozilo\">Mechanic marked it unavailable — at the end of the queue, stays in the plan.</div></div>",
+    "</select><button class=\"btn-mini\" onclick=\"PLAN.dodajPrio()\">➕ Dodaj na listu</button></div>": "</select><button class=\"btn-mini\" onclick=\"PLAN.dodajPrio()\">➕ Add to the list</button></div>",
+    "</span><span class=\"mini\">Bravel radiona</span></div><div class=\"ph-body\">": "</span><span class=\"mini\">Bravel workshop</span></div><div class=\"ph-body\">",
+    "</tbody></table></div><p class=\"hint\" style=\"margin:6px 0 0\">Kućice su početno popunjene iz povijesti rada (tko je tu vrstu posla puno radio). Ručno u planu smiješ dati bilo što bilo kome — samo izađe upozorenje. Posao „RAZNO\", „TEREN\" i sl. ne ide automatski nikome.</p></details>": "</tbody></table></div><p class=\"hint\" style=\"margin:6px 0 0\">The boxes were pre-filled from work history (who has done a lot of that kind of job). Manually in the plan you may give anything to anyone — only a warning appears. Jobs like „RAZNO\" (misc.), „TEREN\" (field) etc. are not assigned automatically to anyone.</p></details>",
+    "<button class=\"brojac-btn\" onclick=\"PLAN.toggleLog()\">Promjena plana danas: ": "<button class=\"brojac-btn\" onclick=\"PLAN.toggleLog()\">Plan changes today: ",
+    "<button class=\"btn dodaj-voz\" onclick=\"PLAN.planMode(true)\" title=\"Dodaj vozilo (garažni broj) u plan\">➕ Dodaj vozilo</button>": "<button class=\"btn dodaj-voz\" onclick=\"PLAN.planMode(true)\" title=\"Add a vehicle (garage number) to the plan\">➕ Add vehicle</button>",
+    "<button class=\"btn ghost sm\" onclick=\"PLAN.autoPopuni(false)\">Ugasi</button>": "<button class=\"btn ghost sm\" onclick=\"PLAN.autoPopuni(false)\">Turn off</button>",
+    "<button class=\"btn ghost sm\" onclick=\"PLAN.planMode(false)\">Gotovo</button></div>": "<button class=\"btn ghost sm\" onclick=\"PLAN.planMode(false)\">Done</button></div>",
+    "<button class=\"btn sm\" onclick=\"PLAN.isplanirajSve()\" title=\"Pošalji sve naloge iz plana odjednom — svakom mehaničaru njegov prvi zadatak\">📨 Pošalji sve naloge</button>": "<button class=\"btn sm\" onclick=\"PLAN.isplanirajSve()\" title=\"Send all work orders from the plan at once — each mechanic gets their first task\">📨 Send all work orders</button>",
+    "<button class=\"btn-prihvati\" onclick=\"PLAN.prihvatiSve(event,0)\">✓ Prihvati sve prijedloge (": "<button class=\"btn-prihvati\" onclick=\"PLAN.prihvatiSve(event,0)\">✓ Accept all suggestions (",
+    "<button class=\"drag-h\" title=\"Povuci za promjenu redoslijeda\" aria-label=\"Premjesti redoslijed\">⠿</button>": "<button class=\"drag-h\" title=\"Drag to change the order\" aria-label=\"Reorder\">⠿</button>",
+    "<button class=\"meh-add\" title=\"Dodaj još jednog mehaničara\" onclick=\"PLAN.pokaziDodaj(this)\">＋</button>": "<button class=\"meh-add\" title=\"Add another mechanic\" onclick=\"PLAN.pokaziDodaj(this)\">＋</button>",
+    "<button class=\"op-filt-x\" onclick=\"PLAN.filtOp('')\" title=\"Makni filter\">✕</button>": "<button class=\"op-filt-x\" onclick=\"PLAN.filtOp('')\" title=\"Clear the filter\">✕</button>",
+    "<button class=\"plan-idx-it hit\" title=\"Hitno — GB ": "<button class=\"plan-idx-it hit\" title=\"Urgent — GB ",
+    "<button class=\"prio-h\" title=\"Povuci za redoslijed\" aria-label=\"Premjesti\">⠿</button>": "<button class=\"prio-h\" title=\"Drag to reorder\" aria-label=\"Move\">⠿</button>",
+    "<button class=\"rc-drag\" title=\"Povuci drugom mehaničaru\" aria-label=\"Premjesti prijedlog\">⠿</button>": "<button class=\"rc-drag\" title=\"Drag to another mechanic\" aria-label=\"Move suggestion\">⠿</button>",
+    "<button class=\"rc-drag\" title=\"Povuci za redoslijed\" aria-label=\"Premjesti\">⠿</button>": "<button class=\"rc-drag\" title=\"Drag to reorder\" aria-label=\"Move\">⠿</button>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Još nema podataka — bilježi se od sad (svako jutarnje slanje poveznice).</div>": "<div class=\"card\" style=\"color:var(--muted)\">No data yet — recorded from now on (every morning link sending).</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Još nema povijesti — bilježi se od sad (svako jutarnje slanje poveznice).</div>": "<div class=\"card\" style=\"color:var(--muted)\">No history yet — recorded from now on (every morning link sending).</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Još ništa danas.</div>": "<div class=\"card\" style=\"color:var(--muted)\">Nothing yet today.</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Lista je prazna — dodaj nalog gore.</div>": "<div class=\"card\" style=\"color:var(--muted)\">The list is empty — add a work order above.</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Nema hitnih. Označi kamion s 🔴 kad je stvarno hitno.</div>": "<div class=\"card\" style=\"color:var(--muted)\">Nothing urgent. Mark a truck with 🔴 when it is really urgent.</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>": "<div class=\"card\" style=\"color:var(--muted)\">No mechanic has assigned tasks. Assign them in the Foreman view.</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Plan je prazan. Klikni <b>➕ Dodaj vozilo</b> i upiši garažne brojeve redom.</div>": "<div class=\"card\" style=\"color:var(--muted)\">The plan is empty. Click <b>➕ Add vehicle</b> and enter garage numbers in order.</div>",
+    "<div class=\"card\" style=\"color:var(--muted)\">Svi prisutni mehaničari imaju zadatak.</div>": "<div class=\"card\" style=\"color:var(--muted)\">All present mechanics have a task.</div>",
+    "<div class=\"card\"><table class=\"bonus-tab\"><thead><tr><th>#</th><th>Serviser</th><th>Jutara</th><th>Na vrijeme</th><th>Prekršaji</th><th>%</th><th>Bonus</th></tr></thead><tbody>": "<div class=\"card\"><table class=\"bonus-tab\"><thead><tr><th>#</th><th>Mechanic</th><th>Mornings</th><th>On time</th><th>Violations</th><th>%</th><th>Bonus</th></tr></thead><tbody>",
+    "<div class=\"hint\" style=\"margin:0;text-align:center\">📲 Mehaničar ": "<div class=\"hint\" style=\"margin:0;text-align:center\">📲 The mechanic ",
+    "<div class=\"log-pop\"><div class=\"log-h\">Promjene plana danas (": "<div class=\"log-pop\"><div class=\"log-h\">Plan changes today (",
+    "<div class=\"meh-idx\"><div class=\"meh-idx-h\">Mehaničari · zadataka</div>": "<div class=\"meh-idx\"><div class=\"meh-idx-h\">Mechanics · tasks</div>",
+    "<div class=\"modal-sub\">Nema drugih radnika.</div>": "<div class=\"modal-sub\">No other workers.</div>",
+    "<div class=\"op-card radu\"><div class=\"top\"><span class=\"chip c-radu\">U tijeku</span>": "<div class=\"op-card radu\"><div class=\"top\"><span class=\"chip c-radu\">In progress</span>",
+    "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-ceka\">⛔ Čeka dio</span><span class=\"vozilo\">GB ": "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-ceka\">⛔ Waiting for part</span><span class=\"vozilo\">GB ",
+    "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-ceka\">🚫 Vozilo nedostupno</span><span class=\"vozilo\">GB ": "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-ceka\">🚫 Vehicle unavailable</span><span class=\"vozilo\">GB ",
+    "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-gotovo\">Gotovo</span><span class=\"vozilo\">GB ": "<div class=\"op-card\"><div class=\"top\"><span class=\"chip c-gotovo\">Done</span><span class=\"vozilo\">GB ",
+    "<div class=\"ph-prazno\">Nema dodijeljenih operacija.<br><span class=\"vozilo\">Poslovođa ti ih šalje iz plana.</span></div>": "<div class=\"ph-prazno\">No operations assigned.<br><span class=\"vozilo\">The foreman sends them to you from the plan.</span></div>",
+    "<div class=\"phone-sel\"><span class=\"vozilo\">Prikaži kao:</span> <select onchange=\"PLAN.setMeh(this.value)\">": "<div class=\"phone-sel\"><span class=\"vozilo\">Show as:</span> <select onchange=\"PLAN.setMeh(this.value)\">",
+    "<div class=\"plan-idx\"><div class=\"plan-idx-h\">Plan</div>": "<div class=\"plan-idx\"><div class=\"plan-idx-h\">Plan</div>",
+    "<div class=\"plan-maker\"><span class=\"pm-lbl\">Upiši garažni broj + Enter (redom):</span>": "<div class=\"plan-maker\"><span class=\"pm-lbl\">Enter garage number + Enter (in order):</span>",
+    "<div class=\"prio-add\"><select id=\"prio-sel\"><option value=\"\">— izaberi nalog (GB) —</option>": "<div class=\"prio-add\"><select id=\"prio-sel\"><option value=\"\">— choose work order (GB) —</option>",
+    "<div class=\"rad-zoom\">Veličina: <button onclick=\"PLAN.zoom(-1)\" aria-label=\"Smanji\">−</button><span id=\"rad-zoom-l\">": "<div class=\"rad-zoom\">Size: <button onclick=\"PLAN.zoom(-1)\" aria-label=\"Zoom out\">−</button><span id=\"rad-zoom-l\">",
+    "<div class=\"ri-teren\">🏭 Bad Soden — prijedlozi samo do 50 km</div>": "<div class=\"ri-teren\">🏭 Bad Soden — suggestions only within 50 km</div>",
+    "<div class=\"ri-teren\">🚜 teren — bez prijedloga</div>": "<div class=\"ri-teren\">🚜 field — no suggestions</div>",
+    "<div class=\"sek-nas hitno-head\">🔴 Hitno — preskače red</div>": "<div class=\"sek-nas hitno-head\">🔴 Urgent — skips the queue</div>",
+    "<div class=\"sek-nas\">Odsutni · teren / druga radiona</div>": "<div class=\"sek-nas\">Absent · field / other workshop</div>",
+    "<div class=\"sek-nas\">Plan za danas</div>": "<div class=\"sek-nas\">Plan for today</div>",
+    "<div class=\"sek-nas\">⛔ Čeka dijelove — ne troši mjesto u planu</div>": "<div class=\"sek-nas\">⛔ Waiting for parts — does not take a place in the plan</div>",
+    "<div class=\"sek-nas\">🙋 Prisutni bez zadatka (": "<div class=\"sek-nas\">🙋 Present without a task (",
+    "<div class=\"sk-scroll\"><table class=\"sk-tbl\"><thead><tr><th>Majstor</th>": "<div class=\"sk-scroll\"><table class=\"sk-tbl\"><thead><tr><th>Mechanic</th>",
+    "<div class=\"vozilo\" style=\"padding:4px 0\">Još nema promjena plana danas.</div>": "<div class=\"vozilo\" style=\"padding:4px 0\">No plan changes today yet.</div>",
+    "<div class=\"zak-traka\" style=\"background:#0f3d2e;color:#d7f5e6\">📍 Filter: skriveni nalozi čija su vozila po GPS-u >": "<div class=\"zak-traka\" style=\"background:#0f3d2e;color:#d7f5e6\">📍 Filter: hidden work orders whose vehicles are by GPS >",
+    "<div class=\"zak-traka\" style=\"background:var(--plava-soft);border-color:var(--plava-soft);color:var(--plava)\">🔎 Prikazani samo nalozi i operacije koje sadrže „": "<div class=\"zak-traka\" style=\"background:var(--plava-soft);border-color:var(--plava-soft);color:var(--plava)\">🔎 Showing only work orders and operations containing „",
+    "<div class=\"zak-traka\">🔒 Plan zaključan": "<div class=\"zak-traka\">🔒 Plan locked",
+    "<input id=\"gb-unos\" placeholder=\"npr. 97\" autocomplete=\"off\" onkeydown=\"PLAN.gbKey(event,this)\">": "<input id=\"gb-unos\" placeholder=\"e.g. 97\" autocomplete=\"off\" onkeydown=\"PLAN.gbKey(event,this)\">",
+    "<label class=\"blizu-chk\" title=\"Sakrij naloge čija su vozila po GPS-u dalje od ": "<label class=\"blizu-chk\" title=\"Hide work orders whose vehicles are by GPS farther than ",
+    "<option value=\"\">— dodaj —</option>": "<option value=\"\">— add —</option>",
+    "<option value=\"\">— dodijeli —</option>": "<option value=\"\">— assign —</option>",
+    "<p class=\"hint\">Jutarnja disciplina klikanja: poruka do <b>": "<p class=\"hint\">Morning click discipline: message by <b>",
+    "<p class=\"hint\">Mehaničari u redcima, zadaci po redu čekanja (prvi stupac = trenutni): hitno → prioriteti 1, 2, 3… → ostalo. Ručni pomak (strelice/povlačenje) ima prednost. ⚠ = manje od ": "<p class=\"hint\">Mechanics in rows, tasks in queue order (first column = current): urgent → priorities 1, 2, 3… → the rest. A manual move (arrows/dragging) takes precedence. ⚠ = fewer than ",
+    "<p class=\"hint\">Popis prioriteta naloga. Prvi je najhitniji (1), pa dalje. U kartici „Radnici\" se nalozi s liste oboje: gornjih 33% <b style=\"color:#e5484d\">crveno</b>, srednjih 33% <b style=\"color:#e0a400\">žuto</b>, zadnjih 33% <b style=\"color:#2e9e5b\">zeleno</b>. Povuci ⠿ za presloživanje. <b style=\"color:#b45309\">📍 vani</b> = vozilo nije u radioni, pa njegovi zadaci ne dobivaju prijedloge dok ne dođe.</p>": "<p class=\"hint\">Work order priority list. The first is the most urgent (1), and so on. On the „Workers\" tab work orders from the list are coloured: top 33% <b style=\"color:#e5484d\">red</b>, middle 33% <b style=\"color:#e0a400\">yellow</b>, last 33% <b style=\"color:#2e9e5b\">green</b>. Drag ⠿ to reorder. <b style=\"color:#b45309\">📍 outside</b> = vehicle is not in the workshop, so its tasks get no suggestions until it arrives.</p>",
+    "<p class=\"hint\">Tko je kad kliknuo ujutro — po danu (najnoviji gore). Rok: do <b>": "<p class=\"hint\">Who clicked when in the morning — by day (newest on top). Deadline: by <b>",
+    "<p class=\"hint\">Učitavam…</p>": "<p class=\"hint\">Loading…</p>",
+    "<p class=\"hint\">Što je svaki radnik danas <b>završio</b> (gotovi zadaci) — ukupno ": "<p class=\"hint\">What each worker <b>finished</b> today (completed tasks) — total ",
+    "<span class=\"chip c-prijedlog\">💡 Prijedlog</span>": "<span class=\"chip c-prijedlog\">💡 Suggestion</span>",
+    "<span class=\"chip htag\">🔴 HITNO</span>": "<span class=\"chip htag\">🔴 URGENT</span>",
+    "<span class=\"hint\" style=\"margin:0\">(pregled — svaki mehaničar na mobitelu vidi samo svoje)</span></div>": "<span class=\"hint\" style=\"margin:0\">(preview — each mechanic sees only their own on the phone)</span></div>",
+    "<span class=\"htog on\" title=\"Hitno (plan zaključan)\">🔴</span>": "<span class=\"htog on\" title=\"Urgent (plan locked)\">🔴</span>",
+    "<span class=\"op-filt\"><input id=\"op-filt\" list=\"op-filt-list\" placeholder=\"🔎 Filtriraj operacije (npr. hidraulika)\" value=\"": "<span class=\"op-filt\"><input id=\"op-filt\" list=\"op-filt-list\" placeholder=\"🔎 Filter operations (e.g. hydraulics)\" value=\"",
+    "<span class=\"pl-auto\" style=\"color:var(--s-ceka);font-weight:700\">⚠ Jutarnje slanje ugašeno <input id=\"auto-pon-ura\" type=\"time\" value=\"": "<span class=\"pl-auto\" style=\"color:var(--s-ceka);font-weight:700\">⚠ Morning sending is off <input id=\"auto-pon-ura\" type=\"time\" value=\"",
+    "<span class=\"prio-mj nepoznato\" title=\"Nema GPS pozicije (npr. prikolica)\">❔ bez GPS-a</span>": "<span class=\"prio-mj nepoznato\" title=\"No GPS position (e.g. a trailer)\">❔ no GPS</span>",
+    "<span class=\"prio-mj tu\" title=\"Vozilo je u krugu radione\">✅ u radioni</span>": "<span class=\"prio-mj tu\" title=\"The vehicle is on the workshop grounds\">✅ in workshop</span>",
+    "<span class=\"sk-tag nema\" title=\"Nijedan prisutni majstor nema označenu ovu skupinu (Radnici → Što tko radi)\">⚠ nema majstora: ": "<span class=\"sk-tag nema\" title=\"No present mechanic has this group ticked (Workers → Who does what)\">⚠ no mechanic: ",
+    "<span class=\"sk-tag\" title=\"Ova vrsta posla ne spada ni u jednu skupinu — automatski se ne dodjeljuje, dodijeli ručno\">✋ ručno</span>": "<span class=\"sk-tag\" title=\"This kind of job is not in any group — it is not assigned automatically, assign it manually\">✋ manual</span>",
+    "?\nZadaci tog vozila se opet slažu po GPS-u.": "?\nThis vehicle's tasks will be ordered by GPS again.",
+    "?\nZadatak ostaje u planu, samo bez ovog radnika.": "?\nThe task stays in the plan, just without this worker.",
+    "Dodaj vozilo (garažni broj) u plan": "Add a vehicle (garage number) to the plan",
+    "Drži prstom lijeve ruke, a desnom pomiči zadatak": "Hold with a finger of your left hand and move the task with your right",
+    "Drži za pomicanje zadataka": "Hold to move tasks",
+    "GPS pokazuje da vozilo GB ": "GPS shows that vehicle GB ",
+    "Gotovo": "Done",
+    "Greška": "Error",
+    "Greška ": "Error ",
+    "Greška kod promjene statusa": "Error changing the status",
+    "Greška kod spremanja": "Error saving",
+    "Greška pri učitavanju": "Error loading",
+    "Izbačeno iz plana": "Removed from the plan",
+    "Makni pretragu": "Clear search",
+    "Maknuti ručnu oznaku „u radioni\" za GB ": "Remove the manual „in workshop\" mark for GB ",
+    "Maknuti zadatak": "Remove task",
+    "Mehaničar: ": "Mechanic: ",
+    "Nema pogotka": "No match",
+    "Odustani": "Cancel",
+    "Otvori Tekući radovi": "Open Current jobs",
+    "Plan otključan": "Plan unlocked",
+    "Plan očišćen — kreni novi": "Plan cleared — start a new one",
+    "Plan radione": "Workshop plan",
+    "Planirano": "Planned",
+    "Prihvatiti SVE prijedloge? Zadaci postaju dodijeljeni predloženim mehaničarima.": "Accept ALL suggestions? The tasks get assigned to the suggested mechanics.",
+    "Radi izvan radionice (teren) — ne dobiva automatske prijedloge": "Works outside the workshop (field) — gets no automatic suggestions",
+    "Radi u radioni Bad Soden — automatski prijedlozi samo za vozila do 50 km od Bad Sodena (ručno se može dati bilo što)": "Works in the Bad Soden workshop — automatic suggestions only for vehicles within 50 km of Bad Soden (anything can be given manually)",
+    "Razlog prekida operacije": "Reason for stopping the operation",
+    "Spremljeno — WhatsApp nije poslan": "Saved — WhatsApp not sent",
+    "Traži GB ili vozača": "Search GB or driver",
+    "Traži radnika…": "Search worker…",
+    "U tijeku": "In progress",
+    "Već je prvi": "Already first",
+    "Već je zadnji": "Already last",
+    "Vidljivo samo vlasniku · osvježava se automatski.": "Visible to the owner only · refreshes automatically.",
+    "Vratiti ovu operaciju u plan kao NIJE GOTOVO?": "Return this operation to the plan as NOT FINISHED?",
+    "Vraćeno u plan": "Returned to the plan",
+    "Zadatak prebačen": "Task moved",
+    "Zadatak u tijeku je uvijek prvi": "The task in progress is always first",
+    "Zatvoriti ovaj nalog i otvoriti novi pod istim GB?\n\n• ": "Close this work order and open a new one under the same GB?\n\n• ",
+    "nastavlja": "continues",
+    "ned,pon,uto,sri,čet,pet,sub": "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
+    "odaberi vozilo:": "choose vehicle:",
+    "potvrđuje početak": "confirms the start",
+    "px\">📋 Zadani zadaci</div><div class=\"rg-prij\">💡 Prijedlozi": "px\">📋 Assigned tasks</div><div class=\"rg-prij\">💡 Suggestions",
+    "skriven filterom operacija „": "hidden by the operations filter „",
+    "skriven filterom „Samo ≤": "hidden by the filter „Only ≤",
+    "Čeka potvrdu": "Waiting for confirmation",
+    "” — dodijeljeno ručno": "” ticked — assigned manually",
+    "„Bez prekršaja\" kad radnik nije stigao kliknuti (npr. zadatak dodijeljen na brzinu) — taj dan mu se u klik-bonusu ne broji.": "„Without a violation\" when the worker had no chance to click (e.g. a task assigned in a hurry) — that day does not count in their click bonus.",
+    "⏳ u redu ": "⏳ in queue ",
+    "⏳ čeka ": "⏳ waiting ",
+    "⏸ NIJE GOTOVO — NASTAVI": "⏸ NOT FINISHED — CONTINUE",
+    "⏸ Nije gotovo": "⏸ Not finished",
+    "⚠ Kartica se ne može staviti na to mjesto — vraćena je (red: u tijeku → hitno → ostalo → vani)": "⚠ The card cannot go there — it was put back (order: in progress → urgent → the rest → outside)",
+    "⛔ Nema dijelova": "⛔ No parts",
+    "⛔ Odsutan": "⛔ Absent",
+    "⛔ Čeka dio": "⛔ Waiting for part",
+    "✅ Dostupan": "✅ Available",
+    "✅ Gotovo": "✅ Done",
+    "✅ Napravljeno": "✅ Done today",
+    "✅ Prijavi BEZ prekršaja": "✅ Sign in WITHOUT a violation",
+    "✋ Drži": "✋ Hold",
+    "✋ Drži gumb „Drži” lijevim palcem, pa desnom pomakni zadatak": "✋ Hold the „Hold” button with your left thumb, then move the task with your right hand",
+    "✍️ Prijavi — računa se kao prekršaj": "✍️ Sign in — counts as a violation",
+    "✍️ Prijavljen (bez prekršaja)": "✍️ Signed in (no violation)",
+    "✍️ Prijavljen (prekršaj)": "✍️ Signed in (violation)",
+    "✍️ Ručno prijaviti na zadatak?": "✍️ Sign in to the task manually?",
+    "✍️ ručno": "✍️ manual",
+    "✍️ ručno, bez prekršaja": "✍️ manual, no violation",
+    "✓ Prihvaćeno ": "✓ Accepted ",
+    "✓ Prihvaćeno — zadatak je dodijeljen": "✓ Accepted — the task is assigned",
+    "✕ Maknuto": "✕ Removed",
+    "✕ Prijedlog odbijen — tom mehaničaru se više ne predlaže": "✕ Suggestion rejected — no longer suggested to that mechanic",
+    "❌ nije kliknuo": "❌ did not click",
+    "➕ Dodaj vozilo": "➕ Add vehicle",
+    "🌴 Godišnji": "🌴 Holiday",
+    "🎯 Prioriteti": "🎯 Priorities",
+    "👤 Premjesti drugom radniku": "👤 Move to another worker",
+    "👤 Zadatak": "👤 Task",
+    "👷 Radnici": "👷 Workers",
+    "👷‍♂️ Poslovođa": "👷‍♂️ Foreman",
+    "💡 Prijedlog preseljen": "💡 Suggestion moved",
+    "💡 Prijedlog preseljen — prihvati ga ✓ da postane zadatak": "💡 Suggestion moved — accept it ✓ to make it a task",
+    "💶 Klik-bonus": "💶 Click bonus",
+    "📍 Iza je vozilo koje nije u radioni — ova kartica ne može iza njega": "📍 Behind it is a vehicle that is not in the workshop — this card cannot go behind it",
+    "📍 Vozila koja nisu u radioni su uvijek iza — ova kartica ne može iza njih": "📍 Vehicles not in the workshop are always behind — this card cannot go behind them",
+    "📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni": "📍 Vehicle is not in the workshop (>200 m) — stays behind vehicles that are in the workshop",
+    "📍 vani": "📍 outside",
+    "📨 Novi prvi zadatak — mehaničaru poslana nova poruka": "📨 New first task — a new message was sent to the mechanic",
+    "📨 Poslano": "📨 Sent",
+    "📨 Poslano ": "📨 Sent ",
+    "📱 Mehaničar": "📱 Mechanic",
+    "🔎 Traži GB ili vozača": "🔎 Search GB or driver",
+    "🔒 Plan je zaključan — otključaj ga za pomicanje zadataka": "🔒 The plan is locked — unlock it to move tasks",
+    "🔒 Plan je zaključan — otključaj ga za promjenu": "🔒 The plan is locked — unlock it to make changes",
+    "🔒 Plan zaključan": "🔒 Plan locked",
+    "🔒 Zaključaj plan": "🔒 Lock plan",
+    "🔓 Otključaj plan": "🔓 Unlock plan",
+    "🔔 NOVA OPERACIJA — POTVRDI POČETAK": "🔔 NEW OPERATION — CONFIRM START",
+    "🔧 u radioni": "🔧 in workshop",
+    "🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu": "🔴 Urgent tasks are always ahead of the others — remove the urgent mark in the plan",
+    "🕑 Povijest klikanja": "🕑 Click history",
+    "🗂 Novi nalog ": "🗂 New work order ",
+    "🗂️ Tekući radovi": "🗂️ Current jobs",
+    "🚜 Teren": "🚜 Field",
+    "🚫 Vozilo nedostupno": "🚫 Vehicle unavailable",
+    "🤒 Bolovanje": "🤒 Sick leave",
+    "🤖 Automatsko popunjavanje <b>uključeno</b> — tko ima manje od ": "🤖 Automatic filling is <b>on</b> — whoever has fewer than ",
+    "🤖 Automatsko popunjavanje je <b>ugašeno</b>. <button class=\"btn ghost sm\" onclick=\"PLAN.autoPopuni(true)\">Upali</button>": "🤖 Automatic filling is <b>off</b>. <button class=\"btn ghost sm\" onclick=\"PLAN.autoPopuni(true)\">Turn on</button>",
+    "🧭 vodi ": "🧭 led by ",
+    " operacija gotovo\"><div class=\"rc-prog-bar\" style=\"width:": " operations done\"><div class=\"rc-prog-bar\" style=\"width:",
+    " operacija gotovo\"><div class=\"prog-bar\" style=\"width:": " operations done\"><div class=\"prog-bar\" style=\"width:",
+    " m od radione. Prikolice i vozila bez GPS-a ostaju vidljiva.\"><input type=\"checkbox\"": " m from the workshop. Trailers and vehicles without GPS stay visible.\"><input type=\"checkbox\""
+  };
+  var SKUPINE_EN = {pranje:"Washing and cleaning", elektrika:"Electrics and lights", dijagnostika:"Diagnostics and electronics", klima:"Air conditioning and heating", gume:"Tyres", kocnice:"Brakes", pneumatika:"Pneumatics (air)", ovjes:"Suspension, axles, steering, fifth wheels", hidraulika:"Hydraulics and crane", motor:"Engine and gearbox", zavarivanje:"Welding and metalwork", limarija:"Bodywork and painting", servis:"Minor service (oil, filters, lubrication)"};
+  function T(s){ return (JEZIK === "hr" || PLAN_EN[s] == null) ? s : PLAN_EN[s]; }
+  // Statički HTML (kartice, dijalozi, title/placeholder/aria-label) — prevede se jednom pri učitavanju.
+  function prevediStatiku(){
+    if (JEZIK === "hr") return;
+    document.documentElement.lang = JEZIK;
+    document.title = T(document.title);
+    var hod = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), cvor, sve = [];
+    while ((cvor = hod.nextNode())) sve.push(cvor);
+    sve.forEach(function(c){
+      var p = c.parentNode && c.parentNode.nodeName;
+      if (p === "SCRIPT" || p === "STYLE") return;
+      var v = c.nodeValue, k = v.replace(/\s+/g, " ").trim();
+      if (k && PLAN_EN[k] != null) c.nodeValue = v.match(/^\s*/)[0] + PLAN_EN[k] + v.match(/\s*$/)[0];
+    });
+    ["title", "placeholder", "aria-label"].forEach(function(a){
+      Array.prototype.forEach.call(document.querySelectorAll("[" + a + "]"), function(el){
+        var k = (el.getAttribute(a) || "").trim();
+        if (PLAN_EN[k] != null) el.setAttribute(a, PLAN_EN[k]);
+      });
+    });
+  }
+  prevediStatiku();
   var MEH = [];           // mehaničari — iz API-ja
   var VOD = [];           // voditelji/poslovođe — za dodjelu kad kamion ide u vanjski servis
   var nalozi = [];        // nalozi/operacije — iz API-ja
@@ -526,15 +841,15 @@
   // --- API (isti origin → token iz app localStorage) ---
   function token(){ try { return localStorage.getItem("token"); } catch(_){ return null; } }
   function api(path, method, body){
-    var h={"Content-Type":"application/json"}; var t=token(); if(t) h.Authorization="Bearer "+t;
+    var h={"Content-Type":"application/json","X-Jezik":JEZIK}; var t=token(); if(t) h.Authorization="Bearer "+t;
     return fetch("/api/plan"+path, { method:method||"GET", headers:h, body: body!==undefined?JSON.stringify(body):undefined })
-      .then(function(r){ if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){ throw new Error(j.detail||("Greška "+r.status)); }); return r.json().catch(function(){return {};}); });
+      .then(function(r){ if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){ throw new Error(j.detail||(T("Greška ")+r.status)); }); return r.json().catch(function(){return {};}); });
   }
   // Generički poziv (izvan /api/plan prefiksa) — npr. odsutnost radnika.
   function apiRaw(path, method, body){
-    var h={"Content-Type":"application/json"}; var t=token(); if(t) h.Authorization="Bearer "+t;
+    var h={"Content-Type":"application/json","X-Jezik":JEZIK}; var t=token(); if(t) h.Authorization="Bearer "+t;
     return fetch("/api"+path, { method:method||"GET", headers:h, body: body!==undefined?JSON.stringify(body):undefined })
-      .then(function(r){ if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){ throw new Error(j.detail||("Greška "+r.status)); }); return r.json().catch(function(){return {};}); });
+      .then(function(r){ if(!r.ok) return r.json().catch(function(){return {};}).then(function(j){ throw new Error(j.detail||(T("Greška ")+r.status)); }); return r.json().catch(function(){return {};}); });
   }
   // Otvori/zatvori skriveni status-izbornik radnika (klik na ime) — kao chip na tekućim radovima.
   function toggleStat(id, pref){
@@ -548,7 +863,7 @@
     Array.prototype.forEach.call(document.querySelectorAll('.mi-menu.open'), function(m){ m.classList.remove('open'); });
     apiRaw("/korisnici/"+id+"/odsutnost", "PATCH", { vrsta: vrsta||null, od:null, do:null })
       .then(function(){ ucitaj(true); })
-      .catch(function(e){ alert(e.message||"Greška kod promjene statusa"); });
+      .catch(function(e){ alert(e.message||T("Greška kod promjene statusa")); });
   }
   var _busy=false;
   var _rucno=null;   // {zid, rid} dok je otvoren dijalog ručne prijave
@@ -575,14 +890,15 @@
       planZakljucan=!!d.zakljucan; zakljucaoIme=d.zakljucaoIme||""; zakljucanoTs=d.zakljucanoTs||null;
       autoSlanje=d.autoSlanje||{ukljuceno:false,ura:"06:45",datum:null};
       autoPopuni=d.autoPopuni!==false;
-      SKUPINE=d.skupineSve||[];
+      // Nazivi skupina poslova (fiksni popis u backend/app/skupine.py) — prijevod po ključu.
+      SKUPINE=(d.skupineSve||[]).map(function(x){ return {k:x.k, naziv:(JEZIK!=="hr"&&SKUPINE_EN[x.k])||x.naziv}; });
       if(prikazMeh===null && MEH.length) prikazMeh=MEH[0].id;
       var s=planSig(d)+"|nap:"+(napravljeno.ukupno||0);
       if(!force && s===_lastSig) return;   // ništa strukturno novo → ne precrtavaj
       _lastSig=s; render();
-    }).catch(function(e){ toast(e.message||"Greška pri učitavanju"); });
+    }).catch(function(e){ toast(e.message||T("Greška pri učitavanju")); });
   }
-  function act(p, body){ if(_busy) return; _busy=true; return api(p,"POST",body).then(function(){ return ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); }).then(function(){ _busy=false; }); }
+  function act(p, body){ if(_busy) return; _busy=true; return api(p,"POST",body).then(function(){ return ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); }).then(function(){ _busy=false; }); }
 
   // --- pomoćno ---
   function svabOps(){ var a=[]; nalozi.forEach(function(n){ n.ops.forEach(function(o){ a.push({n:n,o:o}); }); }); return a; }
@@ -593,9 +909,9 @@
   function nalogZapoceo(n){ for(var i=0;i<n.ops.length;i++){ var s=n.ops[i].status; if(s==="radu"||s==="gotovo"||s==="dijelovi"||s==="pauza") return true; } return false; }
   function cekaSek(n){ return (Date.now()-n.usaoTs)/1000; }
   // Mala traka dovršenosti naloga za karticu Radnici (isti izračun kao na kartici naloga).
-  function progMali(n){ var p=napredak(n); if(!p.tot) return ''; return '<div class="rc-prog" title="'+p.done+'/'+p.tot+' operacija gotovo"><div class="rc-prog-bar" style="width:'+p.pct+'%"></div></div><span class="rc-prog-lbl">'+p.pct+'% · '+p.done+'/'+p.tot+'</span>'; }
+  function progMali(n){ var p=napredak(n); if(!p.tot) return ''; return '<div class="rc-prog" title="'+p.done+'/'+p.tot+T(' operacija gotovo"><div class="rc-prog-bar" style="width:')+p.pct+'%"></div></div><span class="rc-prog-lbl">'+p.pct+'% · '+p.done+'/'+p.tot+'</span>'; }
   function napredak(n){ var tot=n.ops.length, done=n.ops.filter(function(o){return o.status==="gotovo";}).length; return {tot:tot,done:done,pct:tot?Math.round(done/tot*100):0}; }
-  function cekanjeTxt(sek){ sek=Math.max(0,Math.floor(sek)); if(sek>=86400){ var d=Math.floor(sek/86400), h=Math.floor((sek%86400)/3600); return d+(d===1?" dan ":" dana ")+h+" h"; } return trajanje(sek); }
+  function cekanjeTxt(sek){ sek=Math.max(0,Math.floor(sek)); if(sek>=86400){ var d=Math.floor(sek/86400), h=Math.floor((sek%86400)/3600); return d+(d===1?T(" dan "):T(" dana "))+h+" h"; } return trajanje(sek); }
   function vrijemeHM(ts){ var d=new Date(ts); var p=function(x){return(x<10?"0":"")+x;}; return p(d.getHours())+":"+p(d.getMinutes()); }
   function nalogZavrsen(n){ return n.ops.length>0 && n.ops.every(function(o){return o.status==="gotovo";}); }
   function brHitnih(){ return nalozi.filter(function(n){return n.hitno && !n.cekaDijelove;}).length; }
@@ -603,7 +919,7 @@
   // Naziv vozila uz GB na karticama Radnici (Veljko 01.12.2026., WhatsApp #501)
   function vozNazivTxt(n){ return (n&&n.vozNaziv)?'<span class="rc-vn" title="'+esc(n.vozNaziv)+'">🚚 '+esc(n.vozNaziv)+'</span>':''; }
   // Zadnji vozač uz GB (kamion: zadnji koji je vozio; prikolica: zadnje prikapčanje) — Veljko 26.11.2026., #433
-  function vozTxt(n,kl){ return (n&&n.vozac)?'<span class="'+kl+'" title="Zadnji vozač">🧑 '+esc(n.vozac)+'</span>':''; }
+  function vozTxt(n,kl){ return (n&&n.vozac)?'<span class="'+kl+T('" title="Zadnji vozač">🧑 ')+esc(n.vozac)+'</span>':''; }
   // Priključno vozilo: na kojem je kamionu i gdje (Toni 08.12.2026.) — jezik kao u aplikaciji (localStorage „jezik").
   var PRIK_T = {
     hr:{na:"na GB {gb}",otk:"otkopčana",rad:"u radioni",km:"{km} km od radione"},
@@ -617,7 +933,7 @@
     fr:{na:"sur GB {gb}",otk:"dételée",rad:"à l'atelier",km:"{km} km de l'atelier"},
     tl:{na:"nasa GB {gb}",otk:"nakahiwalay",rad:"nasa talyer",km:"{km} km mula sa talyer"}
   };
-  function prikT(k,zam){ var j="hr"; try{ j=localStorage.getItem("jezik")||"hr"; }catch(e){} var s=(PRIK_T[j]||PRIK_T.hr)[k]||PRIK_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.replace("{"+z+"}",zam[z]); }); return s; }
+  function prikT(k,zam){ var j=JEZIK; var s=(PRIK_T[j]||PRIK_T.hr)[k]||PRIK_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.replace("{"+z+"}",zam[z]); }); return s; }
   // Prioriteti: kompozicija (kamion + prikolica) i 🔴 Hitno (Toni 08.12.2026.) — svi jezici aplikacije.
   var PRIO_T = {
     hr:{hit:"Hitno",max:"Najviše {n} hitne kompozicije — makni jednu",par:"Uz GB {gb} dodana je i njegova prikolica GB {par}",bez:"Prikolica GB {par} nema otvoren nalog — nije dodana",makni:"Maknuti s liste i GB {par} iz iste kompozicije?",uz:"🔗 uz GB {gb}",hint:"🔴 Hitno = hitna kompozicija (kamion + prikolica zajedno), najviše {n}, uvijek na vrhu liste. Kad dodaš kamion, odmah ispod njega dođe i njegova prikolica."},
@@ -631,7 +947,7 @@
     fr:{hit:"Urgent",max:"Au maximum {n} ensembles urgents — retirez-en un",par:"La remorque GB {par} a été ajoutée avec GB {gb}",bez:"La remorque GB {par} n'a pas d'ordre de travail ouvert — non ajoutée",makni:"Retirer aussi GB {par} du même ensemble ?",uz:"🔗 avec GB {gb}",hint:"🔴 Urgent = ensemble urgent (camion + remorque ensemble), au maximum {n}, toujours en haut. Quand vous ajoutez un camion, sa remorque est ajoutée juste en dessous."},
     tl:{hit:"Apurahan",max:"Hanggang {n} apurahang kombinasyon lang — mag-alis ng isa",par:"Naidagdag din ang trailer GB {par} kasama ng GB {gb}",bez:"Walang bukas na work order ang trailer GB {par} — hindi naidagdag",makni:"Alisin din ang GB {par} mula sa parehong kombinasyon?",uz:"🔗 kasama ng GB {gb}",hint:"🔴 Apurahan = trak + trailer nang magkasama, hanggang {n}, laging nasa itaas. Kapag nagdagdag ka ng trak, ang trailer nito ay idaragdag sa ilalim nito."}
   };
-  function prioT(k,zam){ var j="hr"; try{ j=localStorage.getItem("jezik")||"hr"; }catch(e){} var s=(PRIO_T[j]||PRIO_T.hr)[k]||PRIO_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.split("{"+z+"}").join(zam[z]); }); return s; }
+  function prioT(k,zam){ var j=JEZIK; var s=(PRIO_T[j]||PRIO_T.hr)[k]||PRIO_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.split("{"+z+"}").join(zam[z]); }); return s; }
   // Broj hitnih KOMPOZICIJA (kamion + prikolica = jedna); popis GB-ova po kompoziciji.
   function hitneKomp(osim){ var m={}; nalozi.forEach(function(n){ if(n.hitno){ var k=n.komp||("n"+n.id); if(k!==osim) m[k]=k.charAt(0)==="n"?n.gb:k; } }); return m; }   // GB kamiona kompozicije
   function prikTekst(p){
@@ -645,7 +961,7 @@
   }
   function prikTxt(n,kl){ var s=prikTekst(n&&n.prik); return s?'<span class="'+kl+'" title="'+esc(s)+'">'+esc(s)+'</span>':''; }
   var CH = {plan:"c-plan",ceka:"c-ceka",radu:"c-radu",gotovo:"c-gotovo",dijelovi:"c-ceka",nedostupan:"c-ceka",pauza:"c-ceka"};
-  var LBL = {plan:"Planirano",ceka:"Čeka potvrdu",radu:"U tijeku",gotovo:"Gotovo",dijelovi:"⛔ Čeka dio",nedostupan:"🚫 Vozilo nedostupno",pauza:"⏸ Nije gotovo"};
+  var LBL = {plan:T("Planirano"),ceka:T("Čeka potvrdu"),radu:T("U tijeku"),gotovo:T("Gotovo"),dijelovi:T("⛔ Čeka dio"),nedostupan:T("🚫 Vozilo nedostupno"),pauza:T("⏸ Nije gotovo")};
   // Status operacije ZA KONKRETNOG radnika: „U tijeku" samo ako je NJEGOV mjerač pokrenut.
   // Ako operacija radi, ali on nije pokrenuo svoj dio → „Čeka potvrdu" (mora sam stisnuti).
   function mehStatus(o, rid){
@@ -661,7 +977,7 @@
   function nalById(id){ for(var i=0;i<nalozi.length;i++) if(nalozi[i].id===id) return nalozi[i]; return null; }
   function posalji(opId){ act("/zadatak/"+opId+"/posalji"); }
   function isplaniraj(nid){ act("/nalog/"+nid+"/isplaniraj"); }
-  function isplanirajSve(){ if(_busy) return; _busy=true; api("/isplaniraj-sve","POST").then(function(r){ toast("📨 Poslano "+((r&&r.poslano)||0)+(r&&r.vec_poslano?" · "+r.vec_poslano+" već poslano":"")+(r&&r.vec_rade?" · "+r.vec_rade+" već rade":"")+(r&&r.odsutni?" · "+r.odsutni+" odsutno":"")); return ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); }).then(function(){ _busy=false; }); }
+  function isplanirajSve(){ if(_busy) return; _busy=true; api("/isplaniraj-sve","POST").then(function(r){ toast(T("📨 Poslano ")+((r&&r.poslano)||0)+(r&&r.vec_poslano?" · "+r.vec_poslano+T(" već poslano"):"")+(r&&r.vec_rade?" · "+r.vec_rade+T(" već rade"):"")+(r&&r.odsutni?" · "+r.odsutni+T(" odsutno"):"")); return ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); }).then(function(){ _busy=false; }); }
   function autoSlanjeHtml(){
     var pon=(autoSlanje.ponavlja)||{ukljuceno:false,ura:"07:00"};
     // Ponavljajuće: svaki radni dan sam od sebe (glavni način).
@@ -669,11 +985,11 @@
     // Namješteno je (svaki radni dan) → kad radi, ne prikazuje se ništa (štedi mjesto gore).
     // Samo ako se ugasi, pojavi se upozorenje s gumbom da se upali.
     if(!pon.ukljuceno){
-      h+='<span class="pl-auto" style="color:var(--s-ceka);font-weight:700">⚠ Jutarnje slanje ugašeno <input id="auto-pon-ura" type="time" value="'+esc(pon.ura||'06:50')+'" style="padding:4px 6px;border:1px solid var(--rub,#ccc);border-radius:6px;font:inherit;width:92px"> <button class="btn ghost sm" onclick="PLAN.autoPonOn()" title="Automatski svaki radni dan pošalji plan mehaničarima u ovo vrijeme">Upali</button></span>';
+      h+=T('<span class="pl-auto" style="color:var(--s-ceka);font-weight:700">⚠ Jutarnje slanje ugašeno <input id="auto-pon-ura" type="time" value="')+esc(pon.ura||'06:50')+T('" style="padding:4px 6px;border:1px solid var(--rub,#ccc);border-radius:6px;font:inherit;width:92px"> <button class="btn ghost sm" onclick="PLAN.autoPonOn()" title="Automatski svaki radni dan pošalji plan mehaničarima u ovo vrijeme">Upali</button></span>');
     }
     // Jednokratno (zakaži za sutra) — ostaje kao rezerva.
     if(autoSlanje.ukljuceno){
-      h+=' <span class="pl-auto on">⏰ Jednom: '+esc(autoSlanje.datum||'')+' u '+esc(autoSlanje.ura||'')+' <button class="btn ghost sm" onclick="PLAN.autoOff()">Otkaži</button></span>';
+      h+=T(' <span class="pl-auto on">⏰ Jednom: ')+esc(autoSlanje.datum||'')+T(' u ')+esc(autoSlanje.ura||'')+T(' <button class="btn ghost sm" onclick="PLAN.autoOff()">Otkaži</button></span>');
     }
     return h;
   }
@@ -692,37 +1008,37 @@
   function upozoriSkupina(opId, mehId){
     var o=find(opId); var m=null; for(var i=0;i<MEH.length;i++) if(MEH[i].id===mehId) m=MEH[i];
     if(!o || !m || !o.skupina || imaSkupinu(m,o.skupina)) return;
-    setTimeout(function(){ toast("⚠ "+m.ime+" nema označeno „"+nazivSkupine(o.skupina)+"” — dodijeljeno ručno"); }, 400);
+    setTimeout(function(){ toast("⚠ "+m.ime+T(" nema označeno „")+nazivSkupine(o.skupina)+T("” — dodijeljeno ručno")); }, 400);
   }
   // Oznaka na nedodijeljenoj operaciji: ne ide automatski (bez skupine) ili nema majstora.
   function skupinaTag(o){
-    if(!o.skupina) return '<span class="sk-tag" title="Ova vrsta posla ne spada ni u jednu skupinu — automatski se ne dodjeljuje, dodijeli ručno">✋ ručno</span>';
+    if(!o.skupina) return T('<span class="sk-tag" title="Ova vrsta posla ne spada ni u jednu skupinu — automatski se ne dodjeljuje, dodijeli ručno">✋ ručno</span>');
     var ima=MEH.some(function(m){ return imaSkupinu(m,o.skupina) && !(m.odsutan && m.odsutnost!=='teren'); });
-    return ima ? '' : '<span class="sk-tag nema" title="Nijedan prisutni majstor nema označenu ovu skupinu (Radnici → Što tko radi)">⚠ nema majstora: '+esc(nazivSkupine(o.skupina))+'</span>';
+    return ima ? '' : T('<span class="sk-tag nema" title="Nijedan prisutni majstor nema označenu ovu skupinu (Radnici → Što tko radi)">⚠ nema majstora: ')+esc(nazivSkupine(o.skupina))+'</span>';
   }
   function skupinaSet(rid, k, on){
     var m=null; for(var i=0;i<MEH.length;i++) if(MEH[i].id===rid) m=MEH[i];
     if(!m) return;
     var s=(m.skupine||[]).filter(function(x){ return x!==k; }); if(on) s.push(k);
     m.skupine=s;
-    api("/skupine","POST",{radnik_id:rid, skupine:s}).then(function(r){ m.skupine=(r&&r.skupine)||s; toast("✓ "+m.ime+": spremljeno"); })
-      .catch(function(e){ toast(e.message||"Greška kod spremanja"); ucitaj(true); });
+    api("/skupine","POST",{radnik_id:rid, skupine:s}).then(function(r){ m.skupine=(r&&r.skupine)||s; toast("✓ "+m.ime+T(": spremljeno")); })
+      .catch(function(e){ toast(e.message||T("Greška kod spremanja")); ucitaj(true); });
   }
   function skupineHtml(){
     if(!SKUPINE.length) return '';
-    var h='<details class="sk-box"'+(_skOtv?' open':'')+' ontoggle="PLAN.skOtv(this.open)"><summary><span>🧰 Što tko radi — majstor automatski dobiva samo označene poslove</span><span class="sk-otvori"></span></summary>';
-    h+='<div class="sk-scroll"><table class="sk-tbl"><thead><tr><th>Majstor</th>';
+    var h='<details class="sk-box"'+(_skOtv?' open':'')+T(' ontoggle="PLAN.skOtv(this.open)"><summary><span>🧰 Što tko radi — majstor automatski dobiva samo označene poslove</span><span class="sk-otvori"></span></summary>');
+    h+=T('<div class="sk-scroll"><table class="sk-tbl"><thead><tr><th>Majstor</th>');
     SKUPINE.forEach(function(s){ h+='<th>'+esc(s.naziv)+'</th>'; });
     h+='</tr></thead><tbody>';
     MEH.forEach(function(m){
       var prazno=!(m.skupine&&m.skupine.length);
-      h+='<tr><td class="sk-ime'+(prazno?' prazno':'')+'"'+(prazno?' title="Nema nijednu kućicu — automatski neće dobiti ništa"':'')+'>'+esc(m.ime)+'</td>';
+      h+='<tr><td class="sk-ime'+(prazno?' prazno':'')+'"'+(prazno?T(' title="Nema nijednu kućicu — automatski neće dobiti ništa"'):'')+'>'+esc(m.ime)+'</td>';
       SKUPINE.forEach(function(s){
         h+='<td><input type="checkbox" aria-label="'+esc(m.ime+' – '+s.naziv)+'"'+(imaSkupinu(m,s.k)?' checked':'')+' onchange="PLAN.skupinaSet('+m.id+',\''+s.k+'\',this.checked)"></td>';
       });
       h+='</tr>';
     });
-    h+='</tbody></table></div><p class="hint" style="margin:6px 0 0">Kućice su početno popunjene iz povijesti rada (tko je tu vrstu posla puno radio). Ručno u planu smiješ dati bilo što bilo kome — samo izađe upozorenje. Posao „RAZNO", „TEREN" i sl. ne ide automatski nikome.</p></details>';
+    h+=T('</tbody></table></div><p class="hint" style="margin:6px 0 0">Kućice su početno popunjene iz povijesti rada (tko je tu vrstu posla puno radio). Ručno u planu smiješ dati bilo što bilo kome — samo izađe upozorenje. Posao „RAZNO", „TEREN" i sl. ne ide automatski nikome.</p></details>');
     return h;
   }
   function makniRadnikaIz(opId,mehId,postojeci){ var ids=(postojeci||[]).filter(function(x){return x!==mehId;}); act("/zadatak/"+opId+"/dodijeli", {radnici_ids: ids}); }
@@ -732,17 +1048,17 @@
   function voziloDoslo(opId){ act("/zadatak/"+opId+"/vozilo-doslo"); }
   function hitno(nid){ var n=nalById(nid); if(!n||n.cekaDijelove) return;
     if(!n.hitno && Object.keys(hitneKomp(n.komp)).length>=MAX_HITNO){ toast("⚠️ "+prioT("max",{n:MAX_HITNO})); return; }   // max 3 KOMPOZICIJE (08.12.2026.)
-    api("/nalog/"+nid+"/hitno","PATCH",{hitno:!n.hitno}).then(ucitaj).catch(function(e){ toast(e.message||"Greška"); }); }
+    api("/nalog/"+nid+"/hitno","PATCH",{hitno:!n.hitno}).then(ucitaj).catch(function(e){ toast(e.message||T("Greška")); }); }
   function pomakni(nid,dir){
     var akt=nalozi.filter(function(n){return !n.cekaDijelove && !n.hitno;}).slice().sort(function(a,b){return a.rang-b.rang;});
     var idx=-1; for(var i=0;i<akt.length;i++) if(akt[i].id===nid) idx=i;
     var j=idx+dir; if(idx<0||j<0||j>=akt.length) return;
     var tmp=akt[idx]; akt[idx]=akt[j]; akt[j]=tmp;
-    api("/redoslijed","PUT",{redoslijed: akt.map(function(n){return n.id;})}).then(ucitaj).catch(function(e){ toast(e.message||"Greška"); });
+    api("/redoslijed","PUT",{redoslijed: akt.map(function(n){return n.id;})}).then(ucitaj).catch(function(e){ toast(e.message||T("Greška")); });
   }
   function zakljucaj(){ var novo=!planZakljucan; if(_busy) return; _busy=true;
-    api("/zakljucaj","POST",{zakljucan:novo}).then(function(){ toast(novo?"🔒 Plan zaključan":"Plan otključan"); return ucitaj(); })
-      .catch(function(e){ toast(e.message||"Greška"); }).then(function(){ _busy=false; }); }
+    api("/zakljucaj","POST",{zakljucan:novo}).then(function(){ toast(novo?T("🔒 Plan zaključan"):T("Plan otključan")); return ucitaj(); })
+      .catch(function(e){ toast(e.message||T("Greška")); }).then(function(){ _busy=false; }); }
   function toggleLog(){ logOtvoren=!logOtvoren; render(); }
   function toggleBlizu(v){ samoBlizu=!!v; render(); }
   // --- Filter operacija u planu (po kategoriji ili tekstu operacije, bez obzira na kvačice) ---
@@ -790,18 +1106,18 @@
         return ucitaj().then(function(){
           // Javi i kad je dodan, a filter ga skriva — inače izgleda kao da nije dodan (#394).
           var n=r&&r.id!=null?nalById(r.id):null, zasto=r&&r.napomena;
-          if(!zasto && n && samoBlizu && daleko(n)) zasto="skriven filterom „Samo ≤"+BLIZU_M+" m od radione”";
-          if(!zasto && n && filtOp && !(n.ops||[]).some(function(o){ return o.status!=="gotovo" && opOdgovara(o); })) zasto="skriven filterom operacija „"+filtOp+"”";
-          toast("✅ GB "+g+" dodan u plan"+(zasto?" — "+zasto:""));
+          if(!zasto && n && samoBlizu && daleko(n)) zasto=T("skriven filterom „Samo ≤")+BLIZU_M+T(" m od radione”");
+          if(!zasto && n && filtOp && !(n.ops||[]).some(function(o){ return o.status!=="gotovo" && opOdgovara(o); })) zasto=T("skriven filterom operacija „")+filtOp+"”";
+          toast("✅ GB "+g+T(" dodan u plan")+(zasto?" — "+zasto:""));
         });
       })
-      .catch(function(e){ toast(e.message||"Greška"); }).then(_fokusGB); }
-  function ocistiPlan(){ api("/ocisti","POST").then(function(){ toast("Plan očišćen — kreni novi"); return ucitaj(); }).then(_fokusGB); }
-  function izbaci(nid){ if(_busy) return; _busy=true; api("/nalog/"+nid+"/izbaci","POST").then(function(r){ toast("Izbačeno iz plana"+(r&&r.gb?" · GB "+r.gb:"")); return ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); }).then(function(){ _busy=false; }); }
+      .catch(function(e){ toast(e.message||T("Greška")); }).then(_fokusGB); }
+  function ocistiPlan(){ api("/ocisti","POST").then(function(){ toast(T("Plan očišćen — kreni novi")); return ucitaj(); }).then(_fokusGB); }
+  function izbaci(nid){ if(_busy) return; _busy=true; api("/nalog/"+nid+"/izbaci","POST").then(function(r){ toast(T("Izbačeno iz plana")+(r&&r.gb?" · GB "+r.gb:"")); return ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); }).then(function(){ _busy=false; }); }
   // Zatvori nalog i prenesi nedovršeno u novi (radiona „okreni list"): gotovo → povijest.
   function obnovi(nid){ if(_busy) return; var n=nalById(nid); var np=n?napredak(n):{done:0,tot:0};
-    if(!confirm("Zatvoriti ovaj nalog i otvoriti novi pod istim GB?\n\n• "+(np.tot-np.done)+" nedovršenih operacija → novi nalog (radnici i mjerači ostaju)\n• "+np.done+" gotovih → servisna povijest")) return;
-    _busy=true; api("/nalog/"+nid+"/obnovi","POST").then(function(r){ toast("🗂 Novi nalog "+((r&&r.novi_broj)||"")+" · preneseno "+((r&&r.preneseno)||0)+", arhivirano "+((r&&r.arhivirano)||0)); return ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); }).then(function(){ _busy=false; }); }
+    if(!confirm(T("Zatvoriti ovaj nalog i otvoriti novi pod istim GB?\n\n• ")+(np.tot-np.done)+T(" nedovršenih operacija → novi nalog (radnici i mjerači ostaju)\n• ")+np.done+T(" gotovih → servisna povijest"))) return;
+    _busy=true; api("/nalog/"+nid+"/obnovi","POST").then(function(r){ toast(T("🗂 Novi nalog ")+((r&&r.novi_broj)||"")+T(" · preneseno ")+((r&&r.preneseno)||0)+T(", arhivirano ")+((r&&r.arhivirano)||0)); return ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); }).then(function(){ _busy=false; }); }
   // Prekid operacije (modal): gotovo / nije gotovo / nema dijelova
   var stopOp=null;
   function openStop(opId){ var o=find(opId); if(!o) return; stopOp=opId; var n=nalByOp(opId); document.getElementById("modal-sub").textContent=(n?"GB "+n.gb+" · ":"")+o.naziv; document.getElementById("modal").hidden=false; }
@@ -852,26 +1168,26 @@
   // --- render: Poslovođa ---
   function nalogCard(n, rankTxt, idxObj, lane){
     var vodOpts=function(set){ if(!VOD.length) return ''; var s='<optgroup label="🧭 Voditelj (vanjski servis)">'; VOD.forEach(function(v){ if(set&&set[v.id])return; s+='<option value="'+v.id+'">'+esc(v.ime)+'</option>'; }); return s+'</optgroup>'; };
-    var mehOpts=function(sel){ var s='<option value="">— dodijeli —</option>'; MEH.forEach(function(m){ var bz=_brojMeh[m.id]||0; s+='<option value="'+m.id+'"'+(sel===m.id?' selected':'')+'>'+esc(m.ime)+' ('+bz+')</option>'; }); return s+vodOpts(null); };
-    var mehOptsExcept=function(ids){ var set={}; (ids||[]).forEach(function(i){set[i]=1;}); var s='<option value="">— dodaj —</option>'; MEH.forEach(function(m){ if(set[m.id])return; var bz=_brojMeh[m.id]||0; s+='<option value="'+m.id+'">'+esc(m.ime)+' ('+bz+')</option>'; }); return s+vodOpts(set); };
+    var mehOpts=function(sel){ var s=T('<option value="">— dodijeli —</option>'); MEH.forEach(function(m){ var bz=_brojMeh[m.id]||0; s+='<option value="'+m.id+'"'+(sel===m.id?' selected':'')+'>'+esc(m.ime)+' ('+bz+')</option>'; }); return s+vodOpts(null); };
+    var mehOptsExcept=function(ids){ var set={}; (ids||[]).forEach(function(i){set[i]=1;}); var s=T('<option value="">— dodaj —</option>'); MEH.forEach(function(m){ if(set[m.id])return; var bz=_brojMeh[m.id]||0; s+='<option value="'+m.id+'">'+esc(m.ime)+' ('+bz+')</option>'; }); return s+vodOpts(set); };
     var h='<div class="card nalog'+(lane==="hit"?' lane-hitno':'')+'" id="nalog-'+n.id+'" data-nid="'+n.id+'"><div class="rang">'+rankTxt+'</div><div class="nbody">';
-    h+='<div class="nhead gb-head" onclick="PLAN.kartKlik(event,'+n.id+')" title="Otvori cijeli nalog"><span class="gb">GB '+esc(n.gb)+'</span> <span class="vozilo">'+esc(n.vozilo)+' · '+esc(n.reg)+'</span>'+vozTxt(n,'n-voz')+udaljChip(n)+(nalogZapoceo(n)?'':' <span class="chip waitc" data-wait="'+n.id+'">⏳ u redu '+cekanjeTxt(cekaSek(n))+'</span>');
+    h+='<div class="nhead gb-head" onclick="PLAN.kartKlik(event,'+n.id+T(')" title="Otvori cijeli nalog"><span class="gb">GB ')+esc(n.gb)+'</span> <span class="vozilo">'+esc(n.vozilo)+' · '+esc(n.reg)+'</span>'+vozTxt(n,'n-voz')+udaljChip(n)+(nalogZapoceo(n)?'':' <span class="chip waitc" data-wait="'+n.id+T('">⏳ u redu ')+cekanjeTxt(cekaSek(n))+'</span>');
     h+='<span class="arrows">';
     // Drag ručka — samo u planu („norm") i kad je otključan. Povuci za promjenu redoslijeda (miš + prst).
-    if(lane==="norm" && !planZakljucan && !filtOp) h+='<button class="drag-h" title="Povuci za promjenu redoslijeda" aria-label="Premjesti redoslijed">⠿</button>';
-    if(!planZakljucan) h+='<button class="htog'+(n.hitno?' on':'')+'" onclick="PLAN.hitno('+n.id+')" title="Označi/makni HITNO">🔴</button>';
-    else if(n.hitno) h+='<span class="htog on" title="Hitno (plan zaključan)">🔴</span>';
-    if(!planZakljucan) h+='<button class="xrem" onclick="PLAN.izbaci('+n.id+')" title="Izbaci iz plana">✕</button>';
+    if(lane==="norm" && !planZakljucan && !filtOp) h+=T('<button class="drag-h" title="Povuci za promjenu redoslijeda" aria-label="Premjesti redoslijed">⠿</button>');
+    if(!planZakljucan) h+='<button class="htog'+(n.hitno?' on':'')+'" onclick="PLAN.hitno('+n.id+T(')" title="Označi/makni HITNO">🔴</button>');
+    else if(n.hitno) h+=T('<span class="htog on" title="Hitno (plan zaključan)">🔴</span>');
+    if(!planZakljucan) h+='<button class="xrem" onclick="PLAN.izbaci('+n.id+T(')" title="Izbaci iz plana">✕</button>');
     h+='</span></div>';
     h+=prikTxt(n,'n-prik');   // priključno vozilo: na kojem kamionu + gdje
     var _np=napredak(n);
-    h+='<div class="prog" title="'+_np.done+'/'+_np.tot+' operacija gotovo"><div class="prog-bar" style="width:'+_np.pct+'%"></div></div>'+
-       '<div class="prog-lbl">'+_np.pct+'% završeno · '+_np.done+'/'+_np.tot+' operacija</div>';
+    h+='<div class="prog" title="'+_np.done+'/'+_np.tot+T(' operacija gotovo"><div class="prog-bar" style="width:')+_np.pct+'%"></div></div>'+
+       '<div class="prog-lbl">'+_np.pct+T('% završeno · ')+_np.done+'/'+_np.tot+T(' operacija</div>');
     // „Okreni list" SAMO za radionu GB 400 (sabirni nalog): zatvori nalog — gotovo u
     // povijest, nedovršeno u novi nalog pod istim GB. Na običnim nalozima se ne nudi.
     // Prikaži samo kad ima i gotovih i nedovršenih operacija i plan nije zaključan.
     if(!planZakljucan && (String(n.gb||"").replace(/^0+/,"")==="400") && _np.done>0 && _np.done<_np.tot){
-      h+='<div style="margin:6px 0 2px"><button class="btn ghost sm" onclick="PLAN.obnovi('+n.id+')" title="Zatvori nalog: gotove operacije idu u povijest, a nedovršene u novi nalog pod istim GB (radnici i mjerači ostaju)">🗂 Arhiviraj gotovo → novi nalog ('+_np.done+')</button></div>';
+      h+='<div style="margin:6px 0 2px"><button class="btn ghost sm" onclick="PLAN.obnovi('+n.id+T(')" title="Zatvori nalog: gotove operacije idu u povijest, a nedovršene u novi nalog pod istim GB (radnici i mjerači ostaju)">🗂 Arhiviraj gotovo → novi nalog (')+_np.done+')</button></div>';
     }
     // (Gumb „Nalog isplaniran" po nalogu uklonjen — dodjela radnika ga već stavlja u red;
     // slanje ide skupno preko „Pošalji sve naloge" gore i jutarnjeg auto-slanja.)
@@ -883,7 +1199,7 @@
       h+='<div class="op'+(nemaRadnika?' op-nema':'')+'"><span class="opn">'+esc(o.naziv)+' <span class="opk">· '+esc(o.kat)+'</span></span>'+
          (((o.akumSek||0)>0 && o.radioIme && (o.status==="plan"||o.status==="pauza"))
             ? ((o.radioId && o.radioId!==o.mehId)
-               ? '<button class="opmeh opmeh-btn" onclick="PLAN.dodijeli('+o.id+','+o.radioId+')" title="Dodijeli ponovo — radio je na ovoj operaciji">👷 '+esc(o.radioIme)+'</button>'
+               ? '<button class="opmeh opmeh-btn" onclick="PLAN.dodijeli('+o.id+','+o.radioId+T(')" title="Dodijeli ponovo — radio je na ovoj operaciji">👷 ')+esc(o.radioIme)+'</button>'
                : '<span class="opmeh">👷 '+esc(o.radioIme)+'</span>')
             : '')+
          '<span class="chip '+CH[o.status]+'">'+LBL[o.status]+'</span><span class="right">';
@@ -894,23 +1210,23 @@
           h+='<select onchange="PLAN.dodijeli('+o.id+',this.value)">'+mehOpts(0)+'</select>';
           if(o.prijedlogId){   // 💡 automatski prijedlog — ✓ prihvati ili ✕ odbij
             h+='<span class="meh-cip" style="border:1px dashed #7c3aed;color:#6d28d9;background:#faf5ff">💡 '+esc(meh(o.prijedlogId).ime||'?')+
-               ' <button class="cip-x" style="color:#15803d" onclick="PLAN.prijedlogPrihvati(event,'+o.id+')" title="Prihvati prijedlog">✓</button>'+
-               '<button class="cip-x" onclick="PLAN.prijedlogOdbij(event,'+o.id+')" title="Odbij prijedlog">✕</button></span>';
+               ' <button class="cip-x" style="color:#15803d" onclick="PLAN.prijedlogPrihvati(event,'+o.id+T(')" title="Prihvati prijedlog">✓</button>')+
+               '<button class="cip-x" onclick="PLAN.prijedlogOdbij(event,'+o.id+T(')" title="Odbij prijedlog">✕</button></span>');
           }
           var prep=o.preporukaId;
           var prepIme=o.preporukaIme || (meh(prep)&&meh(prep).ime);   // pregledar nije u MEH → ime iz payloada
           if(prep && prepIme){
             var prepBroj = o.preporukaIme ? '' : ' ('+(_brojMeh[prep]||0)+')';   // prijedlog po ulozi → bez brojača
-            h+='<button class="btn ghost sm zvj" onclick="PLAN.dodijeli('+o.id+','+prep+')" title="Prijedlog mehaničara za ovu operaciju">⭐ '+esc(prepIme)+prepBroj+'</button>';
+            h+='<button class="btn ghost sm zvj" onclick="PLAN.dodijeli('+o.id+','+prep+T(')" title="Prijedlog mehaničara za ovu operaciju">⭐ ')+esc(prepIme)+prepBroj+'</button>';
           }
           h+=skupinaTag(o);
         } else {
           // dodijeljeni → čipovi (sa ✕) + „＋" ikonica za još jednog mehaničara
           dod.forEach(function(r){
-            h+='<span class="meh-cip'+(jeVod(r.id)?' vod-cip':'')+'">'+(jeVod(r.id)?'🧭 vodi ':'👷 ')+esc(r.ime)+' <button class="cip-x" onclick="PLAN.makniRadnikaIz('+o.id+','+r.id+','+idsStr+')" title="Makni s operacije">✕</button></span>';
+            h+='<span class="meh-cip'+(jeVod(r.id)?' vod-cip':'')+'">'+(jeVod(r.id)?T('🧭 vodi '):'👷 ')+esc(r.ime)+' <button class="cip-x" onclick="PLAN.makniRadnikaIz('+o.id+','+r.id+','+idsStr+T(')" title="Makni s operacije">✕</button></span>');
           });
           h+='<span class="meh-add-wrap">'
-            +'<button class="meh-add" title="Dodaj još jednog mehaničara" onclick="PLAN.pokaziDodaj(this)">＋</button>'
+            +T('<button class="meh-add" title="Dodaj još jednog mehaničara" onclick="PLAN.pokaziDodaj(this)">＋</button>')
             +'<select class="meh-add-sel" style="display:none" onchange="PLAN.dodajRadnika('+o.id+',this.value,'+idsStr+')">'+mehOptsExcept(o.mehIds)+'</select>'
             +'</span>';
         }
@@ -920,9 +1236,9 @@
         var dod2=(o.mehovi&&o.mehovi.length)?o.mehovi:(o.mehId?[{id:o.mehId,ime:meh(o.mehId).ime}]:[]);
         if(dod2.length<=1){
           var _r0=(dod2[0]&&dod2[0].id)||o.mehId;
-          h+='<span class="vozilo">'+(jeVod(_r0)?'🧭 vodi ':'👷 ')+esc((dod2[0]&&dod2[0].ime)||meh(o.mehId).ime)+'</span>';
+          h+='<span class="vozilo">'+(jeVod(_r0)?T('🧭 vodi '):'👷 ')+esc((dod2[0]&&dod2[0].ime)||meh(o.mehId).ime)+'</span>';
           if(o.status==="radu") h+=' <span class="live tnum" data-start="'+o.id+'">⏱ '+trajanje(zivoSek(o))+'</span>';
-          if(o.status==="ceka"||o.status==="radu") h+=' <button class="xrem" onclick="PLAN.makniRadnika('+o.id+')" title="Makni radnika s operacije">✕</button>';
+          if(o.status==="ceka"||o.status==="radu") h+=' <button class="xrem" onclick="PLAN.makniRadnika('+o.id+T(')" title="Makni radnika s operacije">✕</button>');
         } else {
           var idsStr2='['+(o.mehIds||[]).join(',')+']';
           var mv=(o.mehVremena&&o.mehVremena.length)?o.mehVremena:dod2.map(function(r){return {id:r.id,ime:r.ime,akumSek:0,startTs:null};});
@@ -934,9 +1250,9 @@
             if(r.startTs || (r.akumSek||0)>0){
               tHtml=' <span class="live tnum" data-ts="'+(r.startTs||'')+'" data-base="'+(r.akumSek||0)+'">⏱ '+trajanje(zivoSekMeh(r))+'</span>';
             } else if(o.status==="radu"){
-              tHtml=' <span class="meh-ceka">čeka svoj start</span>';
+              tHtml=T(' <span class="meh-ceka">čeka svoj start</span>');
             }
-            h+='<span class="meh-line"><span class="meh-cip'+(jeVod(r.id)?' vod-cip':'')+'">'+(jeVod(r.id)?'🧭 vodi ':'👷 ')+esc(r.ime)+' <button class="cip-x" onclick="PLAN.makniRadnikaIz('+o.id+','+r.id+','+idsStr2+')" title="Makni s operacije">✕</button></span>'+tHtml+'</span>';
+            h+='<span class="meh-line"><span class="meh-cip'+(jeVod(r.id)?' vod-cip':'')+'">'+(jeVod(r.id)?T('🧭 vodi '):'👷 ')+esc(r.ime)+' <button class="cip-x" onclick="PLAN.makniRadnikaIz('+o.id+','+r.id+','+idsStr2+T(')" title="Makni s operacije">✕</button></span>')+tHtml+'</span>';
           });
           h+='</span>';
         }
@@ -945,12 +1261,12 @@
           var postojeciIds=dod2.map(function(r){return r.id;});
           var idsStrR='['+postojeciIds.join(',')+']';
           h+='<span class="meh-add-wrap">'
-            +'<button class="meh-add" title="Dodaj još jednog mehaničara" onclick="PLAN.pokaziDodaj(this)">＋</button>'
+            +T('<button class="meh-add" title="Dodaj još jednog mehaničara" onclick="PLAN.pokaziDodaj(this)">＋</button>')
             +'<select class="meh-add-sel" style="display:none" onchange="PLAN.dodajRadnika('+o.id+',this.value,'+idsStrR+')">'+mehOptsExcept(postojeciIds)+'</select>'
             +'</span>';
         }
-        if(o.status==="dijelovi") h+=' <button class="btn ghost sm" onclick="PLAN.dioStigao('+o.id+')">📦 Dio stigao</button>';
-        if(o.status==="nedostupan") h+=' <button class="btn ghost sm" onclick="PLAN.voziloDoslo('+o.id+')">🚚 Vozilo došlo</button>';
+        if(o.status==="dijelovi") h+=' <button class="btn ghost sm" onclick="PLAN.dioStigao('+o.id+T(')">📦 Dio stigao</button>');
+        if(o.status==="nedostupan") h+=' <button class="btn ghost sm" onclick="PLAN.voziloDoslo('+o.id+T(')">🚚 Vozilo došlo</button>');
       }
       h+='</span></div>';
     });
@@ -975,7 +1291,7 @@
     var b=[];
     if(n.udaljenostM!=null){ var m=n.udaljenostM; b.push(m<1000?(m+" m"):((m/1000).toFixed(1).replace(".",",")+" km")); }
     if(n.mjesto) b.push(esc(n.mjesto));
-    return b.length ? ' <span class="udalj" title="Udaljenost i mjesto vozila">📍 '+b.join(" · ")+'</span>' : '';
+    return b.length ? T(' <span class="udalj" title="Udaljenost i mjesto vozila">📍 ')+b.join(" · ")+'</span>' : '';
   }
   function renderPL(){
     var _f=function(n){ return (!samoBlizu || !daleko(n)) && (!filtOp || (n.ops||[]).some(function(o){ return o.status!=="gotovo" && opOdgovara(o); })); };
@@ -991,66 +1307,66 @@
     var ceka=nalozi.filter(function(n){return n.cekaDijelove;}).filter(_f);
     var h='';
     h+='<div class="pl-top">'+
-         (planZakljucan?'':'<button class="btn sm" onclick="PLAN.isplanirajSve()" title="Pošalji sve naloge iz plana odjednom — svakom mehaničaru njegov prvi zadatak">📨 Pošalji sve naloge</button>')+
+         (planZakljucan?'':T('<button class="btn sm" onclick="PLAN.isplanirajSve()" title="Pošalji sve naloge iz plana odjednom — svakom mehaničaru njegov prvi zadatak">📨 Pošalji sve naloge</button>'))+
          autoSlanjeHtml()+
-         (planZakljucan?'':'<button class="btn dodaj-voz" onclick="PLAN.planMode(true)" title="Dodaj vozilo (garažni broj) u plan">➕ Dodaj vozilo</button>')+
-         '<button class="btn ghost sm" onclick="PLAN.zakljucaj()">'+(planZakljucan?'🔓 Otključaj plan':'🔒 Zaključaj plan')+'</button>'+
-         '<button class="brojac-btn" onclick="PLAN.toggleLog()">Promjena plana danas: '+promjene+' '+(logOtvoren?'▴':'▾')+'</button>'+
-         '<label class="blizu-chk" title="Sakrij naloge čija su vozila po GPS-u dalje od '+BLIZU_M+' m od radione. Prikolice i vozila bez GPS-a ostaju vidljiva."><input type="checkbox"'+(samoBlizu?' checked':'')+' onchange="PLAN.toggleBlizu(this.checked)"> 📍 Samo ≤'+BLIZU_M+' m od radione</label>'+
-         '<span class="op-filt"><input id="op-filt" list="op-filt-list" placeholder="🔎 Filtriraj operacije (npr. hidraulika)" value="'+esc(filtOp)+'" oninput="PLAN.filtOp(this.value)" autocomplete="off">'+
-           (filtOp?'<button class="op-filt-x" onclick="PLAN.filtOp(\'\')" title="Makni filter">✕</button>':'')+
+         (planZakljucan?'':T('<button class="btn dodaj-voz" onclick="PLAN.planMode(true)" title="Dodaj vozilo (garažni broj) u plan">➕ Dodaj vozilo</button>'))+
+         '<button class="btn ghost sm" onclick="PLAN.zakljucaj()">'+(planZakljucan?T('🔓 Otključaj plan'):T('🔒 Zaključaj plan'))+'</button>'+
+         T('<button class="brojac-btn" onclick="PLAN.toggleLog()">Promjena plana danas: ')+promjene+' '+(logOtvoren?'▴':'▾')+'</button>'+
+         T('<label class="blizu-chk" title="Sakrij naloge čija su vozila po GPS-u dalje od ')+BLIZU_M+T(' m od radione. Prikolice i vozila bez GPS-a ostaju vidljiva."><input type="checkbox"')+(samoBlizu?' checked':'')+T(' onchange="PLAN.toggleBlizu(this.checked)"> 📍 Samo ≤')+BLIZU_M+T(' m od radione</label>')+
+         T('<span class="op-filt"><input id="op-filt" list="op-filt-list" placeholder="🔎 Filtriraj operacije (npr. hidraulika)" value="')+esc(filtOp)+'" oninput="PLAN.filtOp(this.value)" autocomplete="off">'+
+           (filtOp?T('<button class="op-filt-x" onclick="PLAN.filtOp(\'\')" title="Makni filter">✕</button>'):'')+
            '<datalist id="op-filt-list">'+katOpcije()+'</datalist></span>'+
        '</div>';
     if(filtOp){
-      h+='<div class="zak-traka" style="background:var(--plava-soft);border-color:var(--plava-soft);color:var(--plava)">🔎 Prikazani samo nalozi i operacije koje sadrže „'+esc(filtOp)+'"</div>';
+      h+=T('<div class="zak-traka" style="background:var(--plava-soft);border-color:var(--plava-soft);color:var(--plava)">🔎 Prikazani samo nalozi i operacije koje sadrže „')+esc(filtOp)+'"</div>';
     }
     if(samoBlizu){
       var _uk=nalozi.filter(function(n){return !nalogZavrsen(n);}).length;
       var _far=nalozi.filter(function(n){return !nalogZavrsen(n) && daleko(n);}).length;
-      h+='<div class="zak-traka" style="background:#0f3d2e;color:#d7f5e6">📍 Filter: skriveni nalozi čija su vozila po GPS-u >'+BLIZU_M+' m od radione ('+_far+' skriveno, prikazano '+(_uk-_far)+'). Prikolice i vozila bez GPS-a ostaju vidljiva.</div>';
+      h+=T('<div class="zak-traka" style="background:#0f3d2e;color:#d7f5e6">📍 Filter: skriveni nalozi čija su vozila po GPS-u >')+BLIZU_M+T(' m od radione (')+_far+T(' skriveno, prikazano ')+(_uk-_far)+T('). Prikolice i vozila bez GPS-a ostaju vidljiva.</div>');
     }
     // (Pregled „Napravljeno danas" je sad zaseban tab — vidi renderNAP.)
     if(planZakljucan){
-      h+='<div class="zak-traka">🔒 Plan zaključan'+(zakljucaoIme?' · '+esc(zakljucaoIme):'')+(zakljucanoTs?' · '+vrijemeHM(zakljucanoTs):'')+' — sastav i redoslijed su zamrznuti. Dnevni rad (dodjela, slanje, štoperica) teče normalno.</div>';
+      h+=T('<div class="zak-traka">🔒 Plan zaključan')+(zakljucaoIme?' · '+esc(zakljucaoIme):'')+(zakljucanoTs?' · '+vrijemeHM(zakljucanoTs):'')+T(' — sastav i redoslijed su zamrznuti. Dnevni rad (dodjela, slanje, štoperica) teče normalno.</div>');
     }
     if(_planMode){
-      h+='<div class="plan-maker"><span class="pm-lbl">Upiši garažni broj + Enter (redom):</span>'+
-         '<input id="gb-unos" placeholder="npr. 97" autocomplete="off" onkeydown="PLAN.gbKey(event,this)">'+
-         '<button class="btn ghost sm" onclick="PLAN.planMode(false)">Gotovo</button></div>';
+      h+=T('<div class="plan-maker"><span class="pm-lbl">Upiši garažni broj + Enter (redom):</span>')+
+         T('<input id="gb-unos" placeholder="npr. 97" autocomplete="off" onkeydown="PLAN.gbKey(event,this)">')+
+         T('<button class="btn ghost sm" onclick="PLAN.planMode(false)">Gotovo</button></div>');
     }
     if(logOtvoren){
-      h+='<div class="log-pop"><div class="log-h">Promjene plana danas ('+promjeneLog.length+')</div>';
+      h+=T('<div class="log-pop"><div class="log-h">Promjene plana danas (')+promjeneLog.length+')</div>';
       if(promjeneLog.length){ for(var li=promjeneLog.length-1; li>=0; li--){ h+='<div class="log-row"><span class="log-t">'+vrijemeHM(promjeneLog[li].t)+'</span><span>'+esc(promjeneLog[li].tekst)+'</span></div>'; } }
-      else h+='<div class="vozilo" style="padding:4px 0">Još nema promjena plana danas.</div>';
+      else h+=T('<div class="vozilo" style="padding:4px 0">Još nema promjena plana danas.</div>');
       h+='</div>';
     }
     // Prisutni mehaničari bez ijednog (nezavršenog) zadatka — da poslovođa vidi tko je slobodan.
     var _zauzeti={};
     nalozi.forEach(function(n){ (n.ops||[]).forEach(function(o){ if(o.status!=="gotovo"){ (o.mehIds||[]).forEach(function(id){ _zauzeti[id]=1; }); } }); });
     var slobodniR=(MEH||[]).filter(function(m){ return !m.odsutan && !_zauzeti[m.id]; }).sort(function(a,b){ return a.ime<b.ime?-1:1; });
-    h+='<div class="sek-nas">🙋 Prisutni bez zadatka ('+slobodniR.length+')</div>';
+    h+=T('<div class="sek-nas">🙋 Prisutni bez zadatka (')+slobodniR.length+')</div>';
     if(slobodniR.length){ h+='<div class="card slob-card">'+slobodniR.map(function(m){ return '<span class="slob-cip">👷 '+esc(m.ime)+'</span>'; }).join('')+'</div>'; }
-    else{ h+='<div class="card" style="color:var(--muted)">Svi prisutni mehaničari imaju zadatak.</div>'; }
-    h+='<div class="sek-nas hitno-head">🔴 Hitno — preskače red</div>';
+    else{ h+=T('<div class="card" style="color:var(--muted)">Svi prisutni mehaničari imaju zadatak.</div>'); }
+    h+=T('<div class="sek-nas hitno-head">🔴 Hitno — preskače red</div>');
     if(hitni.length){ hitni.forEach(function(n){ h+=nalogCard(n,"🔴",null,"hit"); }); }
-    else{ h+='<div class="card" style="color:var(--muted)">Nema hitnih. Označi kamion s 🔴 kad je stvarno hitno.</div>'; }
-    h+='<div class="sek-nas">Plan za danas</div>';
+    else{ h+=T('<div class="card" style="color:var(--muted)">Nema hitnih. Označi kamion s 🔴 kad je stvarno hitno.</div>'); }
+    h+=T('<div class="sek-nas">Plan za danas</div>');
     if(norm.length){ h+='<div id="plan-norm">'; norm.forEach(function(n,i){ h+=nalogCard(n,(i+1),{first:i===0,last:i===norm.length-1},"norm"); }); h+='</div>'; }
-    else{ h+='<div class="card" style="color:var(--muted)">Plan je prazan. Klikni <b>➕ Dodaj vozilo</b> i upiši garažne brojeve redom.</div>'; }
+    else{ h+=T('<div class="card" style="color:var(--muted)">Plan je prazan. Klikni <b>➕ Dodaj vozilo</b> i upiši garažne brojeve redom.</div>'); }
     if(ceka.length){
-      h+='<div class="sek-nas">⛔ Čeka dijelove — ne troši mjesto u planu</div>';
+      h+=T('<div class="sek-nas">⛔ Čeka dijelove — ne troši mjesto u planu</div>');
       ceka.forEach(function(n){
         h+='<div class="card nalog dim"><div class="rang">—</div><div class="nbody">'+
-           '<div class="nhead gb-head" onclick="PLAN.kartKlik(event,'+n.id+')" title="Otvori cijeli nalog"><span class="gb">GB '+esc(n.gb)+'</span> <span class="vozilo">'+esc(n.vozilo)+'</span>'+vozTxt(n,'n-voz')+udaljChip(n)+' <span class="chip c-ceka" style="margin-left:auto">⛔ Čeka dijelove</span></div>'+prikTxt(n,'n-prik');
+           '<div class="nhead gb-head" onclick="PLAN.kartKlik(event,'+n.id+T(')" title="Otvori cijeli nalog"><span class="gb">GB ')+esc(n.gb)+'</span> <span class="vozilo">'+esc(n.vozilo)+'</span>'+vozTxt(n,'n-voz')+udaljChip(n)+T(' <span class="chip c-ceka" style="margin-left:auto">⛔ Čeka dijelove</span></div>')+prikTxt(n,'n-prik');
         n.ops.forEach(function(o){ if(filtOp && !opOdgovara(o)) return; h+='<div class="op"><span class="opn">'+esc(o.naziv)+'</span></div>'; });
         h+='</div></div>';
       });
     }
     // Fiksni bočni popis (desno) — brzi skok do naloga u planu (hitni pa plan).
     var idxItems='';
-    hitni.forEach(function(n){ idxItems+='<button class="plan-idx-it hit" title="Hitno — GB '+esc(n.gb)+' · '+esc(n.vozilo)+'" onclick="PLAN.skrolDo('+n.id+')">'+esc(n.gb)+'</button>'; });
+    hitni.forEach(function(n){ idxItems+=T('<button class="plan-idx-it hit" title="Hitno — GB ')+esc(n.gb)+' · '+esc(n.vozilo)+'" onclick="PLAN.skrolDo('+n.id+')">'+esc(n.gb)+'</button>'; });
     norm.forEach(function(n){ idxItems+='<button class="plan-idx-it" title="GB '+esc(n.gb)+' · '+esc(n.vozilo)+'" onclick="PLAN.skrolDo('+n.id+')">'+esc(n.gb)+'</button>'; });
-    if(idxItems){ h+='<div class="plan-idx"><div class="plan-idx-h">Plan</div>'+idxItems+'</div>'; }
+    if(idxItems){ h+=T('<div class="plan-idx"><div class="plan-idx-h">Plan</div>')+idxItems+'</div>'; }
     // Fiksni popis mehaničara (lijevo): broj zadataka u redu, najmanje → najviše;
     // crveno = nije prijavljen ni na jedan zadatak (ništa „U tijeku").
     var rpr=redPoRadniku();
@@ -1066,10 +1382,10 @@
     });
     function statMenu(x){ return statMenuHtml(x.m.id, x.ods, 'stat-'); }
     if(mehL.length){
-      h+='<div class="meh-idx"><div class="meh-idx-h">Mehaničari · zadataka</div>'+
+      h+=T('<div class="meh-idx"><div class="meh-idx-h">Mehaničari · zadataka</div>')+
          mehL.map(function(x){
            var kls = x.ods==='teren' ? ' te' : (x.ods ? ' ods' : (x.radi?'':' nije'));
-           return '<div class="meh-idx-it'+kls+'" title="'+esc(x.m.ime)+(x.ods?' — '+esc(x.ods):(x.radi?'':' — nije prijavljen na zadatak'))+'">'+
+           return '<div class="meh-idx-it'+kls+'" title="'+esc(x.m.ime)+(x.ods?' — '+esc(x.ods):(x.radi?'':T(' — nije prijavljen na zadatak')))+'">'+
                   '<div class="mi-top"><button type="button" class="mi-ime" onclick="PLAN.toggleStat('+x.m.id+')">'+statEmo(x.ods)+esc(x.m.ime)+' <span class="mi-caret">▾</span></button><span class="mi-br">'+x.br+'</span></div>'+
                   statMenu(x)+'</div>';
          }).join('')+'</div>';
@@ -1084,36 +1400,36 @@
     var cekaMe=moje.filter(function(x){return x.o.status==="ceka"||x.o.status==="pauza";});
     var selOpts=MEH.map(function(mm){return '<option value="'+mm.id+'"'+(mm.id===prikazMeh?' selected':'')+'>'+esc(mm.ime)+'</option>';}).join("");
     var h='';
-    h+='<div class="phone-sel"><span class="vozilo">Prikaži kao:</span> <select onchange="PLAN.setMeh(this.value)">'+selOpts+'</select>'+
-       '<span class="hint" style="margin:0">(pregled — svaki mehaničar na mobitelu vidi samo svoje)</span></div>';
-    h+='<div class="phone"><div class="ph-top">📱 <span class="who">'+esc(m.ime)+'</span><span class="mini">Bravel radiona</span></div><div class="ph-body">';
+    h+=T('<div class="phone-sel"><span class="vozilo">Prikaži kao:</span> <select onchange="PLAN.setMeh(this.value)">')+selOpts+'</select>'+
+       T('<span class="hint" style="margin:0">(pregled — svaki mehaničar na mobitelu vidi samo svoje)</span></div>');
+    h+='<div class="phone"><div class="ph-top">📱 <span class="who">'+esc(m.ime)+T('</span><span class="mini">Bravel radiona</span></div><div class="ph-body">');
     cekaMe.forEach(function(x){
       var pauza = x.o.status==="pauza" || (x.o.akumSek||0)>0;  // nastavak ako ima nakupljenog vremena
-      h+='<div class="notif"><div class="nt">'+(pauza?'⏸ NIJE GOTOVO — NASTAVI':'🔔 NOVA OPERACIJA — POTVRDI POČETAK')+(x.n.hitno?' <span class="chip htag" style="margin-left:4px">🔴 HITNO</span>':'')+'</div>'+
-         '<div style="margin:6px 0 8px"><b>'+esc(x.o.naziv)+'</b><br><span class="vozilo">GB '+esc(x.n.gb)+' · '+esc(x.n.vozilo)+(pauza&&x.o.akumSek?' · dosad ⏱ '+trajanje(x.o.akumSek):'')+'</span></div>'+
-         '<div class="hint" style="margin:0;text-align:center">📲 Mehaničar '+(pauza?'nastavlja':'potvrđuje početak')+' preko WhatsApp poveznice.</div></div>';
+      h+='<div class="notif"><div class="nt">'+(pauza?T('⏸ NIJE GOTOVO — NASTAVI'):T('🔔 NOVA OPERACIJA — POTVRDI POČETAK'))+(x.n.hitno?T(' <span class="chip htag" style="margin-left:4px">🔴 HITNO</span>'):'')+'</div>'+
+         '<div style="margin:6px 0 8px"><b>'+esc(x.o.naziv)+'</b><br><span class="vozilo">GB '+esc(x.n.gb)+' · '+esc(x.n.vozilo)+(pauza&&x.o.akumSek?T(' · dosad ⏱ ')+trajanje(x.o.akumSek):'')+'</span></div>'+
+         T('<div class="hint" style="margin:0;text-align:center">📲 Mehaničar ')+(pauza?T('nastavlja'):T('potvrđuje početak'))+T(' preko WhatsApp poveznice.</div></div>');
     });
     var radu=moje.filter(function(x){return x.o.status==="radu";});
     radu.forEach(function(x){
-      h+='<div class="op-card radu"><div class="top"><span class="chip c-radu">U tijeku</span>'+(x.n.hitno?'<span class="chip htag">🔴 HITNO</span>':'')+'<span class="vozilo">GB '+esc(x.n.gb)+'</span></div>'+
+      h+=T('<div class="op-card radu"><div class="top"><span class="chip c-radu">U tijeku</span>')+(x.n.hitno?T('<span class="chip htag">🔴 HITNO</span>'):'')+'<span class="vozilo">GB '+esc(x.n.gb)+'</span></div>'+
          '<div><b>'+esc(x.o.naziv)+'</b></div>'+
          '<div class="big tnum live" data-start="'+x.o.id+'">⏱ '+trajanje(zivoSek(x.o))+'</div>'+
-         '<button class="btn ghost" onclick="PLAN.openStop('+x.o.id+')">⏹ Prekini / završi operaciju</button></div>';
+         '<button class="btn ghost" onclick="PLAN.openStop('+x.o.id+T(')">⏹ Prekini / završi operaciju</button></div>');
     });
     var dij=moje.filter(function(x){return x.o.status==="dijelovi";});
     dij.forEach(function(x){
-      h+='<div class="op-card"><div class="top"><span class="chip c-ceka">⛔ Čeka dio</span><span class="vozilo">GB '+esc(x.n.gb)+'</span></div><div>'+esc(x.o.naziv)+'</div><div class="vozilo">Javljeno skladištu — čeka dijelove.</div></div>';
+      h+=T('<div class="op-card"><div class="top"><span class="chip c-ceka">⛔ Čeka dio</span><span class="vozilo">GB ')+esc(x.n.gb)+'</span></div><div>'+esc(x.o.naziv)+T('</div><div class="vozilo">Javljeno skladištu — čeka dijelove.</div></div>');
     });
     var ned=moje.filter(function(x){return x.o.status==="nedostupan";});
     ned.forEach(function(x){
-      h+='<div class="op-card"><div class="top"><span class="chip c-ceka">🚫 Vozilo nedostupno</span><span class="vozilo">GB '+esc(x.n.gb)+'</span></div><div>'+esc(x.o.naziv)+'</div><div class="vozilo">Mehaničar označio nedostupnim — na kraju reda, ostaje u planu.</div></div>';
+      h+=T('<div class="op-card"><div class="top"><span class="chip c-ceka">🚫 Vozilo nedostupno</span><span class="vozilo">GB ')+esc(x.n.gb)+'</span></div><div>'+esc(x.o.naziv)+T('</div><div class="vozilo">Mehaničar označio nedostupnim — na kraju reda, ostaje u planu.</div></div>');
     });
     var gotovo=moje.filter(function(x){return x.o.status==="gotovo";});
     gotovo.forEach(function(x){
-      h+='<div class="op-card"><div class="top"><span class="chip c-gotovo">Gotovo</span><span class="vozilo">GB '+esc(x.n.gb)+'</span><span class="vozilo tnum" style="margin-left:auto">⏱ '+trajanje(x.o.akumSek)+'</span></div><div>'+esc(x.o.naziv)+'</div></div>';
+      h+=T('<div class="op-card"><div class="top"><span class="chip c-gotovo">Gotovo</span><span class="vozilo">GB ')+esc(x.n.gb)+'</span><span class="vozilo tnum" style="margin-left:auto">⏱ '+trajanje(x.o.akumSek)+'</span></div><div>'+esc(x.o.naziv)+'</div></div>';
     });
     if(!cekaMe.length && !radu.length && !gotovo.length && !dij.length && !ned.length){
-      h+='<div class="ph-prazno">Nema dodijeljenih operacija.<br><span class="vozilo">Poslovođa ti ih šalje iz plana.</span></div>';
+      h+=T('<div class="ph-prazno">Nema dodijeljenih operacija.<br><span class="vozilo">Poslovođa ti ih šalje iz plana.</span></div>');
     }
     h+='</div></div>';
     return h;
@@ -1192,9 +1508,9 @@
   function statMenuHtml(id, ods, pref){
     var opt=function(v,txt,tit){ return '<button type="button" class="mi-opt'+((ods||'')===v?' sel':'')+'"'+(tit?' title="'+tit+'"':'')+' onclick="PLAN.postaviStatus('+id+',\''+v+'\')">'+txt+'</button>'; };
     return '<div class="mi-menu" id="'+pref+id+'">'+
-           opt('','✅ Dostupan')+opt('teren','🚜 Teren','Radi izvan radionice (teren) — ne dobiva automatske prijedloge')+
-           opt('bad_soden','🏭 Bad Soden','Radi u radioni Bad Soden — automatski prijedlozi samo za vozila do 50 km od Bad Sodena (ručno se može dati bilo što)')+
-           opt('godisnji','🌴 Godišnji')+opt('bolovanje','🤒 Bolovanje')+opt('odsutan','⛔ Odsutan')+
+           opt('',T('✅ Dostupan'))+opt('teren',T('🚜 Teren'),T('Radi izvan radionice (teren) — ne dobiva automatske prijedloge'))+
+           opt('bad_soden','🏭 Bad Soden',T('Radi u radioni Bad Soden — automatski prijedlozi samo za vozila do 50 km od Bad Sodena (ručno se može dati bilo što)'))+
+           opt('godisnji',T('🌴 Godišnji'))+opt('bolovanje',T('🤒 Bolovanje'))+opt('odsutan',T('⛔ Odsutan'))+
            '</div>';
   }
   // --- 🔎 Brza pretraga u kartici Radnici (WhatsApp #600, Veljko): po garažnom broju i
@@ -1235,7 +1551,7 @@
       if(ima) nR++;
     });
     if(lbl){
-      lbl.textContent = nK ? (nK+" kart."+" · "+nR+(nR===1?" radnik":" radnika")) : "Nema pogotka";
+      lbl.textContent = nK ? (nK+T(" kart.")+" · "+nR+(nR===1?T(" radnik"):T(" radnika"))) : T("Nema pogotka");
       lbl.classList.toggle("nema", !nK);
     }
     // Prvi pogodak vodoravno u vidno polje (redovi znaju biti dugi).
@@ -1286,23 +1602,23 @@
     });
     var h='';
     h+='<div class="kpis">'+
-       '<div class="kpi"><div class="n">'+saZad.length+'</div><div class="l">Radnika sa zadacima</div></div>'+
-       '<div class="kpi"><div class="n">'+ukupno+'</div><div class="l">Zadataka u redu</div></div>'+
-       '<div class="kpi"><div class="n"'+(trebaDopunu>0?' style="color:var(--s-ceka)"':'')+'>'+trebaDopunu+'</div><div class="l">Za dopunu (&lt;'+PRAG+')</div></div>'+
-       '<div class="kpi"><div class="n">'+slobodniPrisutni.length+'</div><div class="l">Slobodnih</div></div>'+
+       '<div class="kpi"><div class="n">'+saZad.length+T('</div><div class="l">Radnika sa zadacima</div></div>')+
+       '<div class="kpi"><div class="n">'+ukupno+T('</div><div class="l">Zadataka u redu</div></div>')+
+       '<div class="kpi"><div class="n"'+(trebaDopunu>0?' style="color:var(--s-ceka)"':'')+'>'+trebaDopunu+T('</div><div class="l">Za dopunu (&lt;')+PRAG+')</div></div>'+
+       '<div class="kpi"><div class="n">'+slobodniPrisutni.length+T('</div><div class="l">Slobodnih</div></div>')+
        '</div>';
-    h+='<p class="hint">Mehaničari u redcima, zadaci po redu čekanja (prvi stupac = trenutni): hitno → prioriteti 1, 2, 3… → ostalo. Ručni pomak (strelice/povlačenje) ima prednost. ⚠ = manje od '+PRAG+' zadataka. <b style="color:var(--crveno)">Crveno</b> = nije prijavljen na zadatak.</p>';
+    h+=T('<p class="hint">Mehaničari u redcima, zadaci po redu čekanja (prvi stupac = trenutni): hitno → prioriteti 1, 2, 3… → ostalo. Ručni pomak (strelice/povlačenje) ima prednost. ⚠ = manje od ')+PRAG+T(' zadataka. <b style="color:var(--crveno)">Crveno</b> = nije prijavljen na zadatak.</p>');
     h+='<div class="auto-pop'+(autoPopuni?' on':'')+'">'+(autoPopuni
-      ? '🤖 Automatsko popunjavanje <b>uključeno</b> — tko ima manje od '+PRAG+' zadataka dobiva <b>💡 prijedlog</b> (prvo hitno i prioriteti, pa plan, pa ostali nalozi; tko je to već radio ima prednost). Zadatak je njegov tek kad prijedlog <b>prihvatiš ✓</b>; prijedlog možeš povući drugom mehaničaru ili odbiti ✕. '+
-        (brPrij?'<button class="btn-prihvati" onclick="PLAN.prihvatiSve(event,0)">✓ Prihvati sve prijedloge ('+brPrij+')</button> ':'')+
-        '<button class="btn ghost sm" onclick="PLAN.autoPopuni(false)">Ugasi</button>'
-      : '🤖 Automatsko popunjavanje je <b>ugašeno</b>. <button class="btn ghost sm" onclick="PLAN.autoPopuni(true)">Upali</button>')+'</div>';
+      ? T('🤖 Automatsko popunjavanje <b>uključeno</b> — tko ima manje od ')+PRAG+T(' zadataka dobiva <b>💡 prijedlog</b> (prvo hitno i prioriteti, pa plan, pa ostali nalozi; tko je to već radio ima prednost). Zadatak je njegov tek kad prijedlog <b>prihvatiš ✓</b>; prijedlog možeš povući drugom mehaničaru ili odbiti ✕. ')+
+        (brPrij?T('<button class="btn-prihvati" onclick="PLAN.prihvatiSve(event,0)">✓ Prihvati sve prijedloge (')+brPrij+')</button> ':'')+
+        T('<button class="btn ghost sm" onclick="PLAN.autoPopuni(false)">Ugasi</button>')
+      : T('🤖 Automatsko popunjavanje je <b>ugašeno</b>. <button class="btn ghost sm" onclick="PLAN.autoPopuni(true)">Upali</button>'))+'</div>';
     h+=skupineHtml();
     if(!saZad.length && !slobodniPrisutni.length){
-      h+='<div class="card" style="color:var(--muted)">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>';
+      h+=T('<div class="card" style="color:var(--muted)">Nijedan mehaničar nema dodijeljene zadatke. Dodijeli ih u pogledu Poslovođa.</div>');
     } else {
       h+='<div class="rad-alati">'+
-         '<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">'+Math.round(_radZoom*100)+'%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>'+
+         T('<div class="rad-zoom">Veličina: <button onclick="PLAN.zoom(-1)" aria-label="Smanji">−</button><span id="rad-zoom-l">')+Math.round(_radZoom*100)+T('%</span><button onclick="PLAN.zoom(1)" aria-label="Povećaj">+</button></div>')+
          '</div>';
       // Zadani zadaci lijevo, 💡 prijedlozi desno, između okomita crta (Toni 30.11.2026.).
       // Crta je u istom stupcu u svim redovima: iza najduljeg reda koji ima prijedloge
@@ -1310,14 +1626,14 @@
       var KOL=PRAG; saZad.forEach(function(r){ if(r.prij.length && r.lista.length>KOL) KOL=r.lista.length; });
       var razd=function(n){ return '<div class="rad-razd" style="margin-left:'+(Math.max(0,KOL-n)*160)+'px" aria-hidden="true"></div>'; };
       h+='<div class="rad-scroll" style="zoom:'+_radZoom+'"><div class="rad-tbl">';
-      h+='<div class="rad-row rad-glava"><div class="rg-ime"></div><div class="rg-zad" style="width:'+(KOL*160-8)+'px">📋 Zadani zadaci</div><div class="rg-prij">💡 Prijedlozi'+(brPrij?' ('+brPrij+')':'')+'</div></div>';
+      h+='<div class="rad-row rad-glava"><div class="rg-ime"></div><div class="rg-zad" style="width:'+(KOL*160-8)+T('px">📋 Zadani zadaci</div><div class="rg-prij">💡 Prijedlozi')+(brPrij?' ('+brPrij+')':'')+'</div></div>';
       sviRedovi.forEach(function(red){
         // Prisutni BEZ zadatka — crveno (hitno im dodijeliti posao), na svom abecednom mjestu.
         if(red.slob){
           var m=red.slob;
-          h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+statEmo(m.odsutnost)+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, m.odsutnost||'', 'rstat-')+
-             (m.odsutnost==='bad_soden'?'<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>':'')+'</div>'+
-             '<div class="rad-cells" data-rid="'+m.id+'"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>'+razd(1)+'</div></div>';
+          h+='<div class="rad-row"><div class="rad-ime slob-top"><div class="ri-top">⚠ <button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+m.id+T(',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">')+statEmo(m.odsutnost)+esc(m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">0</span></div>'+statMenuHtml(m.id, m.odsutnost||'', 'rstat-')+
+             (m.odsutnost==='bad_soden'?T('<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>'):'')+'</div>'+
+             '<div class="rad-cells" data-rid="'+m.id+T('"><div class="rad-cell prazno">nema zadatka — dodijeli u planu ili povuci karticu ovamo</div>')+razd(1)+'</div></div>';
           return;
         }
         var r=red.r;
@@ -1326,43 +1642,43 @@
         var nije=!teren && !r.lista.some(function(x){ return mehStatus(x.o, r.m.id)==="radu"; });   // ON nigdje ne radi → crveno
         // Prvi zadatak koji mu se može (ponovno) poslati = prvi koji ON ne radi.
         var zaSlanje=null; for(var si=0;si<r.lista.length;si++){ if(mehStatus(r.lista[si].o, r.m.id)!=="radu"){ zaSlanje=r.lista[si].o.id; break; } }
-        var sendBtn = zaSlanje ? '<button class="rad-send" onclick="PLAN.posaljiMeh(event,'+zaSlanje+')" title="Pošalji (opet) poveznicu ovom mehaničaru">📨 Pošalji</button>' : '';
-        var prijaviBtn = zaSlanje ? '<button class="rad-prijavi" data-ime="'+esc(r.m.ime||'')+'" onclick="PLAN.prijaviRucno(event,'+zaSlanje+','+r.m.id+')" title="Ručno prijavi mehaničara na zadatak (bira se računa li se kao prekršaj)">✍️ Prijavi</button>' : '';
-        var prihvatiBtn = r.prij.length ? '<button class="rad-prihvati" onclick="PLAN.prihvatiSve(event,'+r.m.id+')" title="Prihvati sve prijedloge ovom mehaničaru">✓ Prihvati 💡'+r.prij.length+'</button>' : '';
-        h+='<div class="rad-row"><div class="rad-ime'+(nije?' nije':(malo?' malo':''))+'"'+(nije?' title="Nije prijavljen na zadatak"':'')+'><div class="ri-top">'+(malo?'⚠ ':'')+'<button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+r.m.id+',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">'+statEmo(r.m.odsutnost)+esc(r.m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">'+r.lista.length+'</span></div>'+
+        var sendBtn = zaSlanje ? '<button class="rad-send" onclick="PLAN.posaljiMeh(event,'+zaSlanje+T(')" title="Pošalji (opet) poveznicu ovom mehaničaru">📨 Pošalji</button>') : '';
+        var prijaviBtn = zaSlanje ? '<button class="rad-prijavi" data-ime="'+esc(r.m.ime||'')+'" onclick="PLAN.prijaviRucno(event,'+zaSlanje+','+r.m.id+T(')" title="Ručno prijavi mehaničara na zadatak (bira se računa li se kao prekršaj)">✍️ Prijavi</button>') : '';
+        var prihvatiBtn = r.prij.length ? '<button class="rad-prihvati" onclick="PLAN.prihvatiSve(event,'+r.m.id+T(')" title="Prihvati sve prijedloge ovom mehaničaru">✓ Prihvati 💡')+r.prij.length+'</button>' : '';
+        h+='<div class="rad-row"><div class="rad-ime'+(nije?' nije':(malo?' malo':''))+'"'+(nije?T(' title="Nije prijavljen na zadatak"'):'')+'><div class="ri-top">'+(malo?'⚠ ':'')+'<button type="button" class="ri-ime ri-stat" onclick="PLAN.toggleStat('+r.m.id+T(',\'rstat-\')" title="Status (dostupan / teren, druga radiona / godišnji…)">')+statEmo(r.m.odsutnost)+esc(r.m.ime)+' <span class="mi-caret">▾</span></button><span class="rad-br">'+r.lista.length+'</span></div>'+
              statMenuHtml(r.m.id, r.m.odsutnost, 'rstat-')+
-             (r.m.odsutnost==='teren'?'<div class="ri-teren">🚜 teren — bez prijedloga</div>':'')+
-             (r.m.odsutnost==='bad_soden'?'<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>':'')+sendBtn+prijaviBtn+prihvatiBtn+'</div><div class="rad-cells" data-rid="'+r.m.id+'">';
+             (r.m.odsutnost==='teren'?T('<div class="ri-teren">🚜 teren — bez prijedloga</div>'):'')+
+             (r.m.odsutnost==='bad_soden'?T('<div class="ri-teren">🏭 Bad Soden — prijedlozi samo do 50 km</div>'):'')+sendBtn+prijaviBtn+prihvatiBtn+'</div><div class="rad-cells" data-rid="'+r.m.id+'">';
         r.lista.forEach(function(x,i){
           var st=mehStatus(x.o, r.m.id);
           var uTijeku=(st==="radu");
           // Faza kao na serveru (dispecer.faza_zadatka): strelica ne može prebaciti karticu
           // u drugu fazu (npr. vozilo izvan radione ispred onih u radioni) — WhatsApp #335.
           var fz=uTijeku?0:((st==="dijelovi"||st==="nedostupan")?4:(x.n.hitno?1:(dalekoZa(x.n, r.m.id)?3:2)));
-          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-nid="'+x.n.id+'" data-faza="'+fz+'"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?' — vozilo nije u radioni':'')+'">'+
-             (uTijeku?'':'<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
+          h+='<div class="rad-cell '+CH[st]+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-nid="'+x.n.id+'" data-faza="'+fz+'"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+')" title="'+esc(x.o.naziv)+(fz===3?T(' — vozilo nije u radioni'):'')+'">'+
+             (uTijeku?'':T('<button class="rc-drag" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>'))+
              '<span class="rc-poz">'+(i+1)+'</span>'+
-             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',true)" title="Vozilo nije u radioni (GPS) — ide iza vozila u radioni. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani</span>':'')+(x.n.uRadioniRucno?' <span class="rc-daleko rucno" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌</span>':'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+prikTxt(x.n,'rc-prik')+progMali(x.n)+
+             '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+(fz===3?' <span class="rc-daleko" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+T(',true)" title="Vozilo nije u radioni (GPS) — ide iza vozila u radioni. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani</span>'):'')+(x.n.uRadioniRucno?' <span class="rc-daleko rucno" role="button" onclick="PLAN.uRadioni(event,'+x.n.id+T(',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌</span>'):'')+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+prikTxt(x.n,'rc-prik')+progMali(x.n)+
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip '+CH[st]+'">'+LBL[st]+'</span>'+
-             (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,'+x.o.id+',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>'+
+             (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+T(',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,')+x.o.id+T(',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>')+
                // ✕ = makni zadatak s OVOG radnika (WhatsApp #389: „ne mogu maknuti nalog od 110 sa Ankudy")
-               '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+',0)" title="Premjesti drugom radniku" aria-label="Premjesti drugom radniku">👤</button>'+
-               '<button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>')+
+               '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+T(',0)" title="Premjesti drugom radniku" aria-label="Premjesti drugom radniku">👤</button>')+
+               '<button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+T(')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>'))+
              '</div>';
         });
         h+=razd(r.lista.length);
         // 💡 Prijedlozi (još nisu njegovi): ✓ prihvati, ✕ odbij, ⠿ povuci drugom mehaničaru.
         r.prij.forEach(function(x){
-          h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+')" title="Prijedlog — '+esc(x.o.naziv)+'">'+
-             '<button class="rc-drag" title="Povuci drugom mehaničaru" aria-label="Premjesti prijedlog">⠿</button>'+
+          h+='<div class="rad-cell prijedlog'+(PB[x.n.id]?' prio-'+PB[x.n.id]:'')+'" data-zid="'+x.o.id+'" data-prijedlog="1"'+trAtr(x.n)+' onclick="PLAN.kartKlik(event,'+x.n.id+T(')" title="Prijedlog — ')+esc(x.o.naziv)+'">'+
+             T('<button class="rc-drag" title="Povuci drugom mehaničaru" aria-label="Premjesti prijedlog">⠿</button>')+
              '<span class="rc-poz">💡</span>'+
              '<span class="rc-gb">'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+'</span>'+vozNazivTxt(x.n)+vozTxt(x.n,'rc-voz')+prikTxt(x.n,'rc-prik')+progMali(x.n)+
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
-             '<span class="chip c-prijedlog">💡 Prijedlog</span>'+
-             '<div class="rc-str"><button class="rc-ok" onclick="PLAN.prijedlogPrihvati(event,'+x.o.id+')" title="Prihvati — zadatak postaje njegov">✓ Prihvati</button>'+
-             '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+',1)" title="Predloži drugom radniku" aria-label="Predloži drugom radniku">👤</button>'+
-             '<button class="rc-x" onclick="PLAN.prijedlogOdbij(event,'+x.o.id+')" title="Odbij prijedlog (ovom mehaničaru se više ne predlaže)" aria-label="Odbij">✕</button></div>'+
+             T('<span class="chip c-prijedlog">💡 Prijedlog</span>')+
+             '<div class="rc-str"><button class="rc-ok" onclick="PLAN.prijedlogPrihvati(event,'+x.o.id+T(')" title="Prihvati — zadatak postaje njegov">✓ Prihvati</button>')+
+             '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+T(',1)" title="Predloži drugom radniku" aria-label="Predloži drugom radniku">👤</button>')+
+             '<button class="rc-x" onclick="PLAN.prijedlogOdbij(event,'+x.o.id+T(')" title="Odbij prijedlog (ovom mehaničaru se više ne predlaže)" aria-label="Odbij">✕</button></div>')+
              '</div>';
         });
         h+='</div></div>';
@@ -1370,10 +1686,10 @@
       h+='</div></div>';
     }
     if(slobodniOdsutni.length){
-      h+='<div class="sek-nas">Odsutni · teren / druga radiona</div>'+
+      h+=T('<div class="sek-nas">Odsutni · teren / druga radiona</div>')+
          '<div class="card ods-lista">'+slobodniOdsutni.map(function(m){
            var ods=m.odsutnost||(m.odsutan?'odsutan':'');
-           return '<div class="ods-it"><button type="button" class="ri-stat" onclick="PLAN.toggleStat('+m.id+',\'rstat-\')" title="Promijeni status">'+statEmo(ods)+esc(m.ime)+' <span class="mi-caret">▾</span></button>'+statMenuHtml(m.id, ods, 'rstat-')+'</div>';
+           return '<div class="ods-it"><button type="button" class="ri-stat" onclick="PLAN.toggleStat('+m.id+T(',\'rstat-\')" title="Promijeni status">')+statEmo(ods)+esc(m.ime)+' <span class="mi-caret">▾</span></button>'+statMenuHtml(m.id, ods, 'rstat-')+'</div>';
          }).join("")+'</div>';
     }
     return h;
@@ -1382,8 +1698,8 @@
   // --- render: Napravljeno danas (zaseban tab) — kartica po radniku s opisom zadataka ---
   function renderNAP(){
     var nm=napravljeno.mehanicari||[];
-    var h='<p class="hint">Što je svaki radnik danas <b>završio</b> (gotovi zadaci) — ukupno '+(napravljeno.ukupno||0)+'.</p>';
-    if(!nm.length){ h+='<div class="card" style="color:var(--muted)">Još ništa danas.</div>'; return h; }
+    var h=T('<p class="hint">Što je svaki radnik danas <b>završio</b> (gotovi zadaci) — ukupno ')+(napravljeno.ukupno||0)+'.</p>';
+    if(!nm.length){ h+=T('<div class="card" style="color:var(--muted)">Još ništa danas.</div>'); return h; }
     h+='<div class="nap-grid">';
     nm.forEach(function(m){
       h+='<div class="card nap-card"><div class="nap-head">👷 '+esc(m.ime)+' <span class="nap-br">'+m.zadaci.length+'</span></div>';
@@ -1392,7 +1708,7 @@
            (z.kat?'<span class="nap-kat">· '+esc(z.kat)+'</span>':'')+
            (z.krajTs?'<span class="nap-vr">'+vrijemeHM(z.krajTs)+'</span>':'')+'</div>'+
            '<div class="nap-opis">'+esc(z.opis||'—')+'</div>'+
-           (z.zid?'<button class="nap-vrati" onclick="PLAN.vratiUPlan('+z.zid+')" title="Vrati u plan kao nedovršeno">↩ Nije gotovo</button>':'')+
+           (z.zid?'<button class="nap-vrati" onclick="PLAN.vratiUPlan('+z.zid+T(')" title="Vrati u plan kao nedovršeno">↩ Nije gotovo</button>'):'')+
            '</div>';
       });
       h+='</div>';
@@ -1403,17 +1719,17 @@
 
   // --- render: Klik-bonus (jutarnja disciplina) ---
   function renderBONUS(){
-    if(bonus===null){ return '<p class="hint">Učitavam…</p>'; }
+    if(bonus===null){ return T('<p class="hint">Učitavam…</p>'); }
     var r=bonus.redovi||[];
     var pool=(bonus.pool_eur||0);
-    var h='<p class="hint">Jutarnja disciplina klikanja: poruka do <b>'+esc(bonus.cutoff||'07:00')+'</b> → stisni (Počinjem/Gotovo) do <b>'+esc(bonus.deadline||'07:10')+'</b>. Prekršaj smanjuje dio. Pool <b>'+pool.toLocaleString('hr-HR')+' €</b> · 🧪 shadow (plaća se ne dira) · teren se ne broji.</p>';
-    if(!r.length){ h+='<div class="card" style="color:var(--muted)">Još nema podataka — bilježi se od sad (svako jutarnje slanje poveznice).</div>'; return h; }
-    h+='<div class="card"><table class="bonus-tab"><thead><tr><th>#</th><th>Serviser</th><th>Jutara</th><th>Na vrijeme</th><th>Prekršaji</th><th>%</th><th>Bonus</th></tr></thead><tbody>';
+    var h=T('<p class="hint">Jutarnja disciplina klikanja: poruka do <b>')+esc(bonus.cutoff||'07:00')+T('</b> → stisni (Počinjem/Gotovo) do <b>')+esc(bonus.deadline||'07:10')+T('</b>. Prekršaj smanjuje dio. Pool <b>')+pool.toLocaleString('hr-HR')+T(' €</b> · 🧪 shadow (plaća se ne dira) · teren se ne broji.</p>');
+    if(!r.length){ h+=T('<div class="card" style="color:var(--muted)">Još nema podataka — bilježi se od sad (svako jutarnje slanje poveznice).</div>'); return h; }
+    h+=T('<div class="card"><table class="bonus-tab"><thead><tr><th>#</th><th>Serviser</th><th>Jutara</th><th>Na vrijeme</th><th>Prekršaji</th><th>%</th><th>Bonus</th></tr></thead><tbody>');
     r.forEach(function(x){
       var det=x.prekrsaji_detalji||[];
       var pcell = x.prekrsaji>0
         ? '<td style="color:var(--crveno);font-weight:700">'+
-            '<span class="b-prek" onclick="PLAN.toggleBonus('+x.radnik_id+')" title="Prikaži kad i zašto">'+x.prekrsaji+' ▾</span></td>'
+            '<span class="b-prek" onclick="PLAN.toggleBonus('+x.radnik_id+T(')" title="Prikaži kad i zašto">')+x.prekrsaji+' ▾</span></td>'
         : '<td>'+x.prekrsaji+'</td>';
       h+='<tr'+(x.prekrsaji===0?' class="b-cist"':'')+'><td>'+x.mjesto+'</td><td><b>'+esc(x.ime)+'</b></td><td>'+x.ocekivano+'</td><td>'+x.na_vrijeme+'</td>'+
          pcell+'<td>'+x.postotak+'%</td>'+
@@ -1428,20 +1744,20 @@
   }
   // --- render: Povijest klikanja (zaseban tab) ---
   function renderPOVIJEST(){
-    if(bonus===null){ return '<p class="hint">Učitavam…</p>'; }
+    if(bonus===null){ return T('<p class="hint">Učitavam…</p>'); }
     var pov=bonus.povijest||[];
-    var h='<p class="hint">Tko je kad kliknuo ujutro — po danu (najnoviji gore). Rok: do <b>'+esc(bonus.deadline||'07:10')+'</b>.</p>';
-    if(!pov.length){ h+='<div class="card" style="color:var(--muted)">Još nema povijesti — bilježi se od sad (svako jutarnje slanje poveznice).</div>'; return h; }
+    var h=T('<p class="hint">Tko je kad kliknuo ujutro — po danu (najnoviji gore). Rok: do <b>')+esc(bonus.deadline||'07:10')+'</b>.</p>';
+    if(!pov.length){ h+=T('<div class="card" style="color:var(--muted)">Još nema povijesti — bilježi se od sad (svako jutarnje slanje poveznice).</div>'); return h; }
     h+='<div class="card">';
     pov.forEach(function(dan){
       h+='<div class="kb-dan"><div class="kb-datum">'+esc(dan.datum)+'</div>';
       (dan.redovi||[]).forEach(function(z){
         var ozn, boja;
         if(z.status==='na_vrijeme'){ ozn='✅ '+esc(z.vrijeme||''); boja='var(--zelena, green)'; }
-        else if(z.status==='kasno'){ ozn='🟠 '+esc(z.vrijeme||'')+' (kasno)'; boja='var(--narancasta, #b26a00)'; }
-        else if(z.status==='rucno_ok'){ ozn='✍️ ručno, bez prekršaja'+(z.voditelj?(' — '+esc(z.voditelj)):''); boja='var(--muted)'; }
-        else if(z.status==='rucno'){ ozn='✍️ ručno'+(z.voditelj?(' — '+esc(z.voditelj)):' (dispečer)'); boja='var(--crveno)'; }
-        else { ozn='❌ nije kliknuo'; boja='var(--crveno)'; }
+        else if(z.status==='kasno'){ ozn='🟠 '+esc(z.vrijeme||'')+T(' (kasno)'); boja='var(--narancasta, #b26a00)'; }
+        else if(z.status==='rucno_ok'){ ozn=T('✍️ ručno, bez prekršaja')+(z.voditelj?(' — '+esc(z.voditelj)):''); boja='var(--muted)'; }
+        else if(z.status==='rucno'){ ozn=T('✍️ ručno')+(z.voditelj?(' — '+esc(z.voditelj)):T(' (dispečer)')); boja='var(--crveno)'; }
+        else { ozn=T('❌ nije kliknuo'); boja='var(--crveno)'; }
         h+='<div class="kb-red"><span>'+esc(z.ime)+'</span><span style="color:'+boja+';font-weight:600;white-space:nowrap">'+ozn+'</span></div>';
       });
       h+='</div>';
@@ -1473,11 +1789,11 @@
 
   // Oznaka je li vozilo u radioni (Toni 25.11.2026.): vani → ne dobiva prijedloge dok ne dođe.
   function prioMjesto(n){
-    if(n.uRadioniRucno) return '<span class="prio-mj tu rucno" role="button" onclick="PLAN.uRadioni(event,'+n.id+',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌 u radioni (ručno)</span>';
-    if(n.udaljenostM==null) return '<span class="prio-mj nepoznato" title="Nema GPS pozicije (npr. prikolica)">❔ bez GPS-a</span>';
-    if(!daleko(n)) return '<span class="prio-mj tu" title="Vozilo je u krugu radione">✅ u radioni</span>';
+    if(n.uRadioniRucno) return '<span class="prio-mj tu rucno" role="button" onclick="PLAN.uRadioni(event,'+n.id+T(',false)" title="Ručno označeno da je vozilo u radioni (GPS griješi) — klikni za maknuti oznaku">📌 u radioni (ručno)</span>');
+    if(n.udaljenostM==null) return T('<span class="prio-mj nepoznato" title="Nema GPS pozicije (npr. prikolica)">❔ bez GPS-a</span>');
+    if(!daleko(n)) return T('<span class="prio-mj tu" title="Vozilo je u krugu radione">✅ u radioni</span>');
     var m=n.udaljenostM, d=m<1000?(m+' m'):((m/1000).toFixed(m<10000?1:0).replace('.',',')+' km');
-    return '<span class="prio-mj vani" role="button" onclick="PLAN.uRadioni(event,'+n.id+',true)" title="Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani · '+d+(n.mjesto?' · '+esc(n.mjesto):'')+'</span>';
+    return '<span class="prio-mj vani" role="button" onclick="PLAN.uRadioni(event,'+n.id+T(',true)" title="Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani · ')+d+(n.mjesto?' · '+esc(n.mjesto):'')+'</span>';
   }
   // Kartica „Prioriteti": lista naloga po prioritetu + dodavanje/micanje/povlačenje.
   function renderPRIO(){
@@ -1485,12 +1801,12 @@
     var slobodni=(nalozi||[]).filter(function(n){ return n.prioritet==null; })
       .sort(function(a,b){ return (""+(a.gb||"")).localeCompare(""+(b.gb||""),"hr",{numeric:true}); });
     var h='';
-    h+='<p class="hint">Popis prioriteta naloga. Prvi je najhitniji (1), pa dalje. U kartici „Radnici" se nalozi s liste oboje: gornjih 33% <b style="color:#e5484d">crveno</b>, srednjih 33% <b style="color:#e0a400">žuto</b>, zadnjih 33% <b style="color:#2e9e5b">zeleno</b>. Povuci ⠿ za presloživanje. <b style="color:#b45309">📍 vani</b> = vozilo nije u radioni, pa njegovi zadaci ne dobivaju prijedloge dok ne dođe.</p>';
-    h+='<div class="prio-add"><select id="prio-sel"><option value="">— izaberi nalog (GB) —</option>'+
+    h+=T('<p class="hint">Popis prioriteta naloga. Prvi je najhitniji (1), pa dalje. U kartici „Radnici" se nalozi s liste oboje: gornjih 33% <b style="color:#e5484d">crveno</b>, srednjih 33% <b style="color:#e0a400">žuto</b>, zadnjih 33% <b style="color:#2e9e5b">zeleno</b>. Povuci ⠿ za presloživanje. <b style="color:#b45309">📍 vani</b> = vozilo nije u radioni, pa njegovi zadaci ne dobivaju prijedloge dok ne dođe.</p>');
+    h+=T('<div class="prio-add"><select id="prio-sel"><option value="">— izaberi nalog (GB) —</option>')+
        slobodni.map(function(n){ return '<option value="'+n.id+'">GB '+esc(n.gb)+(n.vozilo?(' · '+esc(n.vozilo)):'')+'</option>'; }).join('')+
-       '</select><button class="btn-mini" onclick="PLAN.dodajPrio()">➕ Dodaj na listu</button></div>';
+       T('</select><button class="btn-mini" onclick="PLAN.dodajPrio()">➕ Dodaj na listu</button></div>');
     h+='<p class="hint" style="margin-top:0">'+esc(prioT("hint",{n:MAX_HITNO}))+'</p>';
-    if(!N){ h+='<div class="card" style="color:var(--muted)">Lista je prazna — dodaj nalog gore.</div>'; return h; }
+    if(!N){ h+=T('<div class="card" style="color:var(--muted)">Lista je prazna — dodaj nalog gore.</div>'); return h; }
     h+='<div id="prio-list" class="prio-list">';
     lista.forEach(function(n,i){
       var boja=prioBoja(N<=0?'g':(Math.min(2,Math.floor(i/(N/3)))===0?'c':(Math.min(2,Math.floor(i/(N/3)))===1?'z':'g')));
@@ -1498,14 +1814,14 @@
       // Prikolica odmah ispod svog kamiona → uvučena, s oznakom „🔗 uz GB …"
       var pret=i>0?lista[i-1]:null, jePar=!!(pret && n.parId===pret.id && n.komp && n.komp!==String(n.gb).replace(/^0+/,''));
       h+='<div class="prio-row'+(n.hitno?' hitno':'')+(jePar?' par':'')+'" data-nid="'+n.id+'" style="border-left:6px solid '+boja+'">'+
-         '<button class="prio-h" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>'+
+         T('<button class="prio-h" title="Povuci za redoslijed" aria-label="Premjesti">⠿</button>')+
          '<span class="prio-br">'+(i+1)+'.</span>'+
          '<label class="prio-hit" title="'+esc(prioT("max",{n:MAX_HITNO}))+'"><input type="checkbox"'+(n.hitno?' checked':'')+' onclick="PLAN.hitnoPrio(event,'+n.id+')">🔴 '+esc(prioT("hit"))+'</label>'+
          '<span class="prio-gb">GB '+esc(n.gb)+'</span>'+
          (jePar?'<span class="prio-par">'+esc(prioT("uz",{gb:pret.gb}))+'</span>':'')+
          '<span class="prio-voz">'+esc(n.vozilo||'')+(n.vozac?' · 🧑 '+esc(n.vozac):'')+'</span>'+
          prioMjesto(n)+
-         '<button class="prio-x" onclick="PLAN.makniPrio('+n.id+')" title="Makni s liste">✕</button>'+
+         '<button class="prio-x" onclick="PLAN.makniPrio('+n.id+T(')" title="Makni s liste">✕</button>')+
          '</div>';
     });
     h+='</div>';
@@ -1539,7 +1855,7 @@
     // badge na tabu Mehaničar (koliko čeka potvrdu ukupno)
     var cekaUk = svabOps().filter(function(x){return x.o.status==="ceka"||x.o.status==="pauza";}).length;
     var mt = document.querySelector('.tab[data-v="meh"]');
-    mt.textContent = "📱 Mehaničar" + (cekaUk? "  ("+cekaUk+"🔔)":"");
+    mt.textContent = T("📱 Mehaničar") + (cekaUk? "  ("+cekaUk+"🔔)":"");
     var _td=document.getElementById("tab-dodaj"); if(_td) _td.hidden = planZakljucan;   // zaključan plan → nema dodavanja
   }
 
@@ -1556,7 +1872,7 @@
     });
     document.querySelectorAll("[data-wait]").forEach(function(el){
       var n=nalById(parseInt(el.getAttribute("data-wait"),10)); if(!n) return;
-      el.textContent = (el.classList.contains("waitc2")?"⏳ čeka ":"⏳ u redu ")+cekanjeTxt(cekaSek(n));
+      el.textContent = (el.classList.contains("waitc2")?T("⏳ čeka "):T("⏳ u redu "))+cekanjeTxt(cekaSek(n));
     });
   }
 
@@ -1579,29 +1895,29 @@
   function uRadioni(e, nid, da, poslije, odustao){
     if(e){ e.stopPropagation(); e.preventDefault(); }
     var n=nalById(nid); if(!n){ if(odustao) odustao(); return; }
-    if(planZakljucan){ toast("🔒 Plan je zaključan — otključaj ga za promjenu"); if(odustao) odustao(); return; }
+    if(planZakljucan){ toast(T("🔒 Plan je zaključan — otključaj ga za promjenu")); if(odustao) odustao(); return; }
     var pit = da
-      ? "GPS pokazuje da vozilo GB "+n.gb+" nije u radioni.\n\nJe li vozilo ipak u radioni (GPS griješi)?\nAko potvrdiš, zadaci tog vozila mogu se staviti na bilo koje mjesto u redu radnika, i na prvo.\n\nOznaka 📌 se može maknuti klikom na nju."
-      : "Maknuti ručnu oznaku „u radioni\" za GB "+n.gb+"?\nZadaci tog vozila se opet slažu po GPS-u.";
+      ? T("GPS pokazuje da vozilo GB ")+n.gb+T(" nije u radioni.\n\nJe li vozilo ipak u radioni (GPS griješi)?\nAko potvrdiš, zadaci tog vozila mogu se staviti na bilo koje mjesto u redu radnika, i na prvo.\n\nOznaka 📌 se može maknuti klikom na nju.")
+      : T("Maknuti ručnu oznaku „u radioni\" za GB ")+n.gb+T("?\nZadaci tog vozila se opet slažu po GPS-u.");
     if(!window.confirm(pit)){ if(odustao) odustao(); return; }
     api("/nalog/"+nid+"/u-radioni","PATCH",{u_radioni:!!da}).then(function(){
       n.uRadioniRucno=!!da;
-      toast(da?"📌 GB "+n.gb+" označen kao u radioni":"GB "+n.gb+" — opet po GPS-u");
+      toast(da?"📌 GB "+n.gb+T(" označen kao u radioni"):"GB "+n.gb+T(" — opet po GPS-u"));
       if(poslije) poslije(); else ucitaj(true);
-    }).catch(function(err){ toast(err.message||"Greška"); ucitaj(true); });
+    }).catch(function(err){ toast(err.message||T("Greška")); ucitaj(true); });
   }
   window.PLAN={ radTrazi:postaviRadTrazi, uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, otvoriStranicu:otvoriStranicu, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
     setMeh:function(v){ prikazMeh=parseInt(v,10); render(); },
     // Radnici: ponovno pošalji poveznicu mehaničaru (npr. crvenom koji se nije javio).
     posaljiMeh:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy)return;
-      api("/zadatak/"+zid+"/posalji","POST").then(function(res){ toast((res&&res.wa&&res.wa.poslano)?"📨 Poslano":("Spremljeno — WhatsApp nije poslan"+((res&&res.wa&&res.wa.razlog)?": "+res.wa.razlog:""))); ucitaj(); })
-        .catch(function(err){ toast(err.message||"Greška"); }); },
+      api("/zadatak/"+zid+"/posalji","POST").then(function(res){ toast((res&&res.wa&&res.wa.poslano)?T("📨 Poslano"):(T("Spremljeno — WhatsApp nije poslan")+((res&&res.wa&&res.wa.razlog)?": "+res.wa.razlog:""))); ucitaj(); })
+        .catch(function(err){ toast(err.message||T("Greška")); }); },
     // Strelice ◀ ▶ na kartici (Radnici): pomakni zadatak jedno mjesto u redu tog mehaničara.
     pomakni:function(e,zid,smjer){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
       // Mobitel: strelicu je već obradio pointerdown (uz ✋) — klik koji slijedi se ignorira.
       if(DODIR && e && e.type==="click" && Date.now()-_strDodir<1000) return;
       if(e && e.type==="click" && DODIR && e.pointerType!=="mouse" && _treba_drzati()){ _poruka_drzi(); return; }
-      if(planZakljucan){ toast("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka"); return; }
+      if(planZakljucan){ toast(T("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka")); return; }
       // Kartica se uzima iz KLIKNUTOG gumba: zadatak s više mehaničara se pojavljuje u više
       // redaka s istim data-zid, pa bi querySelector našao karticu u tuđem retku (prijava #317).
       var src=e&&(e.currentTarget&&e.currentTarget.closest?e.currentTarget:e.target);
@@ -1610,7 +1926,7 @@
       var cont=card.closest(".rad-cells"); if(!cont) return;
       var cells=[].slice.call(cont.querySelectorAll(".rad-cell:not(.prazno):not(.prijedlog)"));
       var i=cells.indexOf(card), j=i+smjer;
-      if(j<0||j>=cells.length||!cells[j].querySelector(".rc-drag")){ toast(smjer<0?"Već je prvi":"Već je zadnji"); return; }
+      if(j<0||j>=cells.length||!cells[j].querySelector(".rc-drag")){ toast(smjer<0?T("Već je prvi"):T("Već je zadnji")); return; }
       // Druga faza (WhatsApp #335): server bi karticu vratio natrag, a strelica „ne bi radila".
       var fa=card.getAttribute("data-faza"), fb=cells[j].getAttribute("data-faza");
       if(fa && fb && fa!==fb){
@@ -1623,9 +1939,9 @@
           });
           return;
         }
-        if(fa==="3"||fb==="3") toast(fa==="3"?"📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni":"📍 Iza je vozilo koje nije u radioni — ova kartica ne može iza njega");
-        else if(fa==="1"||fb==="1") toast("🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu");
-        else toast(smjer<0?"Već je prvi":"Već je zadnji");
+        if(fa==="3"||fb==="3") toast(fa==="3"?T("📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni"):T("📍 Iza je vozilo koje nije u radioni — ova kartica ne može iza njega"));
+        else if(fa==="1"||fb==="1") toast(T("🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu"));
+        else toast(smjer<0?T("Već je prvi"):T("Već je zadnji"));
         return;
       }
       if(smjer<0) cont.insertBefore(card, cells[j]); else cont.insertBefore(card, cells[j].nextSibling);
@@ -1635,30 +1951,30 @@
     makniSRadnika:function(e,zid,rid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
       var b=e&&e.currentTarget&&e.currentTarget.getAttribute?e.currentTarget:null;
       var ime=b?(b.getAttribute("data-ime")||""):"", gb=b?(b.getAttribute("data-gb")||""):"";
-      if(!window.confirm("Maknuti zadatak"+(gb?" GB "+gb:"")+(ime?" s radnika "+ime:"")+"?\nZadatak ostaje u planu, samo bez ovog radnika.")) return;
+      if(!window.confirm(T("Maknuti zadatak")+(gb?" GB "+gb:"")+(ime?T(" s radnika ")+ime:"")+T("?\nZadatak ostaje u planu, samo bez ovog radnika."))) return;
       var o=null; nalozi.forEach(function(n){ (n.ops||[]).forEach(function(op){ if(op.id===zid) o=op; }); });
       var ids=(o&&o.mehIds&&o.mehIds.length)?o.mehIds:((o&&o.mehId)?[o.mehId]:[rid]);
       var p=act("/zadatak/"+zid+"/dodijeli", {radnici_ids: ids.filter(function(x){ return x!==rid; })});
-      if(p) p.then(function(){ toast("✕ Maknuto"+(ime?" s "+ime:"")); }); },
+      if(p) p.then(function(){ toast(T("✕ Maknuto")+(ime?" s "+ime:"")); }); },
     // 👤 na kartici (Radnici): premjesti zadatak drugom radniku izborom s popisa — umjesto
     // povlačenja do retka na dnu liste (Veljko 06.12.2026., WhatsApp #570). Isti API kao
     // povlačenje (/premjesti), zadatak ide na KRAJ reda novog radnika. Prijedlog (💡) se
     // samo preseli kao prijedlog (/prijedlog/…/premjesti), kao i kod povlačenja.
     drugomRadniku:function(e,zid,rid,jePrij){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
-      if(planZakljucan && !jePrij){ toast("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka"); return; }
+      if(planZakljucan && !jePrij){ toast(T("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka")); return; }
       var b=e&&e.currentTarget&&e.currentTarget.getAttribute?e.currentTarget:null, gb=b?(b.getAttribute("data-gb")||""):"";
       var o=null; nalozi.forEach(function(n){ (n.ops||[]).forEach(function(op){ if(op.id===zid) o=op; }); });
       var vec={}; vec[rid]=1; if(!jePrij && o) ((o.mehIds&&o.mehIds.length)?o.mehIds:(o.mehId?[o.mehId]:[])).forEach(function(i){ vec[i]=1; });
       var sad=MEH.filter(function(m){ return m.id===rid; })[0];
       _radnik={zid:zid, rid:rid, prij:!!jePrij, gb:gb};
-      document.getElementById("modal-radnik-sub").textContent=(gb?"GB "+gb+(o&&o.naziv?" · "+o.naziv:""):"")+(sad?" · sada: "+sad.ime:"");
+      document.getElementById("modal-radnik-sub").textContent=(gb?"GB "+gb+(o&&o.naziv?" · "+o.naziv:""):"")+(sad?T(" · sada: ")+sad.ime:"");
       var bz=brojUReduPoMeh();
       var lista=MEH.filter(function(m){ return !vec[m.id]; }).slice().sort(function(a,c){ return String(a.ime||"").localeCompare(String(c.ime||""),"hr"); });
       document.getElementById("modal-radnik-lista").innerHTML=lista.length ? lista.map(function(m){
         var ods=m.odsutnost||(m.odsutan?'odsutan':'');
         return '<button type="button" data-ime="'+esc((m.ime||"").toLowerCase())+'" onclick="PLAN.odaberiRadnika('+m.id+')">'+
-               '<span>'+statEmo(ods)+esc(m.ime)+'</span><span class="rr-br">'+(bz[m.id]||0)+' u redu</span></button>';
-      }).join("") : '<div class="modal-sub">Nema drugih radnika.</div>';
+               '<span>'+statEmo(ods)+esc(m.ime)+'</span><span class="rr-br">'+(bz[m.id]||0)+T(' u redu</span></button>');
+      }).join("") : T('<div class="modal-sub">Nema drugih radnika.</div>');
       var t=document.getElementById("modal-radnik-trazi"); t.value="";
       document.getElementById("modal-radnik").hidden=false;
       // Na računalu odmah u tražilicu; na mobitelu ne (tipkovnica bi prekrila popis).
@@ -1672,26 +1988,26 @@
       _busy=true;
       var p;
       if(x.prij){
-        p=api("/prijedlog/"+x.zid+"/premjesti","POST",{na_radnika:nid}).then(function(){ toast("💡 Prijedlog preseljen"+(ime?" na "+ime:"")+" — prihvati ga ✓ da postane zadatak"); });
+        p=api("/prijedlog/"+x.zid+"/premjesti","POST",{na_radnika:nid}).then(function(){ toast(T("💡 Prijedlog preseljen")+(ime?T(" na ")+ime:"")+T(" — prihvati ga ✓ da postane zadatak")); });
       } else {
         // Redoslijed novog radnika: njegovi dosadašnji zadaci + ovaj na kraj (kao povlačenje na kraj reda).
         var zids=[]; var cont=document.querySelector('#v-dash .rad-cells[data-rid="'+nid+'"]');
         if(cont) cont.querySelectorAll(".rad-cell:not(.prazno):not(.prijedlog)").forEach(function(c){ var z=parseInt(c.getAttribute("data-zid"),10); if(z && z!==x.zid && zids.indexOf(z)<0) zids.push(z); });
         zids.push(x.zid);
         p=api("/premjesti","POST",{zadatak_id:x.zid, s_radnika:x.rid, na_radnika:nid, redoslijed:zids})
-          .then(function(){ toast("👤 Zadatak"+(x.gb?" GB "+x.gb:"")+" prebačen"+(ime?" na "+ime:"")); });
+          .then(function(){ toast(T("👤 Zadatak")+(x.gb?" GB "+x.gb:"")+T(" prebačen")+(ime?T(" na ")+ime:"")); });
       }
-      p.catch(function(err){ toast(err.message||"Greška"); }).then(function(){ _busy=false; return ucitaj(true); }); },
+      p.catch(function(err){ toast(err.message||T("Greška")); }).then(function(){ _busy=false; return ucitaj(true); }); },
     // 💡 Prijedlozi automatskog popunjavanja (Toni 25.11.2026.).
     prijedlogPrihvati:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
-      var p=act("/prijedlog/"+zid+"/prihvati"); if(p) p.then(function(){ toast("✓ Prihvaćeno — zadatak je dodijeljen"); }); },
+      var p=act("/prijedlog/"+zid+"/prihvati"); if(p) p.then(function(){ toast(T("✓ Prihvaćeno — zadatak je dodijeljen")); }); },
     prijedlogOdbij:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
-      var p=act("/prijedlog/"+zid+"/odbij"); if(p) p.then(function(){ toast("✕ Prijedlog odbijen — tom mehaničaru se više ne predlaže"); }); },
+      var p=act("/prijedlog/"+zid+"/odbij"); if(p) p.then(function(){ toast(T("✕ Prijedlog odbijen — tom mehaničaru se više ne predlaže")); }); },
     prihvatiSve:function(e,rid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
-      if(!rid && !window.confirm("Prihvatiti SVE prijedloge? Zadaci postaju dodijeljeni predloženim mehaničarima.")) return;
+      if(!rid && !window.confirm(T("Prihvatiti SVE prijedloge? Zadaci postaju dodijeljeni predloženim mehaničarima."))) return;
       _busy=true;
-      api("/prijedlozi/prihvati-sve","POST",{radnik_id:rid||null}).then(function(r){ toast("✓ Prihvaćeno "+((r&&r.prihvaceno)||0)+" prijedloga"); return ucitaj(true); })
-        .catch(function(err){ toast(err.message||"Greška"); }).then(function(){ _busy=false; }); },
+      api("/prijedlozi/prihvati-sve","POST",{radnik_id:rid||null}).then(function(r){ toast(T("✓ Prihvaćeno ")+((r&&r.prihvaceno)||0)+T(" prijedloga")); return ucitaj(true); })
+        .catch(function(err){ toast(err.message||T("Greška")); }).then(function(){ _busy=false; }); },
     // Veličina prikaza Radnici (mobitel: manje = više stane na ekran).
     zoom:function(d){ _setRadZoom(Math.round((_radZoom+d*0.1)*10)/10, true); },
     // Ručna prijava mehaničara na zadatak (umjesto da sam klikne). Poslovođa u dijalogu bira
@@ -1699,14 +2015,14 @@
     prijaviRucno:function(e,zid,rid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy)return;
       _rucno={zid:zid,rid:rid};
       var ime=(e&&e.currentTarget&&e.currentTarget.getAttribute)?(e.currentTarget.getAttribute("data-ime")||""):"";
-      document.getElementById("modal-rucno-sub").textContent=(ime?("Mehaničar: "+ime+" · "):"")+"odaberi vozilo:";
+      document.getElementById("modal-rucno-sub").textContent=(ime?(T("Mehaničar: ")+ime+" · "):"")+T("odaberi vozilo:");
       // Svi njegovi zadaci koje sada NE radi — bira se na koje vozilo se prijavljuje
       // (WhatsApp #580: radnik na terenu prijavljuje se i na vozilo koje nije na terenu).
       var lst=((redPoRadniku()[rid])||[]).filter(function(x){ return mehStatus(x.o, rid)!=="radu"; });
       document.getElementById("modal-rucno-lista").innerHTML=lst.map(function(x){
         return '<button type="button" data-zid="'+x.o.id+'" class="'+(x.o.id===zid?'odab':'')+'" onclick="PLAN.odaberiRucno('+x.o.id+')">'+
                '<span>'+(x.n.hitno?'🔴 ':'')+'GB '+esc(x.n.gb)+'<span class="ru-op">'+esc(x.o.naziv||'')+'</span></span>'+
-               '<span class="rr-br">'+(daleko(x.n)?'📍 vani':(x.n.udaljenostM!=null?'🔧 u radioni':''))+'</span></button>';
+               '<span class="rr-br">'+(daleko(x.n)?T('📍 vani'):(x.n.udaljenostM!=null?T('🔧 u radioni'):''))+'</span></button>';
       }).join("");
       document.getElementById("modal-rucno").hidden=false; },
     odaberiRucno:function(zid){ if(!_rucno) return; _rucno.zid=zid;
@@ -1714,13 +2030,13 @@
     zatvoriRucno:function(){ _rucno=null; document.getElementById("modal-rucno").hidden=true; },
     potvrdiRucno:function(bez){ var r=_rucno; PLAN.zatvoriRucno(); if(!r) return;
       api("/zadatak/"+r.zid+"/prijavi-rucno","POST",{radnik_id:r.rid,bez_prekrsaja:!!bez})
-        .then(function(){ toast(bez?"✍️ Prijavljen (bez prekršaja)":"✍️ Prijavljen (prekršaj)"); ucitaj(true); })
-        .catch(function(err){ toast(err.message||"Greška"); }); },
+        .then(function(){ toast(bez?T("✍️ Prijavljen (bez prekršaja)"):T("✍️ Prijavljen (prekršaj)")); ucitaj(true); })
+        .catch(function(err){ toast(err.message||T("Greška")); }); },
     // Napravljeno → „Nije gotovo": zadatak se ponovno otvara i vraća u plan istom mehaničaru.
     vratiUPlan:function(zid){
-      if(!confirm('Vratiti ovu operaciju u plan kao NIJE GOTOVO?')) return;
-      api("/zadatak/"+zid+"/vrati","POST").then(function(){ toast("Vraćeno u plan"); pogled==="nap" ? ucitaj(true) : ucitaj(); })
-        .catch(function(e){ toast(e.message||"Greška"); });
+      if(!confirm(T('Vratiti ovu operaciju u plan kao NIJE GOTOVO?'))) return;
+      api("/zadatak/"+zid+"/vrati","POST").then(function(){ toast(T("Vraćeno u plan")); pogled==="nap" ? ucitaj(true) : ucitaj(); })
+        .catch(function(e){ toast(e.message||T("Greška")); });
     },
     // Klik-bonus: prikaži/sakrij popis prekršaja (datum + razlog) za jednog servisera.
     toggleBonus:function(rid){ var el=document.getElementById("bdet-"+rid); if(el){ el.hidden=!el.hidden; } },
@@ -1733,13 +2049,13 @@
         if(r && r.parDodan) toast("🔗 "+prioT("par",{gb:n?n.gb:"",par:r.parGb}));
         else if(r && r.parBezNaloga) toast("⚠️ "+prioT("bez",{par:r.parGb}));
         ucitaj(true);
-      }).catch(function(e){ toast(e.message||"Greška"); });
+      }).catch(function(e){ toast(e.message||T("Greška")); });
     },
     // Makni s liste; ako je vozilo u kompoziciji i par je na listi, pitaj treba li maknuti i par.
     makniPrio:function(id){
       var n=nalById(id), par=n&&n.parId?nalById(n.parId):null, sParom=false;
       if(par && par.prioritet!=null) sParom=confirm(prioT("makni",{par:par.gb}));
-      api("/prioriteti/makni","POST",{nalog_id:id,s_parom:sParom}).then(function(){ ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); });
+      api("/prioriteti/makni","POST",{nalog_id:id,s_parom:sParom}).then(function(){ ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); });
     },
     // 🔴 Hitno: označi/odznači cijelu kompoziciju; najviše 3 hitne kompozicije.
     hitnoPrio:function(e,id){
@@ -1750,7 +2066,7 @@
         if(gbs.length>=MAX_HITNO){ if(e) e.preventDefault(); toast("⚠️ "+prioT("max",{n:MAX_HITNO})+" (GB "+gbs.join(", ")+")"); return; }
       }
       api("/prioriteti/"+id+"/hitno","PATCH",{hitno:novo}).then(function(){ ucitaj(true); })
-        .catch(function(err){ toast(err.message||"Greška"); ucitaj(true); });
+        .catch(function(err){ toast(err.message||T("Greška")); ucitaj(true); });
     } };
 
   // tabs
@@ -1766,7 +2082,7 @@
 
   // datum
   var d=new Date();
-  var dani=["ned","pon","uto","sri","čet","pet","sub"]; var mj=d.getMonth()+1;
+  var dani=T("ned,pon,uto,sri,čet,pet,sub").split(","); var mj=d.getMonth()+1;
   document.getElementById("datum").textContent = dani[d.getDay()]+" "+d.getDate()+"."+mj+"."+d.getFullYear()+".";
 
   // Ne osvježavaj (ne iscrtavaj ponovo) dok korisnik bira radnika — inače se
@@ -1791,7 +2107,7 @@
   if(DODIR) document.body.classList.add("dodir");
   function _naDrzi(t){ return !!(t && t.closest && t.closest("#drzi")); }
   function _treba_drzati(){ return DODIR && !_drzi; }
-  function _poruka_drzi(){ toast("✋ Drži gumb „Drži” lijevim palcem, pa desnom pomakni zadatak"); }
+  function _poruka_drzi(){ toast(T("✋ Drži gumb „Drži” lijevim palcem, pa desnom pomakni zadatak")); }
   (function(){
     var b=document.getElementById("drzi"); if(!b) return;
     var aktivni=null;
@@ -1832,7 +2148,7 @@
     var cont=document.getElementById("plan-norm"); if(!cont) return;
     var ids=[]; cont.querySelectorAll(".card.nalog").forEach(function(c){ var id=parseInt(c.getAttribute("data-nid"),10); if(id) ids.push(id); });
     if(!ids.length) return;
-    api("/redoslijed","PUT",{redoslijed:ids}).then(ucitaj).catch(function(e){ toast(e.message||"Greška"); ucitaj(); });
+    api("/redoslijed","PUT",{redoslijed:ids}).then(ucitaj).catch(function(e){ toast(e.message||T("Greška")); ucitaj(); });
   }
   function _planDrag(e){
     var h=e.target.closest(".drag-h"); if(!h) return;
@@ -1872,7 +2188,7 @@
     var cont=document.getElementById("prio-list"); if(!cont) return;
     var ids=[]; cont.querySelectorAll(".prio-row").forEach(function(r){ var id=parseInt(r.getAttribute("data-nid"),10); if(id) ids.push(id); });
     if(!ids.length) return;
-    api("/prioriteti","PUT",{redoslijed:ids}).then(ucitaj).catch(function(e){ toast(e.message||"Greška"); ucitaj(); });
+    api("/prioriteti","PUT",{redoslijed:ids}).then(ucitaj).catch(function(e){ toast(e.message||T("Greška")); ucitaj(); });
   }
   function _prioDrag(e){
     var h=e.target.closest(".prio-h"); if(!h) return;
@@ -1943,9 +2259,9 @@
     var zids=[]; cont.querySelectorAll(".rad-cell:not(.prijedlog)").forEach(function(c){ var z=parseInt(c.getAttribute("data-zid"),10); if(z) zids.push(z); });
     if(!rid||!zids.length) return;
     api("/meh-redoslijed","POST",{radnik_id:rid, zadaci:zids, pomaknut:(pomaknut||null)}).then(function(r){
-      if(r&&r.poslano) toast("📨 Novi prvi zadatak — mehaničaru poslana nova poruka");
-      else if(pomaknut && _pomak_vracen(zids, r&&r.red, pomaknut)) toast("⚠ Kartica se ne može staviti na to mjesto — vraćena je (red: u tijeku → hitno → ostalo → vani)");
-      return ucitaj(true); }).catch(function(e){ toast(e.message||"Greška"); ucitaj(); });
+      if(r&&r.poslano) toast(T("📨 Novi prvi zadatak — mehaničaru poslana nova poruka"));
+      else if(pomaknut && _pomak_vracen(zids, r&&r.red, pomaknut)) toast(T("⚠ Kartica se ne može staviti na to mjesto — vraćena je (red: u tijeku → hitno → ostalo → vani)"));
+      return ucitaj(true); }).catch(function(e){ toast(e.message||T("Greška")); ucitaj(); });
   }
   // WhatsApp #339/#340: je li server pomaknutu karticu spremio na drugo mjesto nego što je
   // tražena (usporedba samo kartica koje su u oba popisa)? Tad ne smije tiho skočiti natrag.
@@ -1963,10 +2279,10 @@
     for(var i=1;i<cells.length;i++){
       var a=parseInt(cells[i-1].getAttribute("data-faza"),10), b=parseInt(cells[i].getAttribute("data-faza"),10);
       if(isNaN(a)||isNaN(b)||a<=b) continue;
-      if(a===3||b===3) return fc==="3" ? "📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni"
-                                       : "📍 Vozila koja nisu u radioni su uvijek iza — ova kartica ne može iza njih";
-      if(a===1||b===1) return "🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu";
-      return "Zadatak u tijeku je uvijek prvi";
+      if(a===3||b===3) return fc==="3" ? T("📍 Vozilo nije u radioni (>200 m) — ostaje iza vozila koja su u radioni")
+                                       : T("📍 Vozila koja nisu u radioni su uvijek iza — ova kartica ne može iza njih");
+      if(a===1||b===1) return T("🔴 Hitni zadaci su uvijek ispred ostalih — makni oznaku hitno u planu");
+      return T("Zadatak u tijeku je uvijek prvi");
     }
     return null;
   }
@@ -2029,8 +2345,8 @@
       if(card.classList.contains("prijedlog")){
         if(cont===izvor){ ucitaj(true); return; }
         api("/prijedlog/"+parseInt(card.getAttribute("data-zid"),10)+"/premjesti","POST",{na_radnika:parseInt(cont.getAttribute("data-rid"),10)})
-          .then(function(){ toast("💡 Prijedlog preseljen — prihvati ga ✓ da postane zadatak"); ucitaj(true); })
-          .catch(function(e){ toast(e.message||"Greška"); ucitaj(true); });
+          .then(function(){ toast(T("💡 Prijedlog preseljen — prihvati ga ✓ da postane zadatak")); ucitaj(true); })
+          .catch(function(e){ toast(e.message||T("Greška")); ucitaj(true); });
         return;
       }
       if(cont===izvor){
@@ -2056,7 +2372,7 @@
         s_radnika:parseInt(izvor.getAttribute("data-rid"),10),
         na_radnika:parseInt(cont.getAttribute("data-rid"),10),
         redoslijed:zids
-      }).then(function(){ toast("Zadatak prebačen"); ucitaj(); }).catch(function(e){ toast(e.message||"Greška"); ucitaj(); });
+      }).then(function(){ toast(T("Zadatak prebačen")); ucitaj(); }).catch(function(e){ toast(e.message||T("Greška")); ucitaj(); });
     }
     if(viaTouch){
       document.addEventListener("touchmove",onMove,{capture:true, passive:false});
@@ -2090,7 +2406,7 @@
     // pomakne pa „skoči" natrag.
     // (Prijedlog nije dodjela pa se smije seliti i kad je plan zaključan.)
     if(planZakljucan && !card.classList.contains("prijedlog") && (naRucki || e.pointerType==="touch")){
-      if(naRucki){ e.preventDefault(); toast("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka"); }
+      if(naRucki){ e.preventDefault(); toast(T("🔒 Plan je zaključan — otključaj ga za pomicanje zadataka")); }
       return;
     }
     if(e.pointerType!=="touch"){
