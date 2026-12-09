@@ -436,7 +436,7 @@ const HR = {
   'sif.rezultata': 'rezultata', 'sif.nemaRezultata': 'Nema rezultata za „{q}”.', 'sif.josNema': 'Još nema zabilježenih zamjena dijelova.',
   // Izbornik (26.11.2026. — bili upisani izravno na hrvatskom)
   'tab.prikljucna': 'Priključna vozila', 'tab.pregledRadova': 'Pregled radova', 'tab.testoviKocnica': 'Testovi kočnica',
-  'tab.plan': 'Plan radione', 'tab.slobodniVozaci': 'Slobodni vozači', 'tab.alatRadnika': 'Alat radnika', 'tab.imenik': 'Imenik', 'tab.radiona3d': '3D radiona',
+  'tab.plan': 'Plan radione', 'tab.slobodniVozaci': 'Slobodni vozači', 'tab.alatRadnika': 'Alat radnika', 'tab.imenik': 'Imenik', 'tab.radiona3d': '3D radiona', 'tab.evidencijaCitanje': 'Samo radno vrijeme (gledanje, plaće)', 'ev.samoCitanje': 'Samo pregled — upis vode skladištari.',
   'Radiona3D.ucitavam': 'Učitavam 3D radionu…',
   'tab.mojaRadiona': 'Moja radiona', 'tab.mojRad': 'Moj rad', 'tab.valjci': 'Valjci (aplikacija za mjerenje kočnica)',
   'nav.zakljucan': 'Izbornik zaključan', 'nav.zakljucaj': 'Zaključaj izbornik',
@@ -855,7 +855,7 @@ const EN = {
   'sif.rezultata': 'results', 'sif.nemaRezultata': 'No results for “{q}”.', 'sif.josNema': 'No part replacements recorded yet.',
   // Menu
   'tab.prikljucna': 'Trailers', 'tab.pregledRadova': 'Work overview', 'tab.testoviKocnica': 'Brake tests',
-  'tab.plan': 'Workshop plan', 'tab.slobodniVozaci': 'Free drivers', 'tab.alatRadnika': 'Worker tools', 'tab.imenik': 'Phone book', 'tab.radiona3d': '3D workshop',
+  'tab.plan': 'Workshop plan', 'tab.slobodniVozaci': 'Free drivers', 'tab.alatRadnika': 'Worker tools', 'tab.imenik': 'Phone book', 'tab.radiona3d': '3D workshop', 'tab.evidencijaCitanje': 'Work time only (view, payroll)', 'ev.samoCitanje': 'View only — entries are made by the warehouse staff.',
   'Radiona3D.ucitavam': 'Loading 3D workshop…',
   'tab.mojaRadiona': 'My workshop', 'tab.mojRad': 'My work', 'tab.valjci': 'Rollers (brake testing app)',
   'nav.zakljucan': 'Menu locked', 'nav.zakljucaj': 'Lock menu',

@@ -102,7 +102,34 @@ def trenutni_korisnik(
         raise HTTPException(status_code=401, detail="Korisnik ne postoji ili je deaktiviran")
     if (podaci.get("ro") or korisnik.korisnicko_ime == NOCNI_KORISNIK) and request.method not in SIGURNE_METODE:
         raise HTTPException(status_code=403, detail="Noćni test smije samo čitati")
+    if je_samo_evidencija(korisnik) and not _samo_evidencija_dopusteno(request):
+        raise HTTPException(status_code=403, detail="Imate pristup samo evidenciji radnog vremena")
     return korisnik
+
+
+# --- „Samo evidencija radnog vremena" (Toni 09.12.2026., Sofija — plaće) ------------------
+# Korisniku s modulom MODUL_SAMO_EVIDENCIJA aplikacija dopušta SAMO čitanje evidencije
+# radnog vremena (mjesečni prikaz + Excel izvoz) i vlastiti račun (jezik, lozinka).
+# Sve ostalo (nalozi, skladište, cijene, izmjene evidencije…) → 403, bez obzira na ulogu.
+MODUL_SAMO_EVIDENCIJA = "/evidencija-citanje"
+_SAMO_EVIDENCIJA_RUTE = {
+    ("GET", "/api/auth/me"),
+    ("POST", "/api/auth/jezik"),
+    ("POST", "/api/auth/promijeni-lozinku"),
+    ("GET", "/api/evidencija"),
+    ("GET", "/api/evidencija/izvoz.xlsx"),
+}
+
+
+def je_samo_evidencija(korisnik: Korisnik) -> bool:
+    mod = korisnik.moduli if isinstance(korisnik.moduli, (list, tuple)) else []
+    return MODUL_SAMO_EVIDENCIJA in mod
+
+
+def _samo_evidencija_dopusteno(request: Request) -> bool:
+    metoda = "GET" if request.method in ("HEAD", "OPTIONS") else request.method
+    put = request.url.path.rstrip("/") or "/"
+    return (metoda, put) in _SAMO_EVIDENCIJA_RUTE
 
 
 def zahtijevaj_uloge(*uloge: Uloga):

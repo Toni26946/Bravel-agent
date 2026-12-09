@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..auth import SERVIS_KORISNIK, zahtijevaj_uloge
+from ..auth import SERVIS_KORISNIK, je_samo_evidencija, trenutni_korisnik, zahtijevaj_uloge
 from ..config import settings
 from ..database import get_db
 from ..models import EvidencijaRV, Korisnik, PrivatnoUzimanje, Uloga
@@ -26,6 +26,14 @@ router = APIRouter(prefix="/evidencija", tags=["evidencija"])
 
 # Evidenciju vode skladištari; voditelj/poslovođa je također vide i uređuju.
 evidencija_pristup = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
+
+
+def evidencija_citanje(korisnik: Korisnik = Depends(trenutni_korisnik)) -> Korisnik:
+    """ČITANJE evidencije (prikaz + Excel): uloge iznad ILI korisnik s modulom „samo evidencija"
+    (npr. Sofija — plaće, Toni 09.12.2026.). Takav korisnik NE smije ništa upisivati."""
+    if korisnik.uloga in (Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja) or je_samo_evidencija(korisnik):
+        return korisnik
+    raise HTTPException(status_code=403, detail="Nemate ovlasti za ovu radnju")
 
 KODOVI_ODSUTNOST = {"GO", "BO", "PD", "OD"}   # dan bez sati (odsutnost/odjava)
 KODOVI = KODOVI_ODSUTNOST | {"TER"}           # svi dopušteni kodovi (TER = teren)
@@ -87,6 +95,7 @@ def _radnici(db: Session) -> list[Korisnik]:
             .all()
         )
         if (k.korisnicko_ime or "").strip().lower() not in bez
+        and not je_samo_evidencija(k)   # tko evidenciju samo gleda (plaće) nije radnik radione
     ]
     return sorted(lista, key=_red_kljuc)
 
@@ -140,7 +149,7 @@ def _prazno(u: EvidencijaUnos) -> bool:
 def dohvati_mjesec(
     godina: int = Query(..., ge=2000, le=2100),
     mjesec: int = Query(..., ge=1, le=12),
-    _: Korisnik = Depends(evidencija_pristup),
+    _: Korisnik = Depends(evidencija_citanje),
     db: Session = Depends(get_db),
 ):
     dana = calendar.monthrange(godina, mjesec)[1]
@@ -271,7 +280,7 @@ def _obr_redovni(dan) -> float:
 def izvoz(
     godina: int = Query(..., ge=2000, le=2100),
     mjesec: int = Query(..., ge=1, le=12),
-    _: Korisnik = Depends(evidencija_pristup),
+    _: Korisnik = Depends(evidencija_citanje),
     db: Session = Depends(get_db),
 ):
     """Mjesečni Excel: redak po radniku, zbirni stupci + po danu OD/DO/redovni/prekovremeni/teren.

@@ -33,6 +33,9 @@ export const MODULI = [
   { key: '/samostalno', ikona: '🛞', txt: 'tab.mojRad' },
   // Imenik telefona (samo čitanje, iz Flota OS-a) — po zadanom samo vlasnik; ostalima se dodjeljuje ovdje.
   { key: '/imenik', ikona: '☎️', txt: 'tab.imenik' },
+  // 🕒 Samo radno vrijeme — GLEDANJE (Toni 09.12.2026., Sofija — plaće). Korisnik s ovim modulom vidi
+  // SAMO evidenciju radnog vremena (bez upisa) i Excel izvoz; backend mu sve ostalo odbija (403).
+  { key: '/evidencija-citanje', ikona: '🕒', txt: 'tab.evidencijaCitanje' },
   // Valjci — ZASEBNA aplikacija za mjerenje kočnica (/valjci); ne dodaje karticu u izbornik portala.
   { key: '/valjci', ikona: '🛞', txt: 'tab.valjci' },
 ]
@@ -45,6 +48,9 @@ export const MODULI_ULOGA = {
   radnik: ['/moja-radiona', '/moj-ucinak', '/nalozi', '/samostalno'],
   vozac: ['/prijave'],
 }
+
+export const MODUL_SAMO_EVIDENCIJA = '/evidencija-citanje'
+export const jeSamoEvidencija = (k) => Array.isArray(k?.moduli) && k.moduli.includes(MODUL_SAMO_EVIDENCIJA)
 
 export function moduliZaUlogu(uloga) {
   const keys = MODULI_ULOGA[uloga] || []

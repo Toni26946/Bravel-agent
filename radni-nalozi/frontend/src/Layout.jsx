@@ -3,7 +3,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth'
 import { api } from './api'
 import { useT } from './i18n'
-import { MODULI } from './moduli'
+import { jeSamoEvidencija, MODULI } from './moduli'
 
 // DEMO build (prodaja): 3D radiona je model prave radione i vozila — u demu je nema.
 const DEMO = import.meta.env.MODE === 'demo'
@@ -242,7 +242,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
     vidljiviTabovi.forEach((x) => { if (x.do) prisutni.add(x.do); if (x.djeca) x.djeca.forEach((d) => prisutni.add(d.do)) })
     for (const m of MODULI) {
       // '/plan' i '/imenik' se dodaju gore (planPristup / korisnik.imenik), ne ovdje.
-      if (m.key === '/plan' || m.key === '/imenik' || m.key === '/valjci') continue   // valjci = zasebna app
+      if (m.key === '/plan' || m.key === '/imenik' || m.key === '/valjci' || m.key === '/evidencija-citanje') continue   // valjci = zasebna app; evidencija-citanje = način rada, ne kartica
       if (dopusteni.has(m.key) && !prisutni.has(m.key)) {
         vidljiviTabovi.push({ do: m.key, ikona: m.ikona, txt: m.literal ? m.txt : t(m.txt) })
       }
@@ -252,6 +252,13 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   // 👥 Tko što radi vide SVI korisnici (i uz vlastiti popis modula); mehaničarsko sučelje se ne dira.
   if (korisnik && korisnik.uloga !== 'radnik' && !vidljiviTabovi.some((x) => x.do === '/tko-sto-radi')) {
     vidljiviTabovi = [...vidljiviTabovi, { do: '/tko-sto-radi', ikona: '👥', txt: t('tab.tkoStoRadi') }]
+  }
+  // 🕒 „Samo radno vrijeme" (gledanje, npr. plaće — Toni 09.12.2026.): SAMO evidencija + Profil.
+  if (jeSamoEvidencija(korisnik)) {
+    vidljiviTabovi = [
+      { do: '/evidencija', ikona: '🕒', txt: t('tab.evidencija') },
+      { do: '/profil', ikona: '👤', txt: t('tab.profil') },
+    ]
   }
 
   // Jedinstven redoslijed kartica za SVE korisnike (bez obzira na ulogu/dodjelu).
