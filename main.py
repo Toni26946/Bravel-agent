@@ -33,7 +33,7 @@ import whatsapp_paljenje  # potvrda vozača na paljenje kamiona (živa evidencij
 import whatsapp_odlazak  # odlazak s baze → vozač upiše koju prikolicu vuče (iza flaga)
 import whatsapp_stajanje  # stajanje > 10 min → vozaču uputa da provjeri prikolicu (iza flaga)
 import whatsapp_mozak  # prijave kvarova aplikacija → moj-mozak → agent u oblaku (iza MOZAK_WA_KLJUC)
-import whatsapp_dostava  # statusi isporuke WhatsApp poruka (neisporučeni nalozi → Telegram)
+import whatsapp_dostava  # noqa: F401  statusi isporuke WhatsApp poruka (131047 → sam ponovi predloškom)
 import dolasci    # obavijest vlasnicima kad kamion stigne na istovar (iza flaga DOLASCI_ON)
 import benzinske   # registar benzinskih lanaca + praćenje cijena goriva
 import podrska     # živi chat (podrška) za internu Flotu OS
@@ -2204,6 +2204,14 @@ _WA_PREDLOSCI_DEF = [
                  "Za pitanja odgovori na ovaj broj.",
          "example": {"body_text": [["Ivan", "Molim te nazovi ured kad staneš."]]}},
         {"type": "FOOTER", "text": "Bravel d.o.o."}]},
+    # engleska verzija (09.12.2026.) — whatsapp_dostava njome ponavlja poruke kad je
+    # 24 h prozor zatvoren, a primatelj piše engleski; dok nije odobrena ide hr
+    {"name": "poruka_dispecera", "category": "UTILITY", "language": "en", "components": [
+        {"type": "BODY",
+         "text": "Hi {{1}}, new message from dispatch:\n{{2}}\n"
+                 "For questions reply to this number.",
+         "example": {"body_text": [["John", "Please call the office when you stop."]]}},
+        {"type": "FOOTER", "text": "Bravel d.o.o."}]},
     {"name": "podsjetnik_opci", "category": "UTILITY", "language": "hr", "components": [
         {"type": "BODY",
          "text": "🔔 Podsjetnik koji si postavio:\n{{1}}\nHvala i ugodan dan!",
@@ -2518,14 +2526,9 @@ def wa_dolazna_poruka(frm, ime, msg):
         safe_send(uid, poruka)
 
 
-def _javi_neisporuceno(tekst):
-    """Neisporučene WhatsApp poruke (Meta status „failed") → vlasnicima na Telegram."""
-    for uid in ALLOWED_USERS:
-        safe_send(uid, tekst)
-
-
-# Skupi neuspjehe ~20 s pa javi jednom porukom (Flota šalje više naloga zaredom)
-_wa_neisporuceno = whatsapp_dostava.Skupljac(_javi_neisporuceno)
+# Neisporučene WhatsApp poruke više NE idu na Telegram (Toni 09.12.2026.: „neću više te poruke
+# na telegram … ti bi to sve trebal riješiti"). 131047 sustav sam ponovi predloškom
+# (whatsapp_dostava), a neriješeno čita moj-mozak jutarnji pregled (/api/whatsapp/neisporuceno).
 
 
 # ==================== HANDLERS ====================
@@ -2859,8 +2862,7 @@ if __name__ == "__main__":
     podrska.set_on_zatvoreno(_podrska_zatvori)
     # Kad se netko spoji na Podršku, pošalji mu propuštene dolaske kamiona (backlog).
     podrska.set_on_open(dolasci.posalji_backlog)
-    web_api.start(on_incoming=wa_dolazna_poruka, on_support=_podrska_ai_odgovori,
-                  on_status=_wa_neisporuceno.dodaj)
+    web_api.start(on_incoming=wa_dolazna_poruka, on_support=_podrska_ai_odgovori)
 
     bot.delete_webhook(drop_pending_updates=True)
     threading.Thread(target=check_reminders, daemon=True).start()
