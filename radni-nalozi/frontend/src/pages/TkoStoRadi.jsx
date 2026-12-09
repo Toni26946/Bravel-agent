@@ -5,6 +5,14 @@ import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 
+// Naziv čekanja: jednina kad čeka točno 1; ključ kojeg nema u prijevodima → naziv s Flote / ključ
+// (09.12.2026.: novi „c_slobodni" je izašao kao sirovi „TkoStoRadi.c.c_slobodni").
+export function cekanjeNaziv(t, kljuc, n, rezerva) {
+  if (n === 1) { const k1 = 'TkoStoRadi.c1.' + kljuc; const v1 = t(k1); if (v1 && v1 !== k1) return v1 }
+  const k = 'TkoStoRadi.c.' + kljuc; const v = t(k)
+  return v && v !== k ? v : (rezerva || kljuc)
+}
+
 // 👥 TKO ŠTO RADI (Toni 08.12.2026.) — isti prikaz kao u Flota OS-u. Izračun je u Floti
 // (`GET /api/tko-sto-radi` ovdje je samo posrednik); uloge se uređuju u Flota OS-u.
 // Gore zbir i živi dijagram tijeka (crveno + pulsira gdje šteka; klik na kućicu → stavke),
@@ -215,7 +223,7 @@ function OsobaKartica({ o, d, t, kad, trajanje, mjera, razlog, onZatvori }) {
               {ceka.map((c) => (
                 <div key={c.kljuc} style={{ marginBottom: 8 }}>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 13, fontWeight: 700, color: c.kasni ? BOJA.zaostaje : '#ed6c02' }}>
-                    <span style={{ flex: 1 }}>⏳ {c.broj} × {t('TkoStoRadi.c.' + c.kljuc)}</span>
+                    <span style={{ flex: 1 }}>⏳ {c.broj} × {cekanjeNaziv(t, c.kljuc, c.broj, c.naziv)}</span>
                     {LINK_CEKANJA[c.kljuc] && <a href={LINK_CEKANJA[c.kljuc]} target={LINK_CEKANJA[c.kljuc].startsWith('http') ? '_blank' : undefined} rel="noreferrer"
                       style={{ color: '#1976d2', fontSize: 12.5, textDecoration: 'none', whiteSpace: 'nowrap' }}>{t('TkoStoRadi.otvori')}</a>}
                   </div>
@@ -386,7 +394,7 @@ function DanPoSatima({ d, t, trajanje, mjera, razlog, onOsoba }) {
                 <div style={{ fontSize: 12.5, display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {brojCeka ? (
                     <div style={{ color: glavno?.kasni ? BOJA.zaostaje : '#ed6c02', fontWeight: 700 }}>
-                      ⏳ {brojCeka} {t('TkoStoRadi.c.' + glavno?.kljuc)}{glavno?.sati != null ? ` · ${t('TkoStoRadi.najstarije', { v: trajanje(glavno.sati) })}` : ''}
+                      ⏳ {brojCeka} {cekanjeNaziv(t, glavno?.kljuc, brojCeka, glavno?.naziv)}{glavno?.sati != null ? ` · ${t('TkoStoRadi.najstarije', { v: trajanje(glavno.sati) })}` : ''}
                     </div>
                   ) : <div className="meta" style={{ margin: 0 }}>{t('TkoStoRadi.nistaKratko')}</div>}
                   <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
@@ -469,7 +477,7 @@ export default function TkoStoRadi() {
     switch (r.tip) {
       case 'ceka':
         if (r.kljuc === 'c_nesklad') return t('TkoStoRadi.rNesklad', { n: r.broj })
-        return t('TkoStoRadi.rCeka', { n: r.broj, sto: t('TkoStoRadi.c.' + r.kljuc), v: trajanje(r.sati), prag: trajanje(p?.prag_sati) })
+        return t('TkoStoRadi.rCeka', { n: r.broj, sto: cekanjeNaziv(t, r.kljuc, r.broj), v: trajanje(r.sati), prag: trajanje(p?.prag_sati) })
       case 'danas':
         return t('TkoStoRadi.rDanas', { sto: (r.mjere || []).map((m) => `${m.danas} ${mjera(m.kljuc)}`).join(' · ') })
       case 'nista':
@@ -535,8 +543,10 @@ export default function TkoStoRadi() {
 
       {/* ⛔ upisi u stare Google tablice (08.12.2026.) — vidi se u oba pogleda */}
       {d && (d.stare_tablice || []).length > 0 && (
-        <div className="karta" style={{ border: '2px solid #d32f2f', background: '#d32f2f10', animation: 'tkoPuls 2.4s ease-in-out infinite' }}>
-          <h3 style={{ color: '#d32f2f', marginTop: 0 }}>{t('TkoStoRadi.stareNaslov', { n: d.stare_tablice.length })}</h3>
+        <div className="karta" style={{ border: `2px solid ${d.stare_tablice.some((u) => !u.dozvoljeno) ? '#d32f2f' : '#9e9e9e'}`, background: d.stare_tablice.some((u) => !u.dozvoljeno) ? '#d32f2f10' : '#9e9e9e10', animation: d.stare_tablice.some((u) => !u.dozvoljeno) ? 'tkoPuls 2.4s ease-in-out infinite' : 'none' }}>
+          <h3 style={{ color: d.stare_tablice.some((u) => !u.dozvoljeno) ? '#d32f2f' : '#757575', marginTop: 0 }}>
+            {t('TkoStoRadi.stareNaslov', { n: d.stare_tablice.filter((u) => !u.dozvoljeno).length })}
+            {d.stare_tablice.some((u) => u.dozvoljeno) ? t('TkoStoRadi.stareJosDozvoljeno', { n: d.stare_tablice.filter((u) => u.dozvoljeno).length }) : ''}</h3>
           <p className="meta">{t('TkoStoRadi.stareOpis')}</p>
           {[...d.stare_tablice].reverse().map((u) => (
             <div key={u.id} onClick={() => { const o = (d.osobe || []).find((x) => (x.stara_tablica || []).some((s) => s.id === u.id)); if (o) setOsobaId(o.id) }}
@@ -544,7 +554,9 @@ export default function TkoStoRadi() {
               <span className="meta" style={{ margin: 0 }}>{satMin(new Date(u.kada))}</span>
               <b>{u.osoba}</b>
               <span>→ {u.naziv}</span>
-              <span style={{ color: '#1976d2' }}>{t('TkoStoRadi.stareTreba', { v: u.portal })}</span>
+              {u.dozvoljeno
+                ? <span className="meta" style={{ margin: 0 }}>{t('TkoStoRadi.stareDozvoljeno')}</span>
+                : <span style={{ color: '#1976d2' }}>{t('TkoStoRadi.stareTreba', { v: u.portal })}</span>}
             </div>
           ))}
         </div>
@@ -645,7 +657,7 @@ export default function TkoStoRadi() {
                   <p className="meta">{t('TkoStoRadi.ukupnoDanas', { n: ukupnoDanas(o) })}</p>
                 )}
                 {(glavni ? o.ceka || [] : []).filter((c) => !(o.razlog?.tip === 'ceka' && o.razlog.kljuc === c.kljuc)).map((c) => (
-                  <p key={c.kljuc} className="meta" style={{ color: c.kasni ? '#d32f2f' : '#ed6c02' }}>⏳ {c.broj} × {t('TkoStoRadi.c.' + c.kljuc)}{c.sati != null ? ' · ' + trajanje(c.sati) : ''}</p>
+                  <p key={c.kljuc} className="meta" style={{ color: c.kasni ? '#d32f2f' : '#ed6c02' }}>⏳ {c.broj} × {cekanjeNaziv(t, c.kljuc, c.broj, c.naziv)}{c.sati != null ? ' · ' + trajanje(c.sati) : ''}</p>
                 ))}
                 <p className="meta" style={{ fontSize: 11.5, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span>{o.zadnja_prijava ? t('TkoStoRadi.zadnjePortal', { v: kad(o.zadnja_prijava) }) : ''}</span>
