@@ -52,3 +52,17 @@ def test_brendiraj_mice_sumarstvo():
               "kupci drvna industrija", "pilana", "šumski put", "VOLVO FH 540 + LOGLIFT 251"]:
         assert not SUMA.search(demo.brendiraj(t)), (t, demo.brendiraj(t))
     assert demo.brendiraj("šumi ležaj") == "šumi ležaj"   # buka, ne šuma
+
+
+def test_brendiraj_interni_sustavi():
+    """Naši interni sustavi (Toni 09.12.2026.): Apross → ERP, Mobilisis → GPS; ključevi JSON-a ostaju."""
+    assert demo.brendiraj("Pošalji u Apross") == "Pošalji u ERP"
+    assert demo.brendiraj("U Aprossu") == "U ERP-u"
+    assert demo.brendiraj("Stanje iz Aprossa.") == "Stanje iz ERP-a."
+    assert demo.brendiraj("Prikopčano (Mobilisis parova)") == "Prikopčano (GPS parova)"
+    assert demo.brendiraj("APROSS — skladišni dokumenti (Zagreb Data)") == "ERP — skladišni dokumenti"
+    # ključevi i putanje (mala slova) se ne diraju — inače bi se pokvario JSON
+    assert demo.brendiraj('{"apross_broj": 5, "url": "/integracije/aross"}') == '{"apross_broj": 5, "url": "/integracije/aross"}'
+    interno = re.compile(r"Apross|APROSS|Mobilisis|fleet2|Zagreb Data")
+    for t in ["izApross", "posaljiUApross()", "MOBILISIS GPS", "fleet2 vožnje"]:
+        assert not interno.search(demo.brendiraj(t)), (t, demo.brendiraj(t))
