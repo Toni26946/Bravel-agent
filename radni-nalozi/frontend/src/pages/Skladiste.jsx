@@ -1785,9 +1785,13 @@ export function SkladistePrimke() {
   // traži i po GB-u za koje je vozilo dio naručen
   const matchArtikli = (p) => (qn ? (p.stavke || []).filter((s) => norm(s.artikl).includes(qn) || String(s.sifra ?? '') === qn
     || (s.za || []).some((z) => norm(z.gb) === qn)) : [])
+  // Broj otpremnice uspoređuj bez razmaka/crtica/točaka — isto kao backend kad javi
+  // „otpremnica je već upisana" (inače „6409-03-261" ne nađe spremljeni „6409 03 261").
+  const qBroj = qn.replace(/[^a-z0-9]/g, '')
   const odgovara = (p) => !qn
     || norm(p.dobavljac).includes(qn)
     || norm(p.broj_otpremnice).includes(qn)
+    || (qBroj.length >= 3 && norm(p.broj_otpremnice).replace(/[^a-z0-9]/g, '').includes(qBroj))
     || matchArtikli(p).length > 0
   const prikaz = lista.filter(odgovara)
 
