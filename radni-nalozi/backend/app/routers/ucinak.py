@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from ..auth import trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_plan_pristup, zahtijevaj_uloge
 from ..database import get_db
@@ -63,13 +63,23 @@ def _skor(db: Session, od: datetime, do: datetime) -> tuple[dict[int, float], di
     eur = _eur(db)
     norme = _norme_map(db)
     zadaci = db.execute(
-        select(Zadatak).where(
+        select(Zadatak).options(
+            selectinload(Zadatak.operacija), selectinload(Zadatak.radnici),
+            selectinload(Zadatak.zaduzeni),
+        ).where(
             Zadatak.zavrseno.isnot(None),
             Zadatak.zavrseno >= od,
             Zadatak.zavrseno <= do,
         )
     ).scalars().all()
+    # Broj zadataka po operaciji JEDNIM upitom (09.12.2026.: prije upit po operaciji).
+    op_ids = {z.operacija_id for z in zadaci if z.operacija_id is not None}
     op_broj_zad: dict[int, int] = {}
+    if op_ids:
+        op_broj_zad = dict(db.execute(
+            select(Zadatak.operacija_id, func.count()).where(Zadatak.operacija_id.in_(op_ids))
+            .group_by(Zadatak.operacija_id)
+        ).all())
     zarada: dict[int, float] = defaultdict(float)
     broj: dict[int, int] = defaultdict(int)
     for z in zadaci:

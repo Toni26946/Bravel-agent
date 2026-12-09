@@ -13,6 +13,7 @@ sys.path.insert(0, str(BACKEND))
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
 
 from app.database import Base
@@ -21,7 +22,7 @@ from app.routers import vozila as vozila_router
 
 
 def _session():
-    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(eng)
     return sessionmaker(bind=eng, autoflush=False)()
 

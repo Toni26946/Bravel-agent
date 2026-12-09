@@ -598,7 +598,13 @@ def postavi_skupine(p: SkupineIn, _: Korisnik = Depends(_samo_vlasnik), db: Sess
 @router.get("/moje")
 def moje(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
     """Operacije dodijeljene PRIJAVLJENOM radniku — njegova radiona."""
-    nalozi = db.query(Nalog).filter(Nalog.status.in_(_AKTIVNI)).all()
+    # Eager-loading (09.12.2026.): bez njega je svaka operacija/zadatak/radnik zaseban
+    # upit na Postgres — stotine upita po učitavanju, svakih 8 s po otvorenom ekranu.
+    nalozi = (db.query(Nalog)
+              .options(joinedload(Nalog.vozilo),
+                       selectinload(Nalog.operacije).selectinload(Operacija.zadaci)
+                       .selectinload(Zadatak.radnici))
+              .filter(Nalog.status.in_(_AKTIVNI)).all())
     out = []
     for n in nalozi:
         if _gb(n) in _SKRIVENI_GB:

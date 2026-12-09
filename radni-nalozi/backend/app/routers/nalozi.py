@@ -4,6 +4,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session, joinedload, object_session, selectinload
 
 from ..auth import trenutni_korisnik, zahtijevaj_uloge
@@ -406,25 +407,34 @@ async def izasli_iz_radione(korisnik: Korisnik = Depends(trenutni_korisnik), db:
     lokacije na kojoj se vozilo trenutno nalazi (po GPS-u)."""
     if korisnik.uloga == Uloga.vozac:
         raise HTTPException(status_code=403, detail="Vozači nemaju pristup")
-    nalozi = (
-        db.query(Nalog)
-        .filter(Nalog.status == StatusNaloga.u_radu, Nalog.izvan_radione_javljeno.is_(True))
-        .order_by(Nalog.azuriran.desc())
-        .all()
-    )
+    # u niti — sinkroni upiti u async ruti zaustave cijeli RN (09.12.2026., noćni test)
+    redovi = await run_in_threadpool(_izasli_redovi, db)
     out = []
-    for n in nalozi:
-        gb = n.vozilo.gb if n.vozilo else None
-        lok = await flota.lokacija_vozila(gb)
+    for r in redovi:
+        lok = await flota.lokacija_vozila(r["vozilo"]["gb"] if r["vozilo"] else None)
         out.append({
-            "id": n.id,
-            "broj": n.broj,
-            "vozilo": ({"gb": gb, "registracija": n.vozilo.registracija} if n.vozilo else None),
-            "voditelj": (n.voditelj.ime if n.voditelj else (n.kreirao.ime if n.kreirao else None)),
+            **r,
             "lat": lok["lat"], "lon": lok["lon"],
             "udaljenost_m": lok["udaljenost_m"], "mjesto": lok["mjesto"],
         })
     return out
+
+
+def _izasli_redovi(db: Session) -> list[dict]:
+    """Nalozi u radu čije je vozilo izašlo iz radione — bez lokacije (sinkrono, u niti)."""
+    nalozi = (
+        db.query(Nalog)
+        .options(joinedload(Nalog.vozilo), joinedload(Nalog.voditelj), joinedload(Nalog.kreirao))
+        .filter(Nalog.status == StatusNaloga.u_radu, Nalog.izvan_radione_javljeno.is_(True))
+        .order_by(Nalog.azuriran.desc())
+        .all()
+    )
+    return [{
+        "id": n.id,
+        "broj": n.broj,
+        "vozilo": ({"gb": n.vozilo.gb, "registracija": n.vozilo.registracija} if n.vozilo else None),
+        "voditelj": (n.voditelj.ime if n.voditelj else (n.kreirao.ime if n.kreirao else None)),
+    } for n in nalozi]
 
 
 @router.post("/izasli/obavijesti")

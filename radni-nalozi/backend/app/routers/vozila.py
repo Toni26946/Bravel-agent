@@ -176,6 +176,14 @@ async def _sync_registar(db: Session) -> bool:
     vozila = await flota.vozila_flota()
     if vozila is None:
         return False
+    # u niti — sinkroni upiti u async ruti zaustave cijeli RN (09.12.2026., noćni test)
+    await run_in_threadpool(_primijeni_registar, db, vozila)
+    await _posalji_cekajuce_u_flotu(db, {cisti_gb(v.get("gb")) for v in vozila})
+    return True
+
+
+def _primijeni_registar(db: Session, vozila: list) -> None:
+    """Sinkroni dio `_sync_registar` (upiti + commit) — zove se u niti."""
     popravi_gb_s_razmakom(db)
     postojeci = {r.gb: r for r in db.query(RegistarVozila).all()}
     sad = datetime.now(timezone.utc)
@@ -210,8 +218,6 @@ async def _sync_registar(db: Session) -> bool:
             r.status = mob
         r.sinkroniziran = sad
     db.commit()
-    await _posalji_cekajuce_u_flotu(db, {cisti_gb(v.get("gb")) for v in vozila})
-    return True
 
 
 def _nalog_po_gb(db: Session) -> dict:
@@ -899,6 +905,11 @@ async def registar(
     """Matični popis svih vozila sa statusom (mjerodavno). Popis se osvježava iz
     Flota OS-a (best-effort), a status je ručni. Opcijski filtri kategorija/status."""
     await _sync_registar(db)
+    return await run_in_threadpool(_registar_popis, db, kategorija, status)
+
+
+def _registar_popis(db: Session, kategorija: str | None, status: str | None) -> list:
+    """Sinkroni dio rute /registar (upiti) — zove se u niti."""
     q = db.query(RegistarVozila)
     if kategorija:
         q = q.filter(RegistarVozila.kategorija == kategorija)
@@ -1314,13 +1325,7 @@ async def _posalji_cekajuce_u_flotu(db: Session, flota_gb: set) -> None:
     Osim označenih (flota_ceka) šalju se i vozila koja NIKAD nisu došla iz Flote
     (sinkroniziran prazan) — npr. 492–499, 503, 504 upisani u RN 25.11.2026. prije ovog
     obrasca. Vozilo koje je Flota jednom imala pa ga više nema (prodano) se NE vraća."""
-    from sqlalchemy import or_
-    cekaju = [
-        r for r in db.query(RegistarVozila).filter(
-            or_(RegistarVozila.flota_ceka.is_(True), RegistarVozila.sinkroniziran.is_(None))).all()
-        if r.gb and len(r.gb.split()) == 1 and (r.flota_ceka or (r.gb not in flota_gb
-                                                                and (r.gb.lstrip("0") or r.gb) not in flota_gb))
-    ]
+    cekaju = await run_in_threadpool(_cekaju_za_flotu, db, flota_gb)
     for r in cekaju[:20]:
         if r.gb in flota_gb:
             r.flota_ceka = False
@@ -1329,7 +1334,18 @@ async def _posalji_cekajuce_u_flotu(db: Session, flota_gb: set) -> None:
         if rez and rez.get("ok"):
             r.flota_ceka = False
     if cekaju:
-        db.commit()
+        await run_in_threadpool(db.commit)
+
+
+def _cekaju_za_flotu(db: Session, flota_gb: set) -> list:
+    """Vozila iz RN-a koja treba poslati u Flotu (sinkroni upit — zove se u niti)."""
+    from sqlalchemy import or_
+    return [
+        r for r in db.query(RegistarVozila).filter(
+            or_(RegistarVozila.flota_ceka.is_(True), RegistarVozila.sinkroniziran.is_(None))).all()
+        if r.gb and len(r.gb.split()) == 1 and (r.flota_ceka or (r.gb not in flota_gb
+                                                                and (r.gb.lstrip("0") or r.gb) not in flota_gb))
+    ]
 
 
 def je_prikolica(r: RegistarVozila | None) -> bool:
@@ -1451,6 +1467,21 @@ async def spremne_slepe(
     - `lokacije`: nedavno korišteni parkinzi (za prijedloge pri upisu).
     """
     await _sync_registar(db)
+    dio = await run_in_threadpool(_spremne_popis, db)
+    # Gotovi kamioni — u krugu radione (GPS). Best-effort dohvat pozicija.
+    try:
+        pozicije = await flota.dohvati_pozicije()
+    except Exception:
+        pozicije = None
+    if not pozicije:
+        pozicije = flota.zadnje_pozicije()
+    kamioni = await run_in_threadpool(_gotovi_kamioni, db, pozicije or {})
+    return {**dio, "kamioni": kamioni,
+            "kamion_radius_km": round(settings.spremni_radius_m / 1000, 1)}
+
+
+def _spremne_popis(db: Session) -> dict:
+    """Sinkroni dio rute /spremne (upiti) — zove se u niti."""
     nalozi = _nalog_po_gb(db)
 
     def _stavka(r: RegistarVozila) -> dict:
@@ -1477,23 +1508,11 @@ async def spremne_slepe(
         for r in db.query(RegistarVozila).filter(RegistarVozila.lokacija.isnot(None)).all()
         if (r.lokacija or "").strip()
     })
-
-    # Gotovi kamioni — u krugu radione (GPS). Best-effort dohvat pozicija.
-    try:
-        pozicije = await flota.dohvati_pozicije()
-    except Exception:
-        pozicije = None
-    if not pozicije:
-        pozicije = flota.zadnje_pozicije()
-    kamioni = _gotovi_kamioni(db, pozicije or {})
-
     return {
         "broj_spremnih": len(spremne),
         "grupe": [{"lokacija": k, "slepe": v} for k, v in grupe.items()],
         "za_upisati": za_upisati,
         "lokacije": lokacije,
-        "kamioni": kamioni,
-        "kamion_radius_km": round(settings.spremni_radius_m / 1000, 1),
     }
 
 
@@ -1514,6 +1533,11 @@ async def prikljucna_vozila(
     korisnik: Korisnik = Depends(voditelj_ili_poslovodja), db: Session = Depends(get_db),
 ):
     await _sync_registar(db)
+    return await run_in_threadpool(_prikljucna_popis, db)
+
+
+def _prikljucna_popis(db: Session) -> dict:
+    """Sinkroni dio rute /prikljucna (upiti) — zove se u niti."""
     nalozi = _nalog_po_gb(db)
     # Zadnji događaj prikapčanja po prikolici (najnoviji prvi).
     zadnji: dict = {}
