@@ -41,7 +41,7 @@ export default function Vozaci() {
 
   return (
     <Layout naslov={t('tab.vozaci')} akcija={akcija}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('Vozaci.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Vozaci.opis')}</p>
 
       {dodaj && uredi && <DodajVozaca onGotovo={() => { setDodaj(false); ucitaj() }} t={t} />}
 

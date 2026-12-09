@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../Layout'
+import { MobFilteri } from '../mobilno'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useT } from '../i18n'
@@ -113,6 +114,8 @@ export default function Nalozi() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nalozi.trazi')} />
         <MikrofonGumb naslov={t('nalozi.trazi')} onTekst={(tekst) => setQ(tekst)} />
       </div>
+      <MobFilteri aktivno={filter !== FILTERI[0].k}
+        sazetak={(() => { const f = FILTERI.find((x) => x.k === filter); return f ? `${t(f.lk)}${lista ? ' ' + brojZa(f.k) : ''}${samo ? '' : ' +'}` : '' })()}>
       <div className="chips-red">
         <div className="chips">
           {FILTERI.map((f) => (
@@ -126,6 +129,7 @@ export default function Nalozi() {
           {t('filter.samo')}
         </label>
       </div>
+      </MobFilteri>
 
       {greska && <div className="greska">{greska}</div>}
       {jeVoditelj && lista?.length > 0 && (

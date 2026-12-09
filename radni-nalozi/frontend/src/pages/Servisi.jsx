@@ -4,6 +4,7 @@ import { api } from '../api'
 import { Spinner, useAutoOsvjezi } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
+import { MobFilteri } from '../mobilno'
 
 // Pregled servisa po kamionu: zadnji servis, idući (zadnji + 12 mj), preostalo dana.
 // Faza 1 = vremenski uvjet; km uvjet dolazi kasnije (iz Mobilisisa).
@@ -40,11 +41,12 @@ export default function Servisi() {
 
   return (
     <Layout naslov={t('tab.servisi')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('servisi.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('servisi.opis')}</p>
 
       <input className="pretraga-input" placeholder={t('servisi.trazi')}
         value={q} onChange={(e) => setQ(e.target.value)} />
 
+      <MobFilteri aktivno={!!fil} sazetak={fil ? STAT.find((x) => x.k === fil)?.lbl : t('vozila.sve')}>
       <div className="vz-filteri">
         <button className={'vz-fil' + (fil === '' ? ' akt' : '')} onClick={() => setFil('')}>
           {t('vozila.sve')} ({d.length})
@@ -56,6 +58,7 @@ export default function Servisi() {
           </button>
         ))}
       </div>
+      </MobFilteri>
 
       <div className="sekcija-naslov">{filtrirano.length} / {d.length} {t('servisi.kamiona')}</div>
       {filtrirano.length === 0 && <p className="meta">{t('prikapcanje.nemaRezultata')}</p>}

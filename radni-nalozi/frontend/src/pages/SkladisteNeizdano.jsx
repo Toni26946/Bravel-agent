@@ -5,6 +5,7 @@ import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import { hrDatum } from '../pregledi'
+import { MobFilteri, useMobitel } from '../mobilno'
 
 // 📦⏳ „Ušlo, nije izašlo" (Toni 09.12.2026.): dijelovi zaprimljeni primkom koji još nisu
 // izdani na radni nalog — koliko dana stoje, dobavljač, primka, iznos. Skladištar i voditelji.
@@ -17,6 +18,7 @@ const FILTRI = [0, 7, 30]
 
 export default function SkladisteNeizdano() {
   const { t } = useT()
+  const mob = useMobitel()
   const [dani, setDani] = useState(7)
   const [data, setData] = useState(null)
   const [greska, setGreska] = useState('')
@@ -34,8 +36,10 @@ export default function SkladisteNeizdano() {
   return (
     <Layout naslov={t('Neizdano.naslov')}>
       {greska && <div className="greska">{greska}</div>}
-      <p className="meta" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
       {data && !data.apross && <p className="meta" style={{ color: '#b45309' }}>{t('Neizdano.bezAprossa')}</p>}
+      <MobFilteri aktivno={dani !== 7}
+        sazetak={dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) })}>
       <div className="btn-red" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
         {FILTRI.map((g) => (
           <button key={g} className={'btn mali' + (dani === g ? '' : ' sekund')} onClick={() => setDani(g)}>
@@ -43,10 +47,36 @@ export default function SkladisteNeizdano() {
           </button>
         ))}
       </div>
+      </MobFilteri>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Neizdano.trazi')} style={{ marginBottom: 6 }} />
       {data === null && !greska ? <Spinner /> : vidljivi.length === 0 ? <p className="meta">{t('Neizdano.nema')}</p> : (
         <>
           <p style={{ margin: '4px 0 6px' }}>{t('Neizdano.ukupno', { n: vidljivi.length })} <b>{eur(iznos)}</b></p>
+          {mob ? (
+            // Mobitel: kartica po stavci umjesto široke tablice (bez vodoravnog pomicanja)
+            <div className="nz-kartice">
+              {vidljivi.map((r) => (
+                <div key={`${r.primka_id}-${r.idx}`} className="karta" style={{ padding: '10px 12px', marginBottom: 8 }}>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                    <b style={{ fontSize: 18, minWidth: 34, color: r.dani > 30 ? '#b91c1c' : r.dani > 7 ? '#b45309' : undefined }}>{r.dani}d</b>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600 }}>{r.artikl}{r.sifra ? <span className="meta"> · {r.sifra}</span> : ''}</div>
+                      <div className="meta">
+                        {broj(r.neizdano)} {r.jedinica}{r.neizdano !== r.primljeno ? ` / ${broj(r.primljeno)}` : ''}
+                        {r.iznos != null ? <> · <b style={{ color: 'var(--tekst)' }}>{eur(r.iznos)}</b></> : ''}
+                      </div>
+                      <div className="meta">{r.dobavljac || '—'}</div>
+                      <div className="meta">
+                        <Link to={`/skladiste/primke?primka=${r.primka_id}`} style={{ color: 'var(--plava)', fontWeight: 600 }}>📥 {r.broj_otpremnice || `#${r.primka_id}`}</Link>
+                        {' · '}{hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}
+                        {((r.za_gb || []).length > 0 || r.skladiste) ? ` · ${[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ')}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
           <div style={{ overflowX: 'auto' }}>
             <table className="skl-tablica">
               <thead>
@@ -83,6 +113,7 @@ export default function SkladisteNeizdano() {
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
     </Layout>

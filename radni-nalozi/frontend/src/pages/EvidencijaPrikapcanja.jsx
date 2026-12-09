@@ -29,7 +29,7 @@ export default function EvidencijaPrikapcanja() {
 
   return (
     <Layout naslov={t('tab.prikapcanje')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('prikapcanje.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('prikapcanje.opis')}</p>
 
       <NovaPromjena trenutno={trenutno} parkinzi={parkinzi} onGotovo={() => { ucitajTrenutno(); ucitajDnevnik(vrsta) }} />
 

@@ -268,8 +268,29 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   vidljiviTabovi = [...vidljiviTabovi].sort((a, b) => red(a) - red(b))
 
+  // 📱 Donja navigacija (samo mobitel, 09.12.2026.): najčešće kartice uloge + „☰ Više" (cijeli
+  // izbornik). Ako korisnik ima ≤ 5 kartica, sve su dolje i „Više" ne treba.
+  const listovi = []
+  vidljiviTabovi.forEach((x) => { if (x.djeca) x.djeca.forEach((d) => listovi.push(d)); else listovi.push(x) })
+  const naPutanji = (d) => lok.pathname === d || (d !== '/skladiste' && lok.pathname.startsWith(d + '/'))
+  let donji
+  if (listovi.length <= 5) {
+    donji = listovi
+  } else {
+    const uloga = korisnik?.uloga
+    const zeljeni = uloga === 'skladistar'
+      ? ['/skladiste', '/skladiste/primke', '/skladiste/narudzbe', '/skladiste/izdatnice']
+      : uloga === 'radnik' ? ['/moj-ucinak', '/nalozi', '/profil']
+        : jeSamoEvidencija(korisnik) ? ['/evidencija', '/profil']
+          : ['/plan', '/izbornik', '/nalozi', '/vozila', '/skladiste/narudzbe']
+    donji = zeljeni.map((d) => listovi.find((x) => x.do === d)).filter(Boolean)
+    if (donji.length < 4) listovi.forEach((x) => { if (donji.length < 4 && !donji.includes(x)) donji.push(x) })
+    donji = donji.slice(0, 4)
+  }
+  const viseAktivno = !donji.some((x) => naPutanji(x.do)) && listovi.some((x) => naPutanji(x.do))
+
   return (
-    <div className={'app' + (navOtvoren ? ' nav-open' : '')}>
+    <div className={'app' + (navOtvoren ? ' nav-open' : '') + (korisnik?.uloga !== 'radnik' ? ' mob-ured' : '')}>
       <header className="topbar">
         <button className="nav-toggle" onClick={toggleNav} aria-label={t('nav.izbornik')} title={t('nav.izbornik')}>☰</button>
         <img src="/bravel-logo.png" alt="Bravel" className="topbar-logo" />
@@ -341,6 +362,28 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       </nav>
       {navOtvoren && <div className="nav-backdrop" onClick={toggleNav} />}
       <main className={'sadrzaj' + (siroko ? ' siroko' : '')}>{children}</main>
+      {donji.length > 0 && (
+        korisnik?.uloga !== 'radnik' && <nav className="donja-nav" aria-label={t('Mob.navigacija')}>
+          {donji.map((x) => {
+            const n = paznjaZa(x.do)
+            return (
+              <NavLink key={x.do} to={x.do} end={x.do === '/skladiste'} onClick={zatvoriNav}
+                className={({ isActive }) => 'dn-stavka' + (isActive ? ' akt' : '')}>
+                <span className="dn-ik" aria-hidden="true">{x.ikona}</span>
+                <span className="dn-txt">{x.txt}</span>
+                {n > 0 && <span className="dn-badge">{n}</span>}
+              </NavLink>
+            )
+          })}
+          {listovi.length > donji.length && (
+            <button type="button" className={'dn-stavka' + (viseAktivno || navOtvoren ? ' akt' : '')} onClick={toggleNav}
+              aria-label={t('Mob.izbornik')}>
+              <span className="dn-ik" aria-hidden="true">☰</span>
+              <span className="dn-txt">{t('Mob.vise')}</span>
+            </button>
+          )}
+        </nav>
+      )}
       {prikaziPlus && (
         <button className="fab-novi" onClick={() => nav('/nalozi/novi')} title={t('noviNalog.title')} aria-label={t('noviNalog.title')}>
           +

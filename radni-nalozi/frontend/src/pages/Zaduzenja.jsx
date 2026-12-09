@@ -34,7 +34,7 @@ export default function Zaduzenja() {
 
   return (
     <Layout naslov={t('tab.zaduzenja')} akcija={akcija}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('zad.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('zad.opis')}</p>
       <input
         className="pretraga-input"
         style={{ marginBottom: 10 }}

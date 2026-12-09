@@ -517,7 +517,7 @@ export default function TkoStoRadi() {
   return (
     <Layout naslov={t('TkoStoRadi.naslov')} akcija={akcija} siroko>
       <style>{'@keyframes tkoPuls { 0%,100% { box-shadow: 0 0 0 0 rgba(211,47,47,0.5); } 50% { box-shadow: 0 0 0 8px rgba(211,47,47,0); } }'}</style>
-      <p className="meta" style={{ marginTop: 0 }}>{t('TkoStoRadi.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('TkoStoRadi.opis')}</p>
       {greska && <div className="greska">⚠ {greska}</div>}
       {d?.zastarjelo && <div className="greska">⚠ {t('TkoStoRadi.zastarjelo')}</div>}
       {d && !d.rn_dostupan && <div className="greska">⚠ {t('TkoStoRadi.rnNedostupan')}</div>}

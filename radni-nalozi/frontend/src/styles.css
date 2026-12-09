@@ -1393,3 +1393,103 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .sd-stanje { display: grid; gap: 4px; padding: 8px 10px; border: 1px dashed #1d4ed8; border-radius: 8px; max-width: 560px; }
 .sd-red { display: flex; justify-content: space-between; gap: 10px; }
 .sd-pod { padding-left: 10px; }
+
+/* ===== 📱 Mobilni prikaz (Toni 09.12.2026.: „sadržaj prvi") — samo ≤ 760 px; računalo ostaje isto. =====
+   Donja navigacija (najčešće kartice + „☰ Više"), sklopivi filteri (MobFilteri), izbornik „⋯ Više"
+   (MobVise), kompaktni gumbi i dodirne mete ≥ 40 px. Vidi src/mobilno.jsx. */
+.donja-nav { display: none; }
+@media (max-width: 760px) {
+  .donja-nav {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 32;
+    background: #fff; border-top: 1px solid var(--rub); box-shadow: 0 -2px 10px rgba(0,0,0,.07);
+    padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
+  }
+  .dn-stavka {
+    flex: 1 1 0; min-width: 0; min-height: 52px; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    background: none; border: 0; border-radius: 10px; padding: 2px 1px; margin: 0 1px;
+    color: var(--sivo); font-family: inherit; cursor: pointer; text-decoration: none;
+  }
+  .dn-stavka.akt { color: var(--plava); background: #e9eef6; font-weight: 700; }
+  .dn-ik { font-size: 20px; line-height: 1; }
+  .dn-txt { font-size: 10.5px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dn-badge {
+    position: absolute; top: 2px; left: calc(50% + 6px); min-width: 16px; height: 16px; line-height: 16px;
+    padding: 0 4px; border-radius: 8px; background: #c0392b; color: #fff; font-size: 10px; font-weight: 700;
+  }
+  .app.mob-ured .sadrzaj { padding: 12px; padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .app.mob-ured .fab-novi { bottom: calc(70px + env(safe-area-inset-bottom)); right: 14px; width: 52px; height: 52px; font-size: 30px; }
+  .app.mob-ured .topbar { padding: max(env(safe-area-inset-top), 8px) 10px 8px; gap: 8px; }
+  .app.mob-ured .topbar .uloga { display: none; }
+  .app.mob-ured .nav-toggle { min-width: 40px; min-height: 40px; }
+  .app.mob-ured .topbar-profil { min-height: 36px; }
+
+  /* Kompaktni gumbi i dodirne mete ≥ 40 px (tablice zadržavaju svoju gustoću) */
+  .app.mob-ured .btn { padding: 10px 12px; font-size: 15px; border-radius: 11px; min-height: 42px; }
+  .app.mob-ured .btn-red .btn { min-width: 0; }
+  .app.mob-ured .sadrzaj button:not(table button), .app.mob-ured .sadrzaj select:not(table select),
+  .app.mob-ured .sadrzaj .chip, .app.mob-ured .sadrzaj .vz-fil,
+  .app.mob-ured .sadrzaj [role=button]:not(table [role=button]) { min-height: 40px; }
+  .app.mob-ured .sadrzaj input:not([type=checkbox]):not([type=radio]):not(table input) { min-height: 40px; }
+  .app.mob-ured .sadrzaj .chip, .app.mob-ured .sadrzaj .vz-fil { display: inline-flex; align-items: center; }
+  .app.mob-ured .pretraga-input { padding: 9px 12px; margin-bottom: 8px; }
+
+  /* Sklopivi filteri */
+  .mob-filteri { margin-bottom: 10px; }
+  .mob-filteri-gumb {
+    width: 100%; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px;
+    border: 1px solid var(--rub); background: #fff; border-radius: 12px; font-family: inherit; font-size: 14px;
+    color: var(--tekst); cursor: pointer; text-align: left;
+  }
+  .mob-filteri-gumb.akt { border-color: var(--plava-svijetla); background: #eef3fb; }
+  .mob-filteri .mf-ik { font-size: 15px; }
+  .mob-filteri .mf-txt { font-weight: 700; flex: none; }
+  .mob-filteri .mf-saz { flex: 1; min-width: 0; color: var(--sivo); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mob-filteri .mf-str { margin-left: auto; color: var(--plava); flex: none; }
+  .mob-filteri-tijelo { padding-top: 10px; }
+
+  /* Izbornik „⋯ Više" — ploča odozdo */
+  .mob-vise-gumb {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+    min-height: 42px; min-width: 44px; padding: 6px 12px; margin-top: 8px;
+    border: 1px solid var(--rub); background: #fff; border-radius: 11px;
+    font-family: inherit; font-size: 14px; font-weight: 600; color: var(--plava); cursor: pointer;
+  }
+  .mob-vise-gumb > span:first-child { font-size: 20px; line-height: 1; }
+  .mob-ploca-pozadina { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; }
+  .mob-ploca {
+    width: 100%; max-height: 80vh; overflow-y: auto; background: #fff; border-radius: 16px 16px 0 0;
+    padding: 6px 12px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0,0,0,.2);
+  }
+  .mob-ploca-glava { display: flex; align-items: center; justify-content: space-between; font-weight: 700; padding: 4px 2px 8px; }
+  .mob-ploca-x { min-width: 40px; min-height: 40px; border: 0; background: #f1f5f9; border-radius: 10px; font-size: 16px; cursor: pointer; }
+  .mob-ploca-tijelo { display: flex; flex-direction: column; gap: 8px; }
+  .mob-ploca-tijelo > *, .mob-ploca-tijelo .btn { width: 100% !important; margin: 0 !important; flex: none !important; justify-content: flex-start; }
+
+  /* Opisni tekst na vrhu stranice — na mobitelu skriven (sadržaj prvi) */
+  .app.mob-ured .mob-skrij { display: none !important; }
+  /* Pregledi vozila: tablica → kartica po vozilu (bez vodoravnog pomicanja); zaglavlje = gumbi za sortiranje */
+  .pv-alati .mob-filteri { flex: 1 1 100%; margin-bottom: 0; }
+  .app.mob-ured .pv-wrap { overflow: visible; }
+  .app.mob-ured .pv-tablica, .app.mob-ured .pv-tablica thead, .app.mob-ured .pv-tablica tbody { display: block; width: 100%; }
+  .app.mob-ured .pv-tablica thead tr { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .app.mob-ured .pv-tablica thead th { position: static; display: inline-flex; align-items: center; min-height: 38px;
+    border-radius: 18px; padding: 4px 12px; font-size: 13px; }
+  .app.mob-ured .pv-tablica tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: var(--karta, #fff);
+    border: 1px solid var(--rub); border-radius: 12px; padding: 8px; margin-bottom: 10px; }
+  .app.mob-ured .pv-tablica td { display: block; border: 0; border-radius: 8px; padding: 6px 8px; min-width: 0; }
+  .app.mob-ured .pv-tablica td.pv-vozilo { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  .app.mob-ured .pv-tablica td.pv-vozilo .pv-naziv { font-size: 17px; }
+  .app.mob-ured .pv-tablica td.pv-vozilo .pv-mich, .app.mob-ured .pv-tablica td.pv-vozilo .pv-odjava { margin: 0; min-height: 36px; font-size: 13px; }
+  .app.mob-ured .pv-tablica td.pv-cel { min-height: 52px; }
+  .app.mob-ured .pv-tablica td.pv-cel::before { content: attr(data-lbl); display: block; font-size: 11px; font-weight: 700; color: var(--sivo); margin-bottom: 2px; }
+  .app.mob-ured .pv-tablica td.pv-edit { grid-column: 1 / -1; }
+  .app.mob-ured .pv-ed-datum { font-size: 16px; padding: 6px 8px; }
+  .app.mob-ured .pv-btns .btn { padding: 8px 14px; font-size: 14px; }
+  /* Plan / karta / 3D (puni ekran): donja navigacija ne smije prekriti dno */
+  .app.mob-ured .sadrzaj.puni-ekran { padding-bottom: calc(62px + env(safe-area-inset-bottom)) !important; }
+  /* U otvorenim filterima čipovi se lome u retke (bez vodoravnog pomicanja) */
+  .app.mob-ured .chips { flex-wrap: wrap; overflow: visible; }
+  .mob-filteri-tijelo .chips-red { flex-wrap: wrap; }
+  .app.mob-ured .kr-wrap { min-height: calc(100vh - 56px - 62px - env(safe-area-inset-bottom)); }
+}

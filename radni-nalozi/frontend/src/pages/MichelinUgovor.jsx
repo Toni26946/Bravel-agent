@@ -110,7 +110,7 @@ export default function MichelinUgovor() {
 
   return (
     <Layout naslov={t('mu.naslov')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('mu.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('mu.opis')}</p>
       {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
       {poruka && <div className="meta" style={{ color: '#1f8a5b', marginBottom: 8 }}>✓ {poruka}</div>}
       <div className="pv-alati">

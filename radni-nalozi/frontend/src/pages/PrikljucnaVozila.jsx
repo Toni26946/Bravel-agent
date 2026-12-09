@@ -72,7 +72,7 @@ export default function PrikljucnaVozila() {
 
   return (
     <Layout naslov={naslov}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('pv2.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('pv2.opis')}</p>
 
       {uredjuje && <Parkinzi parkinzi={parkinzi} onPromjena={ucitajParkinge} brisanje={korisnik?.uloga === 'voditelj'} />}
 

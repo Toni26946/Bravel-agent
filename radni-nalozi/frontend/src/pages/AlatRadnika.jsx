@@ -136,7 +136,7 @@ export default function AlatRadnika() {
     return (
       <Layout naslov={t('AlatRadnika.naslov')}>
         {kartice}
-        <p className="meta" style={{ marginTop: 0 }}>{t('AlatRadnika.opis')}</p>
+        <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('AlatRadnika.opis')}</p>
         <input className="pretraga-input" style={{ marginBottom: 10 }} placeholder={t('AlatRadnika.traziRadnika')}
           value={trazi} onChange={(e) => setTrazi(e.target.value)} />
         {greska ? <div className="greska">{greska}</div>

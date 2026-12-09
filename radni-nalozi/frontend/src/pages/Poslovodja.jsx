@@ -24,7 +24,7 @@ export default function Poslovodja() {
 
   return (
     <Layout naslov={t('tab.poslovodja')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('pos.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('pos.opis')}</p>
       <div className="pos-tabovi no-print" style={{ marginBottom: 10 }}>
         <button className={'pos-tab' + (tab === 'ucinak' ? ' akt' : '')} onClick={() => setTab('ucinak')}>📊 {t('pos.ucinak')}</button>
         <button className={'pos-tab' + (tab === 'ljestvica' ? ' akt' : '')} onClick={() => setTab('ljestvica')}>🏆 {t('pos.ljestvica')}</button>
@@ -151,7 +151,7 @@ function KlikBonus({ voditelj }) {
   }
   return (
     <div>
-      <p className="meta" style={{ marginTop: 0 }}>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>
         <Jako tekst={t('Poslovodja.klikOpis', { cutoff: d?.cutoff || '07:00', deadline: d?.deadline || '07:10' })} />
       </p>
       <div className="vz-filteri" style={{ marginBottom: 8 }}>
@@ -206,7 +206,7 @@ function SumnjivoBrzi() {
   const vrijeme = (iso) => { try { return new Date(iso).toLocaleString('hr-HR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) } catch { return '—' } }
   return (
     <div>
-      <p className="meta" style={{ marginTop: 0 }}>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>
         {t('Poslovodja.sumnjivoOpis')}
       </p>
       <div className="vz-filteri" style={{ marginBottom: 8 }}>
@@ -268,8 +268,8 @@ function Norme({ t, voditelj }) {
 
   return (
     <div>
-      <p className="meta" style={{ marginTop: 0 }}>{t('pos.normeOpis')}</p>
-      <p className="meta" style={{ marginTop: -4 }}>{t('pos.cijenaOpis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('pos.normeOpis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: -4 }}>{t('pos.cijenaOpis')}</p>
       <div className="btn-red no-print" style={{ marginBottom: 8, gap: 8 }}>
         <input className="pretraga-input" placeholder={t('pos.traziNorma')} value={q} onChange={(e) => setQ(e.target.value)} />
         {voditelj && <button className="btn sekund mali" disabled={radi} onClick={preracunaj}>🔄 {t('pos.preracunaj')}</button>}
