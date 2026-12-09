@@ -157,6 +157,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       { do: '/skladiste', ikona: '📦', txt: t('skl.stanjeTab'), end: true },
       { do: '/skladiste/primke', ikona: '📥', txt: t('skl.primkeTab') },
       { do: '/skladiste/izdatnice', ikona: '📤', txt: t('skl.izdatniceTab') },
+      { do: '/skladiste/neizdano', ikona: '⏳', txt: t('Neizdano.tab') },
       { do: '/skladiste/narudzbe', ikona: '🛒', txt: t('skl.narudzbeTab') },
       { do: '/skladiste/dashboard', ikona: '📊', txt: t('skl.dashboard') },
       { do: '/skladiste/inventura', ikona: '🔢', txt: t('Inventura.tab') },

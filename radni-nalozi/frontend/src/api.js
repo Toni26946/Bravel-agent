@@ -386,6 +386,7 @@ export const api = {
   // Primke robe (otpremnice dobavljača — skladište)
   primke: () => zahtjev('/primke'),
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
+  neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
   trosakPoVozilu: (od = '', do_ = '') => zahtjev(`/primke/trosak-po-vozilu?od=${od}&do=${do_}`),
   primka: (id) => zahtjev(`/primke/${id}`),
   primkaStornoObradjeno: (id, ponisti = false) => zahtjev(`/primke/${id}/storno-obradjeno${ponisti ? '?ponisti=true' : ''}`, { method: 'POST' }),

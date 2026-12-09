@@ -36,6 +36,7 @@ import Skladiste, { SkladisteIzdatnice, SkladisteNarudzbe, SkladistePrimke } fro
 import SkladisteDashboard from './pages/SkladisteDashboard'
 import SkladisteInventura from './pages/SkladisteInventura'
 import CijeneDijelova from './pages/CijeneDijelova'
+import SkladisteNeizdano from './pages/SkladisteNeizdano'
 import EvidencijaRV from './pages/EvidencijaRV'
 import Plan from './pages/Plan'
 import MojaRadiona from './pages/MojaRadiona'
@@ -160,6 +161,7 @@ export default function App() {
       <Route path="/skladiste/dashboard" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteDashboard /></Zasticeno>} />
       <Route path="/skladiste/inventura" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteInventura /></Zasticeno>} />
       <Route path="/skladiste/cijene" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><CijeneDijelova /></Zasticeno>} />
+      <Route path="/skladiste/neizdano" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteNeizdano /></Zasticeno>} />
 
       {/* Evidencija radnog vremena: skladištar + voditelj + poslovođa */}
       <Route path="/evidencija" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><EvidencijaRV /></Zasticeno>} />
