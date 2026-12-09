@@ -13,13 +13,14 @@ BEZ profitabilnosti, cijena, tura i financija.
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
+from starlette.concurrency import run_in_threadpool
 
 from .. import flota
 from ..auth import zahtijevaj_uloge
 from ..config import settings
 from ..database import get_db
-from ..models import Korisnik, Nalog, NarudzbaDio, RegistarVozila, StatusNaloga, Uloga, Vozilo
+from ..models import Korisnik, Nalog, NarudzbaDio, Operacija, RegistarVozila, StatusNaloga, Uloga, Vozilo
 
 router = APIRouter(prefix="/karta", tags=["karta"])
 radiona = zahtijevaj_uloge(Uloga.voditelj, Uloga.poslovodja, Uloga.skladistar)
@@ -112,7 +113,11 @@ def _prikolice(db: Session) -> dict:
 def _otvoreno_po_gb(db: Session) -> dict:
     """{gb: {nalozi, zadaci, ceka_dio}} — samo brojevi za ikonu i popis."""
     out: dict = {}
-    for n in db.query(Nalog).filter(Nalog.status.in_(_AKTIVNI)).all():
+    # selectinload: 3 upita umjesto jednog po nalogu/operaciji (prije stotine upita → RN je stajao)
+    nalozi = (db.query(Nalog).filter(Nalog.status.in_(_AKTIVNI))
+              .options(selectinload(Nalog.vozilo),
+                       selectinload(Nalog.operacije).selectinload(Operacija.zadaci)).all())
+    for n in nalozi:
         gb = _norm_gb(n.vozilo.gb if n.vozilo else "")
         if not gb:
             continue
@@ -129,12 +134,19 @@ def _otvoreno_po_gb(db: Session) -> dict:
 
 @router.get("")
 async def karta(_: Korisnik = Depends(radiona), db: Session = Depends(get_db)):
-    """Sva vozila s pozicijom za kartu radione (bez novca)."""
+    """Sva vozila s pozicijom za kartu radione (bez novca).
+
+    09.12.2026.: upiti na bazu idu u NIT — u async ruti su blokirali cijeli RN 5–30 s (karta se
+    osvježava stalno), pa su padali i /health i svi pozivi iz Flota OS-a („RN nedostupan”)."""
+    ture = await flota.tekuce_ture()
+    ture = {_norm_gb(k): v for k, v in ture.items()}
+    return await run_in_threadpool(_karta_sastavi, db, ture)
+
+
+def _karta_sastavi(db: Session, ture: dict) -> dict:
     danas = date.today()
     poz = flota.zadnje_pozicije() or {}
     reg = {_norm_gb(r.gb): r for r in db.query(RegistarVozila).all()}
-    ture = await flota.tekuce_ture()
-    ture = {_norm_gb(k): v for k, v in ture.items()}
     prik = _prikolice(db)
     otv = _otvoreno_po_gb(db)
     vozila = []

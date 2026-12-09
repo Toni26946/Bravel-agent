@@ -2,6 +2,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -369,7 +370,8 @@ async def prikapcanje_trenutno(
     Flota”); ime upisano pri prikapčanju je samo `vozac_upisan` (povijest). Kad Flota ne
     odgovara i nema keša, ostaje upisano ime (`vozac_izvor` = "dnevnik")."""
     zad = await flota.vozaci_zaduzenja()
-    return _trenutno(db, zad)
+    # u niti — sinkroni upiti u async ruti zaustave cijeli RN (09.12.2026.)
+    return await run_in_threadpool(_trenutno, db, zad)
 
 
 class VozacKamionaUnos(BaseModel):
