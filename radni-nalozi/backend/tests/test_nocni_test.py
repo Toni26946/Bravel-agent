@@ -94,6 +94,45 @@ def test_racun_nocnog_testa_ne_pise_ni_obicnim_tokenom(klijent):
                   json={"stara_lozinka": "a", "nova_lozinka": "bbbbbbbb"}).status_code == 403
 
 
+def _par_kljuceva():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    pk = Ed25519PrivateKey.generate()
+    javni = pk.public_key().public_bytes(serialization.Encoding.PEM,
+                                         serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    return pk, javni
+
+
+def _izjava(pk, trajanje_s=120, publika="bravel-radni-nalozi-claude"):
+    import time
+    import jwt
+    sad = int(time.time())
+    return jwt.encode({"aud": publika, "iat": sad, "exp": sad + trajanje_s, "sub": "claude"}, pk, algorithm="EdDSA")
+
+
+def test_claude_provjera_samo_cita(klijent, monkeypatch):
+    from app.routers import nocni_test as nt
+    pk, javni = _par_kljuceva()
+    monkeypatch.setattr(nt, "CLAUDE_JAVNI_KLJUC", javni)
+    c, S = klijent
+    r = c.post("/api/auth/claude-provjera", json={"token": _izjava(pk)})
+    assert r.status_code == 200, r.text
+    H = {"Authorization": "Bearer " + r.json()["access_token"]}
+    assert c.get("/api/auth/me", headers=H).json()["korisnicko_ime"] == "nocni-test"
+    for metoda, put in (("post", "/api/nalozi"), ("patch", "/api/korisnici/1"), ("delete", "/api/nalozi/1")):
+        assert c.request(metoda.upper(), put, headers=H, json={}).status_code == 403, put
+
+
+def test_claude_provjera_odbija_krivo(klijent, monkeypatch):
+    from app.routers import nocni_test as nt
+    pk, javni = _par_kljuceva()
+    drugi, _ = _par_kljuceva()
+    monkeypatch.setattr(nt, "CLAUDE_JAVNI_KLJUC", javni)
+    c, _S = klijent
+    for tok in (_izjava(drugi), _izjava(pk, trajanje_s=3600), _izjava(pk, publika="drugo"), "x" * 40):
+        assert c.post("/api/auth/claude-provjera", json={"token": tok}).status_code == 401
+
+
 def test_nije_u_evidenciji():
     from app.config import settings
     bez = {x.strip() for x in settings.evidencija_bez.split(",")}

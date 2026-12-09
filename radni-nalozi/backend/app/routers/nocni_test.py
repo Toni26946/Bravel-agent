@@ -87,3 +87,41 @@ def prijava(p: PrijavaIn, db: Session = Depends(get_db)):
                       "run": str(c.get("run_id") or ""), "iat": sad, "exp": sad + TRAJANJE},
                      jwt_secret(), algorithm=settings.jwt_algorithm)
     return {"access_token": tok, "token_type": "bearer", "korisnik_id": k.id}
+
+
+# --- Claude živa provjera s Tonijevog računala (09.12.2026.) --------------------------------
+# Toni: „nemoj mene čekati prijavu, napravi da to može ići bez mene". Claude na računalu
+# potpiše kratku izjavu PRIVATNIM Ed25519 ključem iz Windows trezora (servis bravel-rn-claude,
+# nikad u kodu ni chatu); ovdje je samo JAVNI ključ (nije tajna). Dobije isti račun i ista
+# pravila kao noćni test: SAMO ČITANJE (middleware + trenutni_korisnik odbijaju svaku izmjenu).
+# Skripta: moj-mozak/scripts/prijava_portal.py rn
+CLAUDE_JAVNI_KLJUC = """-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAZ9Sdo+wR3aYlUHj07PLxhkdFcFJ4Nd9xCFqMTnDoCWo=
+-----END PUBLIC KEY-----
+"""
+CLAUDE_PUBLIKA = "bravel-radni-nalozi-claude"
+CLAUDE_TRAJANJE = timedelta(hours=8)
+CLAUDE_MAX_IZJAVA = timedelta(minutes=5)   # izjava vrijedi kratko (ne može se dugo ponavljati)
+
+
+def _provjeri_claude_izjavu(token: str, javni: str | None = None) -> dict:
+    """Potpis (EdDSA) javnim ključem + publika + kratko trajanje izjave. Greška → 401."""
+    try:
+        c = jwt.decode(token, javni or CLAUDE_JAVNI_KLJUC, algorithms=["EdDSA"], audience=CLAUDE_PUBLIKA,
+                       options={"require": ["exp", "iat"]})
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(status_code=401, detail=f"Claude izjava ne vrijedi: {type(e).__name__}")
+    if c["exp"] - c["iat"] > CLAUDE_MAX_IZJAVA.total_seconds():
+        raise HTTPException(status_code=401, detail="Claude izjava predugo vrijedi")
+    return c
+
+
+@router.post("/auth/claude-provjera")
+def prijava_claude(p: PrijavaIn, db: Session = Depends(get_db)):
+    _provjeri_claude_izjavu(p.token)
+    k = osiguraj_korisnika(db)
+    sad = datetime.now(timezone.utc)
+    tok = jwt.encode({"sub": str(k.id), "uloga": k.uloga.value, "ime": k.ime, "ro": True,
+                      "run": "claude", "iat": sad, "exp": sad + CLAUDE_TRAJANJE},
+                     jwt_secret(), algorithm=settings.jwt_algorithm)
+    return {"access_token": tok, "token_type": "bearer", "korisnik_id": k.id}
