@@ -8,7 +8,10 @@ import json
 import unittest
 from unittest import mock
 
-import web_api
+try:
+    import web_api            # treba aiohttp — u CI-ju (samo stdlib testovi) ga nema → preskoči
+except ImportError:           # pragma: no cover
+    raise unittest.SkipTest("web_api treba aiohttp")
 import whatsapp
 import whatsapp_dostava
 
