@@ -379,6 +379,18 @@ def trosak_po_vozilu(od: str | None = Query(default=None), do: str | None = Quer
     return {"od": od, "do": do, "ukupno_eur": ukupno, "redovi": redovi}
 
 
+@router.get("/neizdano")
+def neizdano(dani: int = Query(default=0, ge=0, le=3650),
+             _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """„Ušlo, nije izašlo" (Toni 09.12.2026.): stavke primki koje još nisu izdane na nalog,
+    starije od `dani` dana (0 = sve). Vidi app/neizdano.py."""
+    from ..neizdano import neizdani_dijelovi
+    rez = neizdani_dijelovi(db)
+    redovi = [r for r in rez["redovi"] if r["dani"] > dani] if dani else rez["redovi"]
+    return {"redovi": redovi, "apross": rez["apross"], "stavki": len(redovi),
+            "iznos": round(sum(r["iznos"] or 0 for r in redovi), 2)}
+
+
 @router.get("/izdatnice")
 def izdatnice_sve(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Sve izdatnice (utrošeni dijelovi na nalozima) skupno, po nalogu — za karticu

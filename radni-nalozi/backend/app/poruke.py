@@ -66,6 +66,11 @@ PORUKE: dict[str, dict[str, str]] = {
         "en": "Working hours end in {min} min. Return the special tools to the workshop: {popis}.",
         "uk": "Робочий час закінчується через {min} хв. Поверни спеціальний інструмент у майстерню: {popis}.",
     },
+    "wa_neizdano": {   # tjedni podsjetnik skladištaru (09.12.2026.)
+        "hr": "{n} dijelova zaprimljeno, a nije izdano dulje od {dani} dana ({iznos} EUR). Molim provjeri: {url}",
+        "en": "{n} parts received but not issued for more than {dani} days ({iznos} EUR), please check: {url}",
+        "uk": "{n} запчастин отримано, але не видано понад {dani} днів ({iznos} EUR). Будь ласка, перевір: {url}",
+    },
     # --- push obavijesti mehaničaru ---
     "push_potvrdi_pocetak": {"hr": "Potvrdi početak", "en": "Confirm start", "uk": "Підтверди початок"},
     # --- podsjetnik skladištaru: naručeni dio kasni (narudzbe_kasni.py) ---

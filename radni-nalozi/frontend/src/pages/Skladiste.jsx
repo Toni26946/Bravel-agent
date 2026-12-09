@@ -1281,6 +1281,15 @@ export function SkladistePrimke() {
   const ucitajNarudzbe = () => api.narudzbe().then((d) => setNarudzbe(Array.isArray(d) ? d : [])).catch(() => {})
   const ucitaj = () => { ucitajNarudzbe(); return api.primke().then(setLista).catch((e) => setGreska(e.message)) }
   useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
+  // ?primka=ID (poveznica s „Ušlo, nije izašlo") → odmah otvori tu primku
+  useEffect(() => {
+    const id = Number(new URLSearchParams(window.location.search).get('primka'))
+    const p = id && (lista || []).find((x) => x.id === id)
+    if (p && !detalj) {
+      setDetalj(p)
+      window.history.replaceState(window.history.state, '', window.location.pathname)   // samo jednom
+    }
+  }, [lista])
   // Ima li popisa Apross partnera? Ako ima, dobavljač se SAMO bira s njega (Toni 03.12.2026.).
   const [aprossDobavljaci, setAprossDobavljaci] = useState(false)
   useEffect(() => { api.arossPartneri('').then((l) => setAprossDobavljaci(Array.isArray(l) && l.length > 0)).catch(() => {}) }, [])
