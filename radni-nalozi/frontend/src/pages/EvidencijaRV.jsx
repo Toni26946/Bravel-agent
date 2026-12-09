@@ -3,6 +3,8 @@ import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
+import { useAuth } from '../auth'
+import { jeSamoEvidencija } from '../moduli'
 
 const fmt = (n) => {
   const v = Number(n || 0)
@@ -75,6 +77,9 @@ function zbroji(r) {
 
 export default function EvidencijaRV() {
   const { t } = useT()
+  const { korisnik } = useAuth()
+  // „Samo radno vrijeme" (plaće): samo gleda — bez upisa i bez kartice privatnih uzimanja.
+  const samoCitanje = jeSamoEvidencija(korisnik)
   const danas = new Date()
   const [godina, setGodina] = useState(danas.getFullYear())
   const [mjesec, setMjesec] = useState(danas.getMonth() + 1)   // 1–12
@@ -145,16 +150,19 @@ export default function EvidencijaRV() {
         <button className="btn mali" onClick={() => promijeniMjesec(-1)} aria-label={t('EvidencijaRV.prethodni')}>‹</button>
         <span className="ev-mjesec">{t('EvidencijaRV.mj' + mjesec)} {godina}</span>
         <button className="btn mali" onClick={() => promijeniMjesec(1)} aria-label={t('EvidencijaRV.sljedeci')}>›</button>
-        <div className="ev-tabovi">
-          <button className={'ev-tab' + (tab === 'sati' ? ' aktivno' : '')} onClick={() => setTab('sati')}>{t('ev.tabSati')}</button>
-          <button className={'ev-tab' + (tab === 'uzimanja' ? ' aktivno' : '')} onClick={() => setTab('uzimanja')}>{t('uzim.naslov')}</button>
-        </div>
+        {!samoCitanje && (
+          <div className="ev-tabovi">
+            <button className={'ev-tab' + (tab === 'sati' ? ' aktivno' : '')} onClick={() => setTab('sati')}>{t('ev.tabSati')}</button>
+            <button className={'ev-tab' + (tab === 'uzimanja' ? ' aktivno' : '')} onClick={() => setTab('uzimanja')}>{t('uzim.naslov')}</button>
+          </div>
+        )}
         {tab === 'sati' && <span className="ev-legenda">{t('ev.legenda')}</span>}
+        {samoCitanje && <span className="ev-legenda">{t('ev.samoCitanje')}</span>}
       </div>
 
       {podaci === null ? <Spinner /> : (
         podaci.radnici.length === 0 ? <p className="meta">{t('ev.nemaRadnika')}</p> : (
-          tab === 'uzimanja' ? (
+          tab === 'uzimanja' && !samoCitanje ? (
             <Uzimanja godina={godina} mjesec={mjesec} radnici={podaci.radnici} onGreska={setGreska} />
           ) : (
           <div className="ev-tablica-wrap">
@@ -193,7 +201,7 @@ export default function EvidencijaRV() {
                     <td className="ev-zbroj">{r.pd || ''}</td>
                     {dani.map((x) => (
                       <Celija key={x.d} korisnikId={r.korisnik_id} datum={x.datum}
-                        dan={r.dani[x.datum]} vikend={x.vikend} subota={x.dow === SUBOTA}
+                        dan={r.dani[x.datum]} vikend={x.vikend} subota={x.dow === SUBOTA} samoCitanje={samoCitanje}
                         onSpremljeno={naSpremljeno} onGreska={setGreska} />
                     ))}
                   </tr>
@@ -278,7 +286,7 @@ function Uzimanja({ godina, mjesec, radnici, onGreska }) {
   )
 }
 
-function Celija({ korisnikId, datum, dan, vikend, subota, onSpremljeno, onGreska }) {
+function Celija({ korisnikId, datum, dan, vikend, subota, samoCitanje = false, onSpremljeno, onGreska }) {
   const { t } = useT()
   const [od, setOd] = useState(dan?.od || '')
   const [doo, setDoo] = useState(dan?.do || '')
@@ -319,13 +327,13 @@ function Celija({ korisnikId, datum, dan, vikend, subota, onSpremljeno, onGreska
   return (
     <td className={cls}>
       <div className="ev-red1">
-        <input className="ev-in" value={aktivno ? od : ''} disabled={!aktivno} placeholder={aktivno ? t('EvidencijaRV.od') : kod}
-          onChange={(e) => setOd(e.target.value)} onBlur={(e) => blurVrijeme('od', e.target.value)} />
-        <input className="ev-in" value={aktivno ? doo : ''} disabled={!aktivno} placeholder={aktivno ? t('EvidencijaRV.do') : ''}
-          onChange={(e) => setDoo(e.target.value)} onBlur={(e) => blurVrijeme('do', e.target.value)} />
+        <input className="ev-in" value={aktivno ? od : ''} disabled={!aktivno} readOnly={samoCitanje} placeholder={aktivno ? t('EvidencijaRV.od') : kod}
+          onChange={(e) => { if (!samoCitanje) setOd(e.target.value) }} onBlur={(e) => { if (!samoCitanje) blurVrijeme('od', e.target.value) }} />
+        <input className="ev-in" value={aktivno ? doo : ''} disabled={!aktivno} readOnly={samoCitanje} placeholder={aktivno ? t('EvidencijaRV.do') : ''}
+          onChange={(e) => { if (!samoCitanje) setDoo(e.target.value) }} onBlur={(e) => { if (!samoCitanje) blurVrijeme('do', e.target.value) }} />
       </div>
       <div className="ev-red2">
-        <select className="ev-in ev-kodsel-puni" value={kod} title={t('ev.kodPomoc')} onChange={(e) => promijeniKod(e.target.value)}>
+        <select className="ev-in ev-kodsel-puni" value={kod} title={t('ev.kodPomoc')} disabled={samoCitanje} onChange={(e) => promijeniKod(e.target.value)}>
           <option value="">–</option>
           <option value="TER">TER</option>
           <option value="GO">GO</option>

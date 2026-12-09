@@ -11,6 +11,7 @@ EN: dict[str, str] = {
     "Nedostaje token": "Missing session token",
     "Korisnik ne postoji ili je deaktiviran": "User does not exist or is deactivated",
     "Noćni test smije samo čitati": "The night test may only read",
+    "Imate pristup samo evidenciji radnog vremena": "You only have access to the work time records",
     "Nemate ovlasti za ovu radnju": "You are not allowed to do this",
     "Nemate pristup AI Poslovođi": "You do not have access to the AI Foreman",
     "Nemate pristup imeniku": "You do not have access to the phone book",

@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from ..auth import hash_lozinka, trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_uloge
+from ..auth import hash_lozinka, je_samo_evidencija, trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_uloge
 from ..database import get_db
 from ..lozinke_vidljive import desifriraj, zapamti
 from ..models import Korisnik, Uloga
@@ -66,6 +66,8 @@ def popis(
             q = q.filter(or_(Korisnik.uloga == Uloga.radnik, Korisnik.radi_na_nalozima.is_(True)))
         else:
             q = q.filter(Korisnik.uloga == uloga)
+        # Tko samo gleda evidenciju radnog vremena (npr. plaće) nije vozač/radnik za odabir.
+        return [k for k in q.order_by(Korisnik.ime).all() if not je_samo_evidencija(k)]
     return q.order_by(Korisnik.ime).all()
 
 

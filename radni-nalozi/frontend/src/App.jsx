@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './auth'
 import { Spinner } from './ui'
+import { jeSamoEvidencija, MODUL_SAMO_EVIDENCIJA } from './moduli'
 
 import Login from './pages/Login'
 import Profil from './pages/Profil'
@@ -52,6 +53,8 @@ const Karta = lazy(() => import('./pages/Karta'))
 
 function pocetna(korisnik) {
   const uloga = korisnik?.uloga
+  // Samo radno vrijeme (gledanje, npr. plaće): jedini ekran je evidencija.
+  if (jeSamoEvidencija(korisnik)) return '/evidencija'
   // Samostalni rad (npr. vulkanizer): njegov ekran je „Moj rad".
   if (uloga === 'radnik' && Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/samostalno')) return '/samostalno'
   if (uloga === 'vozac') return '/prijave'
@@ -60,12 +63,16 @@ function pocetna(korisnik) {
   return '/nalozi'
 }
 
-function Zasticeno({ uloge, modul, children }) {
+function Zasticeno({ uloge, modul, svima = false, children }) {
   const { korisnik, ucitavanje } = useAuth()
   if (ucitavanje) return <Spinner />
   if (!korisnik) return <Navigate to="/prijava" replace />
   // Pristup: dopuštena uloga ILI izričito dodijeljen modul (po korisniku).
   const dodijeljen = modul && Array.isArray(korisnik.moduli) && korisnik.moduli.includes(modul)
+  // „Samo radno vrijeme" korisnik ne ulazi nigdje osim u evidenciju (backend ionako odbija).
+  if (jeSamoEvidencija(korisnik) && modul !== MODUL_SAMO_EVIDENCIJA && !svima) {
+    return <Navigate to="/evidencija" replace />
+  }
   if (uloge && !uloge.includes(korisnik.uloga) && !dodijeljen) {
     return <Navigate to={pocetna(korisnik)} replace />
   }
@@ -164,7 +171,7 @@ export default function App() {
       <Route path="/skladiste/neizdano" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteNeizdano /></Zasticeno>} />
 
       {/* Evidencija radnog vremena: skladištar + voditelj + poslovođa */}
-      <Route path="/evidencija" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><EvidencijaRV /></Zasticeno>} />
+      <Route path="/evidencija" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']} modul={MODUL_SAMO_EVIDENCIJA}><EvidencijaRV /></Zasticeno>} />
 
       {/* Kamion (detalj + povijest dijelova): voditelj + poslovođa + radnik */}
       <Route path="/vozila/:id" element={<Zasticeno uloge={['voditelj', 'poslovodja', 'radnik']}><VoziloDetalj /></Zasticeno>} />
@@ -178,7 +185,7 @@ export default function App() {
       {/* Samostalni rad (vulkanizer i sl.) — SAMO radnik s modulom '/samostalno' */}
       <Route path="/samostalno" element={<Zasticeno>{((korisnik?.uloga === 'radnik' && Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/samostalno')) || korisnik?.ai_poslovodja) ? <Samostalno /> : <Navigate to={pocetna(korisnik)} replace />}</Zasticeno>} />
 
-      <Route path="/profil" element={<Zasticeno><Profil /></Zasticeno>} />
+      <Route path="/profil" element={<Zasticeno svima><Profil /></Zasticeno>} />
 
       <Route path="*" element={<Navigate to={korisnik ? pocetna(korisnik) : '/prijava'} replace />} />
     </Routes>

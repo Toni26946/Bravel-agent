@@ -4,6 +4,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { JEZICI, useT } from '../i18n'
 import { omoguciPush } from '../push'
+import { jeSamoEvidencija } from '../moduli'
 
 export default function Profil() {
   const { korisnik, odjava } = useAuth()
@@ -53,8 +54,11 @@ export default function Profil() {
 
       <PromjenaLozinke />
 
-      <button className="btn sekund" onClick={ukljuciObavijesti} style={{ marginTop: 12 }}>{t('profil.push')}</button>
-      <button className="btn sekund" onClick={testnaObavijest} style={{ marginTop: 8 }}>{t('profil.testPush')}</button>
+      {/* „Samo radno vrijeme" korisnik nema obavijesti (backend mu ih ionako ne dopušta). */}
+      {!jeSamoEvidencija(korisnik) && <>
+        <button className="btn sekund" onClick={ukljuciObavijesti} style={{ marginTop: 12 }}>{t('profil.push')}</button>
+        <button className="btn sekund" onClick={testnaObavijest} style={{ marginTop: 8 }}>{t('profil.testPush')}</button>
+      </>}
       <button className="btn opasno" onClick={odjava} style={{ marginTop: 12 }}>{t('profil.odjava')}</button>
 
       <p className="meta" style={{ textAlign: 'center', marginTop: 24 }}>{t('profil.savjetInstall')}</p>
