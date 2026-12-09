@@ -110,7 +110,7 @@ const LINK_CEKANJA = {
 }
 const IKONA_MJERE = {
   f_nalozi_poslani: '📤', f_nalozi_upisani: '✏️', f_fakturiranje: '📄', f_zaduzenja: '🔄', f_tocenja_reg: '⛽',
-  f_slobodni: '🙋', rn_primke: '📥', rn_narudzbe: '📦', rn_prikapcanje: '🔗', rn_pregledi: '🗓', rn_zaduzenja: '📋',
+  f_slobodni: '🙋', rn_primke: '📥', rn_izdavanje: '🧰', rn_narudzbe: '📦', rn_prikapcanje: '🔗', rn_pregledi: '🗓', rn_zaduzenja: '📋',
   rn_nalozi: '🆕', rn_statusi: '🔧', rn_zadaci: '✅', x_stara_tablica: '⛔',
 }
 
