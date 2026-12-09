@@ -32,10 +32,11 @@ export default function Plan() {
     const el = document.querySelector('.sadrzaj')
     if (!el) return
     const prev = { overflow: el.style.overflow, padding: el.style.padding, maxWidth: el.style.maxWidth }
+    el.classList.add('puni-ekran')   // 📱 mobitel: ostavi mjesta donjoj navigaciji
     el.style.overflow = 'hidden'
     el.style.padding = '0'
     el.style.maxWidth = 'none'
-    return () => { el.style.overflow = prev.overflow; el.style.padding = prev.padding; el.style.maxWidth = prev.maxWidth }
+    return () => { el.classList.remove('puni-ekran'); el.style.overflow = prev.overflow; el.style.padding = prev.padding; el.style.maxWidth = prev.maxWidth }
   }, [])
 
   return (

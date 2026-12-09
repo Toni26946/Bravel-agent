@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import Layout from '../Layout'
+import { MobFilteri } from '../mobilno'
 import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
@@ -88,6 +89,8 @@ export default function PregledVozila() {
       {poruka && <div className="meta" style={{ color: '#1f8a5b', marginBottom: 8 }} onClick={() => setPoruka('')}>✓ {poruka}</div>}
       <div className="pv-alati">
         <input className="pv-trazi" placeholder={t('pv.trazi')} value={trazi} onChange={(e) => setTrazi(e.target.value)} />
+        <MobFilteri aktivno={samoIstek || odjavljena || mich !== 'sve'}
+          sazetak={[samoIstek && t('pv.samoIstek'), odjavljena && t('pv.prikaziOdjavljena'), mich !== 'sve' && t({ da: 'pv.michDa', ne: 'pv.michNe', bez: 'pv.michBez' }[mich])].filter(Boolean).join(' · ')}>
         <label className="pv-samo">
           <input type="checkbox" checked={samoIstek} onChange={(e) => setSamoIstek(e.target.checked)} />
           {t('pv.samoIstek')}
@@ -102,6 +105,7 @@ export default function PregledVozila() {
           <option value="ne">{t('pv.michNe')}</option>
           <option value="bez">{t('pv.michBez')}</option>
         </select>
+        </MobFilteri>
         <span className="pv-brojilo">{redci.length}</span>
       </div>
 
@@ -193,7 +197,7 @@ function Celija({ v, p, otvoren, onOtvori, onZatvori, onSpremi, onGreska }) {
 
   if (otvoren) {
     return (
-      <td className="pv-cel pv-edit">
+      <td className="pv-cel pv-edit" data-lbl={t(p.txt)}>
         <div className="pv-ed-lbl">{t('pv.vrijediDo')}</div>
         <div className="pv-ed-row">
           <input type="date" className="pv-ed-datum" value={datum || ''} onChange={(e) => setDatum(e.target.value)} autoFocus />
@@ -224,7 +228,7 @@ function Celija({ v, p, otvoren, onOtvori, onZatvori, onSpremi, onGreska }) {
   }
 
   return (
-    <td className={'pv-cel ' + klasa(dana)} onClick={onOtvori} title={t('pv.uredi')}>
+    <td className={'pv-cel ' + klasa(dana)} onClick={onOtvori} title={t('pv.uredi')} data-lbl={t(p.txt)}>
       {istek ? (
         <>
           <div className="pv-istek">{hrDatum(istek)}</div>

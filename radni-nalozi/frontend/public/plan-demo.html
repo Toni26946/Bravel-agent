@@ -100,6 +100,23 @@
     .plan-idx-h{display:none}
   }
   .hint{color:var(--muted);font-size:12.5px;margin:0 0 12px}
+  /* 📱 Mobitel (Toni 09.12.2026. „sadržaj prvi"): kartice pogleda → jedan izbornik; „Tekući radovi" i datum
+     su već u donjoj navigaciji portala; alati plana (slanje, zaključaj, filteri) u sklopivoj traci. Računalo isto. */
+  .tab-sel{display:none}
+  .pl-top-gumb{display:none}
+  @media(max-width:759px){
+    .tabs{gap:6px;padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px}
+    .tabs .tab{display:none}
+    .tab-sel{display:block;flex:1 1 0;min-width:0;min-height:40px;font-size:14px;font-weight:800;color:var(--plava);border:0;border-radius:999px;padding:6px 12px;background:#fff}
+    .tab-dodaj{min-height:40px}
+    .tabs .tab-tekuci,.tabs .datum{display:none}
+    .tabs .rad-trazi.tr-traka{flex:1 1 100%}
+    .pl-top-gumb{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;margin:0 0 10px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font-weight:700;font-size:14px;text-align:left}
+    .pl-top-gumb .ptg-saz{flex:1;min-width:0;color:var(--muted);font-weight:600;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pl-top:not(.otv){display:none}
+    .pl-top .btn.dodaj-voz{display:none}
+    .pl-top .btn,.pl-top .brojac-btn{min-height:40px}
+  }
 
   /* --- Kartice / zajedničko --- */
   .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -426,6 +443,15 @@
 
 
 <nav class="tabs" id="tabs">
+  <select class="tab-sel" id="tab-sel" aria-label="Pogled" onchange="PLAN.pogledSel(this.value)">
+    <option value="pl">👷‍♂️ Poslovođa</option>
+    <option value="meh">📱 Mehaničar</option>
+    <option value="dash">👷 Radnici</option>
+    <option value="nap">✅ Napravljeno</option>
+    <option value="bonus">💶 Klik-bonus</option>
+    <option value="povijest">🕑 Povijest klikanja</option>
+    <option value="prioritet">🎯 Prioriteti</option>
+  </select>
   <button class="tab akt" data-v="pl">👷‍♂️ Poslovođa</button>
   <button class="tab" data-v="meh">📱 Mehaničar</button>
   <button class="tab" data-v="dash">👷 Radnici</button>
@@ -751,6 +777,10 @@
     "➕ Dodaj vozilo": "➕ Add vehicle",
     "🌴 Godišnji": "🌴 Holiday",
     "🎯 Prioriteti": "🎯 Priorities",
+    "Pogled": "View",
+    "⚙️ Alati plana": "⚙️ Plan tools",
+    "📍 Samo blizu": "📍 Nearby only",
+    "🔒 Zaključan": "🔒 Locked",
     "👤 Premjesti drugom radniku": "👤 Move to another worker",
     "👤 Zadatak": "👤 Task",
     "👷 Radnici": "👷 Workers",
@@ -818,6 +848,7 @@
   var promjene = 0;
   var logOtvoren = false;
   var _planMode = false;
+  var alatiOtv = false;         // 📱 mobitel: je li traka „⚙️ Alati plana" otvorena
   var samoBlizu = false;       // filter: prikaži samo naloge čija su vozila ≤200 m od radione
   var BLIZU_M = 200;
   var planZakljucan = false;   // stvarno stanje sa servera (zaključano za danas)
@@ -1306,7 +1337,10 @@
     var norm=aktSvi.filter(function(n){return !n.hitno;}).sort(_cmp);
     var ceka=nalozi.filter(function(n){return n.cekaDijelove;}).filter(_f);
     var h='';
-    h+='<div class="pl-top">'+
+    var _alSaz=[samoBlizu?T('📍 Samo blizu'):'', filtOp?('🔎 '+esc(filtOp)):'', planZakljucan?T('🔒 Zaključan'):''].filter(Boolean).join(' · ');
+    h+='<button type="button" class="pl-top-gumb" onclick="PLAN.alati()" aria-expanded="'+(alatiOtv?'true':'false')+'">'+T('⚙️ Alati plana')+
+       '<span class="ptg-saz">'+_alSaz+'</span><span>'+(alatiOtv?'▴':'▾')+'</span></button>';
+    h+='<div class="pl-top'+(alatiOtv?' otv':'')+'">'+
          (planZakljucan?'':T('<button class="btn sm" onclick="PLAN.isplanirajSve()" title="Pošalji sve naloge iz plana odjednom — svakom mehaničaru njegov prvi zadatak">📨 Pošalji sve naloge</button>'))+
          autoSlanjeHtml()+
          (planZakljucan?'':T('<button class="btn dodaj-voz" onclick="PLAN.planMode(true)" title="Dodaj vozilo (garažni broj) u plan">➕ Dodaj vozilo</button>'))+
@@ -1850,6 +1884,7 @@
     document.getElementById("v-bonus").hidden = pogled!=="bonus";
     document.getElementById("v-povijest").hidden = pogled!=="povijest";
     document.getElementById("v-prioritet").hidden = pogled!=="prioritet";
+    var _tsel=document.getElementById("tab-sel"); if(_tsel && _tsel.value!==pogled) _tsel.value=pogled;
     document.body.classList.toggle("view-pl", pogled==="pl");   // bočni popis + prostor samo u plan pogledu
     document.body.classList.toggle("view-dash", pogled==="dash");
     // badge na tabu Mehaničar (koliko čeka potvrdu ukupno)
@@ -1906,7 +1941,10 @@
       if(poslije) poslije(); else ucitaj(true);
     }).catch(function(err){ toast(err.message||T("Greška")); ucitaj(true); });
   }
-  window.PLAN={ radTrazi:postaviRadTrazi, uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, otvoriStranicu:otvoriStranicu, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
+  // 📱 Mobitel: izbornik pogleda radi isto kao klik na karticu; „⚙️ Alati plana" otvara/zatvara traku.
+  function pogledSel(v){ var b=document.querySelector('.tab[data-v="'+v+'"]'); if(b) b.click(); }
+  function alati(){ alatiOtv=!alatiOtv; render(); }
+  window.PLAN={ pogledSel:pogledSel, alati:alati, radTrazi:postaviRadTrazi, uRadioni:uRadioni, posalji:posalji, isplaniraj:isplaniraj, isplanirajSve:isplanirajSve, potvrdi:potvrdi, dodijeli:dodijeli, dodajRadnika:dodajRadnika, makniRadnikaIz:makniRadnikaIz, pokaziDodaj:pokaziDodaj, pomakni:pomakni, zakljucaj:zakljucaj, hitno:hitno, makniRadnika:makniRadnika, openStop:openStop, closeStop:closeStop, chooseStop:chooseStop, dioStigao:dioStigao, voziloDoslo:voziloDoslo, toggleLog:toggleLog, toggleBlizu:toggleBlizu, filtOp:postaviFiltOp, toggleNaprav:toggleNaprav, planMode:planMode, dodajIzTrake:dodajIzTrake, gbKey:gbKey, dodajGB:dodajGB, ocistiPlan:ocistiPlan, izbaci:izbaci, obnovi:obnovi, otvoriNalog:otvoriNalog, otvoriStranicu:otvoriStranicu, kartKlik:kartKlik, autoOn:autoOn, autoOff:autoOff, autoPonOn:autoPonOn, autoPonOff:autoPonOff, autoPopuni:autoPopuniSet, skupinaSet:skupinaSet, skOtv:function(o){ _skOtv=!!o; }, skrolDo:skrolDo, postaviStatus:postaviStatus, toggleStat:toggleStat,
     setMeh:function(v){ prikazMeh=parseInt(v,10); render(); },
     // Radnici: ponovno pošalji poveznicu mehaničaru (npr. crvenom koji se nije javio).
     posaljiMeh:function(e,zid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy)return;

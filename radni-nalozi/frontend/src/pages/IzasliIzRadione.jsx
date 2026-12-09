@@ -39,7 +39,7 @@ export default function IzasliIzRadione() {
 
   return (
     <Layout naslov={t('tab.izasli')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('izasli.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('izasli.opis')}</p>
       {nalozi.length > 0 && (
         <div className="btn-red no-print" style={{ marginBottom: 10 }}>
           <button className="btn sekund mali" disabled={saljem} onClick={posaljiObavijest}>

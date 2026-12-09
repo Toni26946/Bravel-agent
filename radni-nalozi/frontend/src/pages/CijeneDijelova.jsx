@@ -25,7 +25,7 @@ export default function CijeneDijelova() {
   const [greska, setGreska] = useState('')
   return (
     <Layout naslov={t('Cijene.naslov')} siroko>
-      <p className="meta" style={{ marginTop: 0 }}>{t('Cijene.uvod')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Cijene.uvod')}</p>
       <p className="cij-povjerljivo">{t('Cijene.povjerljivo')}</p>
       <div className="cij-kartice">
         {['dijelovi', 'dobavljaci', 'cjenici'].map((k) => (

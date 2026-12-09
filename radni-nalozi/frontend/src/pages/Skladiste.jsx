@@ -8,6 +8,7 @@ import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
+import { MobFilteri } from '../mobilno'
 
 const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za: [] })
 
@@ -689,7 +690,7 @@ export function SkladisteNarudzbe() {
     <Layout naslov={t('skl.narudzbeTab')} siroko>
       {greska && <div className="greska">{greska}</div>}
 
-      <p className="meta" style={{ marginTop: 0 }}>{t('Skladiste.narudzbeOpis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Skladiste.narudzbeOpis')}</p>
       {poruka && <div className="uspjeh">{poruka}</div>}
       <div className="bn-alati">
         {!brza && <button className="btn" onClick={() => { setBrza({}); setNoviDio(null); setPoruka('') }}>{t('Skladiste.btnBrzaNarudzba')}</button>}
@@ -705,6 +706,10 @@ export function SkladisteNarudzbe() {
           onSpremljeno={() => { setNoviDio(null); ucitaj(); ucitajDijelove() }} />
       )}
       {data !== null && (
+        <MobFilteri aktivno={filter !== 'ploca'} sazetak={{
+          ploca: t('Skladiste.fPloca'), naruceno: t('Skladiste.stNaruceno'), djelomicno: t('Skladiste.stDjelomicno'),
+          stiglo: t('Skladiste.stStiglo'), kasni: t('Skladiste.fKasni'), skladiste: t('Skladiste.skladiste'),
+        }[filter] || ''}>
         <div className="bn-filtri">
           <Cip akt={filter === 'ploca'} onClick={() => setFilter('ploca')}>{t('Skladiste.fPloca')}</Cip>
           <Cip akt={filter === 'naruceno'} onClick={() => setFilter('naruceno')}>{t('Skladiste.stNaruceno')} ({svi.filter(FILTRI.naruceno).length})</Cip>
@@ -713,6 +718,7 @@ export function SkladisteNarudzbe() {
           <Cip akt={filter === 'kasni'} onClick={() => setFilter('kasni')}>⚠ {t('Skladiste.fKasni')} ({kasni.length})</Cip>
           <Cip akt={filter === 'skladiste'} onClick={() => setFilter('skladiste')}>📦 {t('Skladiste.skladiste')} ({svi.filter(FILTRI.skladiste).length})</Cip>
         </div>
+        </MobFilteri>
       )}
 
       {data === null ? <Spinner /> : filter !== 'ploca' ? (
@@ -775,7 +781,7 @@ export function SkladisteIzdatnice() {
   return (
     <Layout naslov={t('skl.izdatniceTab')}>
       {greska && <div className="greska">{greska}</div>}
-      <p className="meta" style={{ marginTop: 0 }}>{t('Skladiste.izdatniceOpis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Skladiste.izdatniceOpis')}</p>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <Cip akt={!samoNeposlane} onClick={() => setSamoNeposlane(false)}>{t('Skladiste.izdSve', { n: svi.length })}</Cip>
         <Cip akt={samoNeposlane} onClick={() => setSamoNeposlane(true)}>{t('Skladiste.izdNijeUApross', { n: neposlano })}</Cip>

@@ -9,6 +9,7 @@ import { imeZadnjegVozaca, useZadnjiVozaci } from '../ZadnjiVozac'
 import PovijestVozaca from '../PovijestVozaca'
 import PovijestRadnika from '../PovijestRadnika'
 import MichelinOznaka from '../MichelinOznaka'
+import { MobFilteri, MobVise, useMobitel } from '../mobilno'
 
 // Operativni statusi (mjerodavni — „sveto pismo"). Redoslijed = redoslijed u izborniku.
 const STATUSI = ['aktivno', 'u_radionici', 'pokvareno', 'spremno', 'nezaduzeno', 'u_najmu', 'prodano']
@@ -25,6 +26,7 @@ export default function Vozila() {
   const { t } = useT()
   const { korisnik } = useAuth()
   const nav = useNavigate()
+  const mob = useMobitel()
   const smijeUrediti = korisnik?.uloga === 'voditelj' || korisnik?.uloga === 'poslovodja'
   const [d, setD] = useState(null)
   const [greska, setGreska] = useState('')
@@ -77,20 +79,37 @@ export default function Vozila() {
   if (greska) return <Layout naslov={t('tab.vozila')}><div className="greska">{greska}</div></Layout>
   if (!d) return <Layout naslov={t('tab.vozila')}><Spinner /></Layout>
 
+  // Akcije: na računalu dva retka kao i prije; na mobitelu „Novo vozilo" + ostalo u „⋯ Više".
+    const bNovo = (
+      <button key="novo" className="btn mali" onClick={() => { setNovoOtvoreno((o) => !o); setUvozOtvoren(false); setPoruka('') }}>
+        {t('Vozila.novoVozilo')}
+      </button>
+    )
+    const bUvoz = (
+      <button key="uvoz" className="btn sekund mali" onClick={() => { setUvozOtvoren((o) => !o); setNovoOtvoreno(false) }}>
+        {t('Vozila.uvozViseVozila')}
+      </button>
+    )
+    const bPovV = (
+      <button key="povv" type="button" className="btn sekund mali" onClick={() => setPovijest('')}>
+        {t('Vozila.povijestVozacaBtn')}
+      </button>
+    )
+    const bPovR = (
+      <button key="povr" type="button" className="btn sekund mali" onClick={() => setPovijestRadnika(true)}>
+        {t('Vozila.povijestRadnikaBtn')}
+      </button>
+    )
   return (
     <Layout naslov={t('tab.vozila')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('vozila.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('vozila.opis')}</p>
 
-      {smijeUrediti && (
+      {mob ? (
         <div className="btn-red" style={{ marginBottom: 8 }}>
-          <button className="btn mali" onClick={() => { setNovoOtvoreno((o) => !o); setUvozOtvoren(false); setPoruka('') }}>
-            {t('Vozila.novoVozilo')}
-          </button>
-          <button className="btn sekund mali" onClick={() => { setUvozOtvoren((o) => !o); setNovoOtvoreno(false) }}>
-            {t('Vozila.uvozViseVozila')}
-          </button>
+          {smijeUrediti && bNovo}
+          <MobVise>{smijeUrediti && bUvoz}{bPovV}{bPovR}</MobVise>
         </div>
-      )}
+      ) : smijeUrediti && <div className="btn-red" style={{ marginBottom: 8 }}>{bNovo}{bUvoz}</div>}
       {poruka && <div className="uspjeh" style={{ marginBottom: 8 }}>{poruka}</div>}
       {novoOtvoreno && smijeUrediti && (
         <NovoVozilo
@@ -107,15 +126,7 @@ export default function Vozila() {
       {uvozOtvoren && smijeUrediti && (
         <UvozPanel onGotovo={() => { setUvozOtvoren(false); ucitaj() }} onOdustani={() => setUvozOtvoren(false)} />
       )}
-
-      <div className="btn-red" style={{ marginBottom: 8 }}>
-        <button type="button" className="btn sekund mali" onClick={() => setPovijest('')}>
-          {t('Vozila.povijestVozacaBtn')}
-        </button>
-        <button type="button" className="btn sekund mali" onClick={() => setPovijestRadnika(true)}>
-          {t('Vozila.povijestRadnikaBtn')}
-        </button>
-      </div>
+      {!mob && <div className="btn-red" style={{ marginBottom: 8 }}>{bPovV}{bPovR}</div>}
       {povijest !== null && <PovijestVozaca pocetno={povijest} onZatvori={() => setPovijest(null)} />}
       {povijestRadnika && <PovijestRadnika onZatvori={() => setPovijestRadnika(false)} />}
 
@@ -126,26 +137,29 @@ export default function Vozila() {
         onChange={(e) => setPretraga(e.target.value)}
       />
 
-      <div className="vz-filteri">
-        <button className={'vz-fil' + (kat === '' ? ' akt' : '')} onClick={() => setKat('')}>{t('vozila.sve')}</button>
-        {kategorije.map((k) => (
-          <button key={k} className={'vz-fil' + (kat === k ? ' akt' : '')} onClick={() => setKat(kat === k ? '' : k)}>
-            {katLabel(t, k)}
-          </button>
-        ))}
-      </div>
-      <div className="vz-filteri">
-        <button className={'vz-fil' + (stat === '' ? ' akt' : '')} onClick={() => setStat('')}>{t('vozila.sviStatusi')}</button>
-        {STATUSI.map((s) => (
-          <button
-            key={s}
-            className={'vz-fil sv-' + s + (stat === s ? ' akt' : '')}
-            onClick={() => setStat(stat === s ? '' : s)}
-          >
-            {EMO[s]} {t('sv.' + s)} {brojac[s] ? `(${brojac[s]})` : ''}
-          </button>
-        ))}
-      </div>
+      <MobFilteri aktivno={!!(kat || stat)}
+        sazetak={[kat ? katLabel(t, kat) : t('vozila.sve'), stat ? t('sv.' + stat) : t('vozila.sviStatusi')].join(' · ')}>
+        <div className="vz-filteri">
+          <button className={'vz-fil' + (kat === '' ? ' akt' : '')} onClick={() => setKat('')}>{t('vozila.sve')}</button>
+          {kategorije.map((k) => (
+            <button key={k} className={'vz-fil' + (kat === k ? ' akt' : '')} onClick={() => setKat(kat === k ? '' : k)}>
+              {katLabel(t, k)}
+            </button>
+          ))}
+        </div>
+        <div className="vz-filteri">
+          <button className={'vz-fil' + (stat === '' ? ' akt' : '')} onClick={() => setStat('')}>{t('vozila.sviStatusi')}</button>
+          {STATUSI.map((s) => (
+            <button
+              key={s}
+              className={'vz-fil sv-' + s + (stat === s ? ' akt' : '')}
+              onClick={() => setStat(stat === s ? '' : s)}
+            >
+              {EMO[s]} {t('sv.' + s)} {brojac[s] ? `(${brojac[s]})` : ''}
+            </button>
+          ))}
+        </div>
+      </MobFilteri>
       {stat === 'u_radionici' && <p className="meta" style={{ marginTop: -4 }}>{t('vozila.uRadioniciObjasnjenje')}</p>}
 
       <div className="sekcija-naslov">{filtrirana.length} / {d.length} {t('vozila.vozila')}</div>

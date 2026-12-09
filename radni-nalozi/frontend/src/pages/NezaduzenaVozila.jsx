@@ -23,7 +23,7 @@ export default function NezaduzenaVozila() {
   const prikolice = d.prikolice || []
   return (
     <Layout naslov={t('tab.nezaduzena')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('nezaduzena.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('nezaduzena.opis')}</p>
       {!d.dostupno ? (
         <div className="karta"><p className="meta" style={{ margin: 0 }}>{t('nezaduzena.nedostupno')}</p></div>
       ) : prikolice.length === 0 ? (

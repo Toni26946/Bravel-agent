@@ -32,7 +32,7 @@ export default function SpremneSlepe() {
 
   return (
     <Layout naslov={t('tab.spremne')}>
-      <p className="meta" style={{ marginTop: 0 }}>{t('spremne.opis')}</p>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('spremne.opis')}</p>
 
       {jeVoditelj && <Parkinzi parkinzi={parkinzi} onPromjena={ucitajParkinge} />}
 

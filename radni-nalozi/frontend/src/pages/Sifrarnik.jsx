@@ -7,6 +7,7 @@ import { useT } from '../i18n'
 import { useAuth } from '../auth'
 import { MODULI, MODULI_ULOGA } from '../moduli'
 import { kljucImena, lijepBroj, useBrojeviIzImenika } from '../imenik'
+import { MobFilteri, MobVise, useMobitel } from '../mobilno'
 
 // mala slova + bez kvačica — za pretragu neosjetljivu na dijakritike
 function _norm(s) {
@@ -336,6 +337,7 @@ function Integracije() {
 }
 
 function Korisnici() {
+  const mob = useMobitel()
   const { t } = useT()
   const [lista, setLista] = useState(null)
   const [greska, setGreska] = useState('')
@@ -418,7 +420,7 @@ function Korisnici() {
 
       {/* Uvoz radnika iz popisa imena */}
       {!uvozOtvori ? (
-        <button className="btn sekund" onClick={() => setUvozOtvori(true)}>{t('sif.uvoziRadnike')}</button>
+        !mob && <button className="btn sekund" onClick={() => setUvozOtvori(true)}>{t('sif.uvoziRadnike')}</button>
       ) : (
         <div className="karta">
           <label style={{ marginTop: 0 }}>{t('sif.zalijepiImena')}</label>
@@ -464,7 +466,12 @@ function Korisnici() {
           </div>
         </div>
       )}
-      {!otvori && !noviRezultat && <button className="btn" onClick={() => setOtvori(true)} style={{ marginTop: 12 }}>➕ {t('sif.noviKorisnik')}</button>}
+      {!otvori && !noviRezultat && (mob ? (
+        <div className="btn-red" style={{ marginTop: 0 }}>
+          <button className="btn" onClick={() => setOtvori(true)}>➕ {t('sif.noviKorisnik')}</button>
+          {!uvozOtvori && <MobVise><button className="btn sekund" onClick={() => setUvozOtvori(true)}>{t('sif.uvoziRadnike')}</button></MobVise>}
+        </div>
+      ) : <button className="btn" onClick={() => setOtvori(true)} style={{ marginTop: 12 }}>➕ {t('sif.noviKorisnik')}</button>)}
       {otvori && (
         <form className="karta" onSubmit={spremi}>
           <label>{t('sif.ime')}</label>
@@ -478,6 +485,8 @@ function Korisnici() {
           </div>
         </form>
       )}
+      <MobFilteri aktivno={samoPortal || prikaziLozinke}
+        sazetak={[samoPortal && t('sif.samoPortal'), prikaziLozinke && t('Sifrarnik.prikaziLozinke')].filter(Boolean).join(' · ')}>
       <label className="portal-filter">
         <input type="checkbox" checked={samoPortal} onChange={(e) => setSamoPortal(e.target.checked)} />
         {t('sif.samoPortal')}
@@ -488,6 +497,7 @@ function Korisnici() {
           {t('Sifrarnik.prikaziLozinke')}
         </label>
       )}
+      </MobFilteri>
       {lista.filter((k) => !samoPortal || ['voditelj', 'poslovodja', 'skladistar'].includes(k.uloga)).map((k) => (
         <KorisnikKartica key={k.id} k={k} ULOGE={ULOGE}
           prebaciAktivan={prebaciAktivan} prebaciUlogu={prebaciUlogu} prebaciPrijavu={prebaciPrijavu}

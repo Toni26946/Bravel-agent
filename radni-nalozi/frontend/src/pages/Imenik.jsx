@@ -99,7 +99,7 @@ export default function Imenik() {
 
   return (
     <Layout naslov={t('Imenik.naslov')} akcija={akcija}>
-      <p className="meta" style={{ marginTop: 0 }}>
+      <p className="meta mob-skrij" style={{ marginTop: 0 }}>
         {t('Imenik.opisA')} <strong>{t('Imenik.opisFlota')}</strong>.
         {smijeUpis ? ' ' + t('Imenik.opisUpis') : ' ' + t('Imenik.opisCitanje')}
       </p>

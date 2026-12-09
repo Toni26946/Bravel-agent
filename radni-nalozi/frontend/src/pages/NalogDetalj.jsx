@@ -8,6 +8,7 @@ import {
   Bedz, KategorijaPicker, MikrofonGumb, Spinner, datum, datumVrijeme, useAutoOsvjezi, voziloLabel,
 } from '../ui'
 import { rokoviVozila, hrDatum, PRAG_USKORO } from '../pregledi'
+import { MobVise, useMobitel } from '../mobilno'
 import SlikaEditor from '../SlikaEditor'
 import { CrtezOsovina } from './TestoviKocnica'
 import { usePonisti } from '../ponisti'
@@ -43,6 +44,7 @@ export default function NalogDetalj() {
   const spojeno = params.get('spojeno') === '1'
   const { korisnik } = useAuth()
   const { t } = useT()
+  const mob = useMobitel()
   const { zabiljezi } = usePonisti()
   const [n, setN] = useState(null)
   const [greska, setGreska] = useState('')
@@ -109,6 +111,16 @@ export default function NalogDetalj() {
     catch (e) { setGreska(e.message) }
   }
 
+  const banneri = (
+    <>
+      <ServisBanner s={servis} />
+      <PreglediBanner v={pregled} />
+      {pregled?.michelin?.ugovor != null && (
+        <div style={{ margin: '0 0 8px' }}><MichelinOznaka m={pregled.michelin} veliko /></div>
+      )}
+    </>
+  )
+
   return (
     <Layout naslov={n.broj} nazad={true}>
       {spojeno && (
@@ -122,11 +134,8 @@ export default function NalogDetalj() {
       )}
       {/* Test kočnica koji blokira zatvaranje — razvrstava se odmah ovdje (WhatsApp #411) */}
       <TestoviZaRazvrstati nalog={n} jeUrednik={jeUrednik} nakon={() => { setGreska(''); ucitaj() }} naGresku={setGreska} />
-      <ServisBanner s={servis} />
-      <PreglediBanner v={pregled} />
-      {pregled?.michelin?.ugovor != null && (
-        <div style={{ margin: '0 0 8px' }}><MichelinOznaka m={pregled.michelin} veliko /></div>
-      )}
+      {/* Servis/pregledi: na računalu iznad naloga kao i prije; na mobitelu ispod kartice (sadržaj prvi) */}
+      {!mob && banneri}
       <div className="karta">
         <div className="naslov-red">
           {uredi
@@ -171,14 +180,17 @@ export default function NalogDetalj() {
           ) : (
             <>
               {jeUrednik && <button className="btn sekund mali" onClick={zapocniUredi}>✏️ {t('nalog.uredi')}</button>}
-              {n.vozilo?.id && (
-                <button className="btn sekund mali" onClick={() => nav(`/vozila/${n.vozilo.id}`)}>📖 {t('nalog.povijestVozila')}</button>
-              )}
-              <button className="btn sekund mali" onClick={() => window.print()}>🖨️ {t('nalog.ispisi')}</button>
+              <MobVise>
+                {n.vozilo?.id && (
+                  <button className="btn sekund mali" onClick={() => nav(`/vozila/${n.vozilo.id}`)}>📖 {t('nalog.povijestVozila')}</button>
+                )}
+                <button className="btn sekund mali" onClick={() => window.print()}>🖨️ {t('nalog.ispisi')}</button>
+              </MobVise>
             </>
           )}
         </div>
       </div>
+      {mob && banneri}
 
       {/* Promjena statusa */}
       {ciljevi.length > 0 && (
