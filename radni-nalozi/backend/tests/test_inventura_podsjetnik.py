@@ -73,6 +73,7 @@ def test_salje_jednom_dnevno_radnim_danom_od_0830(okolina):
     assert ip._tik(db, datetime(2026, 12, 9, 8, 29)) == 0            # prerano
     assert ip._tik(db, SRIJEDA) == 1
     assert len(okolina) == 1 and "0 of 3 racks" in okolina[0]
+    assert "1 item counted" in okolina[0]                           # jednina
     assert ip._tik(db, datetime(2026, 12, 9, 9, 0)) == 0             # isti dan ništa
     assert ip._tik(db, datetime(2026, 12, 12, 8, 40)) == 0           # subota
     assert ip._tik(db, datetime(2026, 12, 10, 12, 5)) == 0           # poslije podneva
