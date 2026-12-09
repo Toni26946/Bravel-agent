@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault("DATABASE_URL", "sqlite://")
 
 from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
 
 from app import flota
@@ -58,7 +59,8 @@ def test_kamo_ide_samo_dok_vozi_i_svjeza_tura():
 
 
 def _db():
-    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    # StaticPool: ruta karte radi upite u niti, a sqlite:// u memoriji je inače nova baza po niti
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(eng)
     return sessionmaker(bind=eng, autoflush=False)()
 
