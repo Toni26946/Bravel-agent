@@ -20,6 +20,9 @@ primary_region = "ams"
   # Kraj smjene (pon–pet 15:00, sub 14:00): mehaničaru koji radi ide poruka s linkom na
   # zadatak → ✅ Gotovo / ⏸ Nije gotovo / Ostajem dulje (Toni 19.11.2026.).
   KRAJ_SMJENE_ON = "1"
+  # Dnevni podsjetnik za inventuru skladišta — Akshayu radnim danom 08:30 (Toni 09.12.2026.).
+  # Sam se gasi kad su svi regali prebrojani. "0" = ugašeno.
+  INVENTURA_PODSJETNIK_ON = "1"
 
 [http_service]
   internal_port = 8080

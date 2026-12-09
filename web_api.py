@@ -243,7 +243,9 @@ async def handle_vozac_nalog(request):
 
     Tijelo: {"vozac": "Prezime Ime", "poruka": "jedna linija s linkom", "broj": "385…" (opcionalno)}.
     Broj: zadani iz Flote OS, inače iz WHATSAPP_DRIVERS po imenu. Šalje se VEĆ ODOBRENI predložak
-    `poruka_dispecera` ({{1}} ime, {{2}} poruka) → radi i izvan 24 h prozora. Štiti X-Api-Key."""
+    `poruka_dispecera` ({{1}} ime, {{2}} poruka) → radi i izvan 24 h prozora. Štiti X-Api-Key.
+    Opcionalno: "slobodno": true → običan tekst (131047 → sam ponovi predloškom), "jezik": "hr"|"en",
+    "opis" — čitljiv opis za praćenje dostave."""
     err = _check_key(request)
     if err is not None:
         return err
@@ -269,17 +271,25 @@ async def handle_vozac_nalog(request):
             return _json({"ok": False, "error": f"Vozač „{vozac}” nema WhatsApp broj (WHATSAPP_DRIVERS) — upiši broj u Floti OS.",
                           "bez_broja": True}, status=404)
         ime = vozac.split()[-1] if len(vozac.split()) > 1 else (vozac or "vozaču")   # „Prezime Ime" → Ime
+        jezik = body.get("jezik") if body.get("jezik") in ("hr", "en") else None
         loop = asyncio.get_event_loop()
-        res = await loop.run_in_executor(None, lambda: whatsapp.send_template(
-            broj, "poruka_dispecera", "hr",
-            components=[{"type": "body", "parameters": [{"type": "text", "text": ime},
-                                                        {"type": "text", "text": poruka}]}]))
+        if body.get("slobodno"):
+            # Slobodan tekst (bez hrvatskog okvira predloška) — npr. podsjetnik skladištaru na
+            # engleskom (inventura, 09.12.2026.). Ako je 24 h prozor zatvoren (131047),
+            # whatsapp_dostava isti sadržaj sam ponovi predloškom na jeziku primatelja.
+            res = await loop.run_in_executor(None, lambda: whatsapp.send_text(broj, poruka))
+        else:
+            res = await loop.run_in_executor(None, lambda: whatsapp.send_template(
+                broj, "poruka_dispecera", "hr",
+                components=[{"type": "body", "parameters": [{"type": "text", "text": ime},
+                                                            {"type": "text", "text": poruka}]}]))
         maska = broj[:5] + "…" + broj[-3:] if len(broj) > 8 else broj
         if res.get("ok"):
             # Meta je samo PRIMILA poruku; isporuku javlja kasnije webhookom (whatsapp_dostava)
             mid = whatsapp_dostava.id_iz_odgovora(res)
-            whatsapp_dostava.zapamti(mid, f"nalog vozaču {vozac}", broj)
-            _log(f"nalog vozaču {vozac} ({maska}) predan Meti")
+            opis = str(body.get("opis") or f"nalog vozaču {vozac}")[:200]
+            whatsapp_dostava.zapamti(mid, opis, broj, jezik)
+            _log(f"{opis} ({maska}) predan Meti")
             nadzor = body.get("nadzor") if isinstance(body.get("nadzor"), dict) else None
             if nadzor and nadzor.get("osoba"):
                 # AI nadzornik: odgovore ove osobe preuzima mozak (agent), ne Telegram
