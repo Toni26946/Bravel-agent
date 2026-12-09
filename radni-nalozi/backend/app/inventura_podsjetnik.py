@@ -93,8 +93,9 @@ def napredak(db) -> dict:
 def poruka(n: dict) -> str:
     """Tekst podsjetnika (engleski — Akshay)."""
     sljedeci = f" Next rack: {n['nedovrseni'][0]}." if n["nedovrseni"] else ""
+    stavke = f"{n['stavki']} item{'' if n['stavki'] == 1 else 's'}"
     return (f"Inventory: {n['regala_gotovo']} of {n['regala']} racks done "
-            f"({n['polica_gotovo']} of {n['polica']} shelves, {n['stavki']} items counted).{sljedeci} "
+            f"({n['polica_gotovo']} of {n['polica']} shelves, {stavke} counted).{sljedeci} "
             f"Today please continue: {settings.javni_url.rstrip('/')}{_PUT}")
 
 
