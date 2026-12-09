@@ -148,6 +148,13 @@ class Settings(BaseSettings):
     # Prazno = ne javlja se nikome. Ne dodavati primatelje bez Tonijevog odobrenja.
     # Vidi app/radiona_kamere.py.
     radiona_kamere_dojava_korisnici: str = "dominik.bahal"
+    # Dnevni podsjetnik za inventuru skladišta (Toni 09.12.2026.): radnim danom ~08:30 skladištar
+    # Akshay dobije WhatsApp (EN) koliko je regala prebrojano + poveznicu na Skladište → Inventura.
+    # Kad su svi regali gotovi, podsjetnik se sam gasi (mozak to javi Toniju). Vidi app/inventura_podsjetnik.py.
+    inventura_podsjetnik_on: bool = False          # prekidač (fly.toml INVENTURA_PODSJETNIK_ON)
+    inventura_podsjetnik_broj: str = "385912319122"   # Akshay (Toni 09.12.2026.)
+    inventura_podsjetnik_ime: str = "Akshay"
+    inventura_podsjetnik_test_broj: str = ""       # postavljeno → poruka ide SAMO na ovaj broj (proba)
 
     # DEMO instanca za prodaju (Toni 07.12.2026.): izmišljena radiona, bez Bravelovih podataka
     # i bez ijedne vanjske veze (WhatsApp, Flota, Apross, push, mail). Vidi app/demo.py.

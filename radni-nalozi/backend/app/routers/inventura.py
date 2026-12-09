@@ -17,6 +17,7 @@ from .. import aross
 from ..auth import zahtijevaj_uloge
 from ..database import get_db
 from ..models import InventuraStavka, Korisnik, SkladisteRegal, Uloga
+from .poslovodja import vlasnik_ili_mozak
 
 router = APIRouter(prefix="/inventura", tags=["inventura"])
 
@@ -78,6 +79,14 @@ def _sve(db: Session) -> dict:
 def popis(db: Session = Depends(get_db), _: Korisnik = Depends(skladiste)):
     """Regali + sve prebrojane stavke (za 3D i popis)."""
     return _sve(db)
+
+
+@router.get("/napredak")
+def napredak(db: Session = Depends(get_db), _: Korisnik | None = Depends(vlasnik_ili_mozak)):
+    """Koliko je inventure gotovo + stanje dnevnog podsjetnika (vlasnik ili Moj mozak, samo čitanje)."""
+    from ..inventura_podsjetnik import stanje
+    _osiguraj_regale(db)
+    return stanje(db)
 
 
 # --- Brojanje ---------------------------------------------------------------

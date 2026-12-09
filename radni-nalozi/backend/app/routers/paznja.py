@@ -122,4 +122,9 @@ def paznja_mozak(db: Session = Depends(get_db), _: Korisnik | None = Depends(vla
         out["vozila_po_statusu"] = dict(vozila)
     except Exception:  # noqa: BLE001
         pass
+    try:   # inventura skladišta + dnevni podsjetnik (09.12.2026.)
+        from ..inventura_podsjetnik import stanje
+        out["inventura"] = stanje(db)
+    except Exception:  # noqa: BLE001
+        pass
     return out
