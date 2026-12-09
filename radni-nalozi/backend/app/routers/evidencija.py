@@ -10,6 +10,7 @@ from datetime import date
 from io import BytesIO
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..auth import SERVIS_KORISNIK, zahtijevaj_uloge
@@ -224,13 +225,33 @@ def upsert(podaci: EvidencijaUnos, korisnik: Korisnik = Depends(evidencija_prist
         teren = 0.0
         redovni, prekovremeni = _preracun(od, do, None, podaci.datum)
 
+    napomena = (podaci.napomena or "").strip() or None
+
+    def _upisi(zapis):
+        zapis.od, zapis.do, zapis.teren, zapis.kod = od, do, teren, kod
+        zapis.redovni, zapis.prekovremeni = redovni, prekovremeni
+        zapis.napomena = napomena
+
     if not z:
         z = EvidencijaRV(korisnik_id=podaci.korisnik_id, datum=podaci.datum, kreirao_id=korisnik.id)
         db.add(z)
-    z.od, z.do, z.teren, z.kod = od, do, teren, kod
-    z.redovni, z.prekovremeni = redovni, prekovremeni
-    z.napomena = (podaci.napomena or "").strip() or None
-    db.commit()
+    _upisi(z)
+    try:
+        db.commit()
+    except IntegrityError:
+        # Dva spremanja istog NOVOG dana u isto vrijeme (OD pa odmah DO): drugi INSERT
+        # padne na uq_evidrv_korisnik_datum → Error 500 (Akshay 09.12.2026.). Redak je
+        # upravo upisao prvi zahtjev — dohvati ga i samo ga ažuriraj.
+        db.rollback()
+        z = (
+            db.query(EvidencijaRV)
+            .filter(EvidencijaRV.korisnik_id == podaci.korisnik_id, EvidencijaRV.datum == podaci.datum)
+            .first()
+        )
+        if not z:
+            raise
+        _upisi(z)
+        db.commit()
     db.refresh(z)
     return EvidencijaDan(
         datum=z.datum, od=z.od, do=z.do, redovni=z.redovni, prekovremeni=z.prekovremeni,
