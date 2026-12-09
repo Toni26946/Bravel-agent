@@ -21,7 +21,7 @@ import json
 import time
 import asyncio
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 
@@ -206,10 +206,29 @@ async def handle_putanja(request):
         sati = 6.0
     sati = max(0.5, min(sati, 336.0))  # ograniči raspon (0.5 h – 14 dana)
 
+    # Opcionalno APSOLUTNI raspon: od/do u ms (UTC epoch). Bez toga stari tjedan (> 14 dana
+    # unatrag) nije bio dohvatljiv jer „zadnjih N sati" staje na 14 dana (kvar 09.12.2026.).
+    # Najviše 31 dan po zahtjevu (Mobilisis dohvaćamo u 24-satnim prozorima).
+    frm = to = None
+    try:
+        od_ms = request.query.get("od")
+        do_ms = request.query.get("do")
+        if od_ms:
+            frm = datetime.fromtimestamp(float(od_ms) / 1000, tz=timezone.utc)
+            to = datetime.fromtimestamp(float(do_ms) / 1000, tz=timezone.utc) if do_ms else None
+    except (ValueError, OverflowError, OSError):
+        return _json({"error": "Neispravan 'od'/'do' (ms)."}, status=400)
+    if frm is not None:
+        kraj = to or datetime.now(timezone.utc)
+        if kraj <= frm:
+            return _json({"error": "'do' mora biti nakon 'od'."}, status=400)
+        if kraj - frm > timedelta(days=31):
+            frm = kraj - timedelta(days=31)
+
     try:
         loop = asyncio.get_event_loop()
         rez = await loop.run_in_executor(
-            None, lambda: mobilisis.putanja_za_reg(reg, sati))
+            None, lambda: mobilisis.putanja_za_reg(reg, sati, frm, to))
     except Exception as e:
         _log(f"putanja GRESKA: {e}")
         monitoring.error("Web API: dohvat putanje nije uspio",

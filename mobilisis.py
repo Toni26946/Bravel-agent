@@ -444,26 +444,50 @@ def _prorijedi(tocke, limit=4000):
     return [tocke[i] for i in sorted(keep)]
 
 
+# Popis uređaja (reg → Id) za rutu držimo 10 min: prije je SVAKI klik na kamion prvo zvao
+# /positions/devices pa tek onda povijest — dupli Mobilisis poziv. Nepoznata registracija
+# odmah osvježi popis (novo vozilo se vidi bez čekanja).
+_DEV_TTL_S = 600
+_dev_kes = {"ts": 0.0, "mapa": {}}
+_dev_lock = threading.Lock()
+
+
 def id_za_reg(reg):
     """Registracija -> Mobilisis device Id (ili None). Usporedba normalizirana."""
     target = norm_reg(reg)
     if not target:
         return None
+    with _dev_lock:
+        svjez = (time.time() - _dev_kes["ts"]) < _DEV_TTL_S
+        did = _dev_kes["mapa"].get(target) if svjez else None
+    if did is not None:
+        return did
+    mapa = {}
     for d in get_devices():
-        if norm_reg(d.get("Name", "")) == target:
-            return d.get("Id")
-    return None
+        k = norm_reg(d.get("Name", ""))
+        if k and k not in mapa:
+            mapa[k] = d.get("Id")
+    with _dev_lock:
+        _dev_kes["mapa"], _dev_kes["ts"] = mapa, time.time()
+    return mapa.get(target)
 
 
-def putanja_za_reg(reg, sati=6):
-    """Ruta vozila (po registraciji) za zadnjih 'sati' sati.
+def putanja_za_reg(reg, sati=6, frm=None, to=None):
+    """Ruta vozila (po registraciji) za zadnjih 'sati' sati — ili, ako je zadan `frm`
+    (aware datetime), točno za [frm, to] (to = sada ako nije zadan). Apsolutni raspon
+    treba za stare tjedne (npr. 16.–22.11.), koje „zadnjih N sati" uz granicu od 14 dana
+    ne može dohvatiti (Flota OS, kvar 09.12.2026.).
     Vraća {reg, id, od, do, tocke:[…]} ili baca MobilisisError. 'tocke' su
     prazne ako Mobilisis nema zapisa za taj period."""
     did = id_za_reg(reg)
     if did is None:
         raise MobilisisError(f"Nepoznata registracija: {reg}")
-    to = datetime.now(timezone.utc)
-    frm = to - timedelta(hours=float(sati))
+    sad = datetime.now(timezone.utc)
+    if frm is not None:
+        to = min(to or sad, sad)
+    else:
+        to = sad
+        frm = to - timedelta(hours=float(sati))
     tocke = get_history(did, frm, to)
     return {"reg": reg, "id": did, "od": _iso_utc(frm), "do": _iso_utc(to),
             "tocke": tocke}
