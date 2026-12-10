@@ -479,11 +479,16 @@ def _servis_prag(tip: str | None) -> int:
     return 45000      # tegljači (serija 75k = ručna iznimka)
 
 
-def _plus_12m(d: date) -> date:
-    try:
-        return d.replace(year=d.year + 1)
-    except ValueError:  # 29.2.
-        return d.replace(year=d.year + 1, day=28)
+_INT_MJ = 12  # zadani vremenski interval servisa (mjeseci)
+
+
+def _plus_mj(d: date, mj: int) -> date:
+    """Datum + mj mjeseci (dan se skrati na zadnji dan mjeseca kad ga nema, npr. 31.1. + 1 = 28.2.)."""
+    import calendar
+    m0 = d.month - 1 + mj
+    god, mjesec = d.year + m0 // 12, m0 % 12 + 1
+    dan = min(d.day, calendar.monthrange(god, mjesec)[1])
+    return date(god, mjesec, dan)
 
 
 _KM_USKORO = 3000  # km: koliko prije praga se pali "uskoro"
@@ -513,8 +518,9 @@ def _status_km(km_preostalo: int | None) -> str:
 def _servis_info(r: RegistarVozila, danas: date) -> dict:
     """Sračunaj servisni status jednog kamiona (vrijeme + km, ukupno = prvi koji istekne)."""
     prag = r.servis_prag_km or _servis_prag(r.tip)
+    int_mj = r.servis_int_mj or _INT_MJ
     zadnji = r.servis_zadnji
-    iduci = _plus_12m(zadnji) if zadnji else None
+    iduci = _plus_mj(zadnji, int_mj) if zadnji else None
     preostalo = (iduci - danas).days if iduci else None
     st_vrijeme = _status_vrijeme(preostalo, zadnji is not None)
 
@@ -534,6 +540,7 @@ def _servis_info(r: RegistarVozila, danas: date) -> dict:
         "gb": r.gb, "reg": r.registracija, "tip": r.tip,
         "servis_zadnji": zadnji.isoformat() if zadnji else None,
         "prag_km": prag,
+        "int_mj": int_mj,
         "iduci_datum": iduci.isoformat() if iduci else None,
         "preostalo_dana": preostalo,
         "status_vrijeme": st_vrijeme,
@@ -636,7 +643,7 @@ def servisi_uredi(
     gb: str, podaci: ServisUpdate,
     korisnik: Korisnik = Depends(voditelj_ili_poslovodja), db: Session = Depends(get_db),
 ):
-    """Ručno postavi datum zadnjeg servisa (i/ili prag km) za kamion."""
+    """Ručno postavi datum zadnjeg servisa i/ili servisni interval (prag km, mjeseci) za kamion."""
     r = db.get(RegistarVozila, gb)
     if r is None:
         r = RegistarVozila(gb=gb)
@@ -645,6 +652,8 @@ def servisi_uredi(
         r.servis_zadnji = podaci.servis_zadnji
     if podaci.servis_prag_km is not None:
         r.servis_prag_km = podaci.servis_prag_km
+    if podaci.servis_int_mj is not None:
+        r.servis_int_mj = podaci.servis_int_mj
     if not r.servis_prag_km:
         r.servis_prag_km = _servis_prag(r.tip)
     r.azurirao_id = korisnik.id
