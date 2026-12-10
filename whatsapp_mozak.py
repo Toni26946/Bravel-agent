@@ -14,6 +14,11 @@
 #  (web_api.py) — dopušteno SAMO brojevima koje je mozak preuzeo u zadnjih
 #  7 dana (zapis u /data/wa_mozak.json), pa ključ ne može slati drugima.
 #  Bez MOZAK_WA_KLJUC je sve isključeno (bot radi točno kao prije).
+#
+#  Gumbi (WhatsApp asistent, 10.12.2026.): /api/whatsapp/posalji smije uz tekst
+#  poslati do 3 ponuđena odgovora kao reply-gumbe (id „mozak_1…3"). Klik na takav
+#  gumb vraća se mozgu kao obična tekstualna poruka s tekstom gumba. Gumbi ostalih
+#  tokova bota (paljenje, prikolica, računi) mozak ne dira.
 # ===================================================================
 import json
 import os
@@ -76,12 +81,62 @@ def dozvoljen(broj):
     return bool(t) and time.time() - t < _TRAJANJE
 
 
+GUMB_PREFIKS = "mozak_"
+MAX_GUMBA = 3
+MAX_GUMB_ZNAKOVA = 20   # Meta: naslov reply-gumba najviše 20 znakova
+MAX_TIJELO = 1024       # Meta: tijelo interaktivne poruke najviše 1024 znaka
+
+
+def je_gumb_mozga(msg):
+    """Je li poruka klik na gumb koji je poslao mozak (id „mozak_…")."""
+    if msg.get("type") != "interactive":
+        return False
+    br = (msg.get("interactive") or {}).get("button_reply") or {}
+    return str(br.get("id") or "").startswith(GUMB_PREFIKS)
+
+
+def provjeri_gumbe(gumbi):
+    """Vrati (lista_naslova, None) ili (None, greška). Prazno/None → ([], None)."""
+    if gumbi in (None, "", []):
+        return [], None
+    if not isinstance(gumbi, list):
+        return None, "gumbi moraju biti lista tekstova."
+    naslovi = [" ".join(str(g or "").split()) for g in gumbi]
+    if len(naslovi) > MAX_GUMBA:
+        return None, f"Najviše {MAX_GUMBA} gumba."
+    if any(not n for n in naslovi):
+        return None, "Gumb ne smije biti prazan."
+    if any(len(n) > MAX_GUMB_ZNAKOVA for n in naslovi):
+        return None, f"Tekst gumba najviše {MAX_GUMB_ZNAKOVA} znakova."
+    if len({n.lower() for n in naslovi}) != len(naslovi):
+        return None, "Gumbi moraju biti različiti."
+    return naslovi, None
+
+
+def posalji_s_gumbima(broj, tekst, naslovi, slika=None):
+    """Pošalji tekst s reply-gumbima (i slikom kao zaglavljem). Predug tekst ide prvo
+    kao obična poruka, a gumbi odmah iza nje (tijelo interaktivne poruke max 1024)."""
+    import whatsapp
+    gumbi = [(f"{GUMB_PREFIKS}{i}", n) for i, n in enumerate(naslovi, 1)]
+    tijelo = tekst
+    if len(tekst) > MAX_TIJELO:
+        res = whatsapp.send_text(broj, tekst)
+        if not res.get("ok"):
+            return res
+        tijelo = "👇"
+    return whatsapp.send_buttons(broj, tijelo, gumbi, header_image=slika)
+
+
 def _tekst_i_slika(msg):
     """(tekst, media_id) — tekst poruke, ili slika (s opisom ili bez). Mozak sam odluči:
     slike od NEPOZNATIH brojeva vrati (preuzeto=False) pa idu kao i dosad."""
     tip = msg.get("type")
     if tip == "text":
         return ((msg.get("text") or {}).get("body") or "").strip(), None
+    if je_gumb_mozga(msg):
+        # klik na gumb koji je poslao mozak → mozgu kao obična poruka s tekstom gumba
+        br = (msg.get("interactive") or {}).get("button_reply") or {}
+        return str(br.get("title") or "").strip(), None
     if tip in ("image", "document", "video"):
         m = msg.get(tip) or {}
         if tip == "document" and not str(m.get("mime_type") or "").startswith(("image/", "video/")):
