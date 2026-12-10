@@ -6,8 +6,8 @@ import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import { MobFilteri } from '../mobilno'
 
-// Pregled servisa po kamionu: zadnji servis, idući (zadnji + 12 mj), preostalo dana.
-// Faza 1 = vremenski uvjet; km uvjet dolazi kasnije (iz Mobilisisa).
+// Pregled servisa po kamionu: zadnji servis, idući (zadnji + interval u mj), preostalo dana i km.
+// Servisni interval (km i mjeseci) podešava se po kamionu gumbom ⚙️ Interval.
 export default function Servisi() {
   const { t } = useT()
   const [d, setD] = useState(null)
@@ -97,6 +97,24 @@ function ServisRed({ x, onGotovo }) {
   const [uredi, setUredi] = useState(false)
   const [datumVal, setDatumVal] = useState(x.servis_zadnji || '')
   const [radi, setRadi] = useState(false)
+  // Uređivanje servisnog intervala (km + mjeseci)
+  const [int, setInt] = useState(false)
+  const [kmVal, setKmVal] = useState('')
+  const [mjVal, setMjVal] = useState('')
+  const [intGreska, setIntGreska] = useState('')
+
+  const otvoriInterval = () => {
+    setKmVal(String(x.prag_km || '')); setMjVal(String(x.int_mj || 12)); setIntGreska(''); setUredi(false); setInt(true)
+  }
+
+  const spremiInterval = async () => {
+    const km = parseInt(String(kmVal).replace(/[.\s]/g, ''), 10)
+    const mj = parseInt(mjVal, 10)
+    if (!(km >= 1000 && km <= 500000) || !(mj >= 1 && mj <= 60)) { setIntGreska(t('servisi.intGreska')); return }
+    setRadi(true)
+    try { await api.servisiUredi(x.gb, { servis_prag_km: km, servis_int_mj: mj }); setInt(false); onGotovo() }
+    catch (e) { setIntGreska(e.message || t('servisi.intGreska')) } finally { setRadi(false) }
+  }
 
   const spremi = async () => {
     if (!datumVal) return
@@ -119,7 +137,7 @@ function ServisRed({ x, onGotovo }) {
           🛣️ {t('servisi.km')}: {kmTekst(t, x)}
         </div>
         <div className="meta" style={{ fontSize: 11.5, opacity: .8 }}>
-          {t('servisi.prag')}: {(x.prag_km / 1000)} 000 km / 12 {t('servisi.mj')}
+          {t('servisi.prag')}: {kmBroj(x.prag_km)} km / {x.int_mj || 12} {t('servisi.mj')}
         </div>
         {uredi && (
           <div className="btn-red" style={{ marginTop: 6 }}>
@@ -129,11 +147,33 @@ function ServisRed({ x, onGotovo }) {
             <button className="btn sekund mali" onClick={() => setUredi(false)}>{t('common.odustani')}</button>
           </div>
         )}
+        {int && (
+          <div className="btn-red" style={{ marginTop: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label className="meta" style={{ display: 'flex', flexDirection: 'column' }}>
+              {t('servisi.intKm')}
+              <input type="number" inputMode="numeric" min="1000" max="500000" step="1000" className="pretraga-input"
+                style={{ maxWidth: 130, marginBottom: 0 }} value={kmVal} onChange={(e) => setKmVal(e.target.value)} />
+            </label>
+            <label className="meta" style={{ display: 'flex', flexDirection: 'column' }}>
+              {t('servisi.intMj')}
+              <input type="number" inputMode="numeric" min="1" max="60" className="pretraga-input"
+                style={{ maxWidth: 80, marginBottom: 0 }} value={mjVal} onChange={(e) => setMjVal(e.target.value)} />
+            </label>
+            <button className="btn mali" style={{ flex: '0 0 auto' }} disabled={radi} onClick={spremiInterval}>{radi ? '…' : t('common.spremi')}</button>
+            <button className="btn sekund mali" style={{ flex: '0 0 auto' }} onClick={() => setInt(false)}>{t('common.odustani')}</button>
+            {intGreska && <div className="greska" style={{ width: '100%' }}>{intGreska}</div>}
+          </div>
+        )}
       </div>
-      {!uredi && (
-        <button className="btn sekund mali" onClick={() => { setDatumVal(x.servis_zadnji || ''); setUredi(true) }}>
-          ✏️ {t('servisi.obavljen')}
-        </button>
+      {!uredi && !int && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <button className="btn sekund mali" onClick={() => { setDatumVal(x.servis_zadnji || ''); setInt(false); setUredi(true) }}>
+            ✏️ {t('servisi.obavljen')}
+          </button>
+          <button className="btn sekund mali" onClick={otvoriInterval}>
+            ⚙️ {t('servisi.interval')}
+          </button>
+        </div>
       )}
     </div>
   )

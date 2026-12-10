@@ -47,6 +47,7 @@ _STUPCI = [
     ("registar_vozila", "podsjetnik_zadnji", "DATE"),
     ("registar_vozila", "servis_zadnji", "DATE"),
     ("registar_vozila", "servis_prag_km", "INTEGER"),
+    ("registar_vozila", "servis_int_mj", "INTEGER"),
     ("zaduzenja", "vozac", "VARCHAR(120)"),
     ("registar_vozila", "servis_km", "INTEGER"),
     ("registar_vozila", "km_trenutni", "INTEGER"),

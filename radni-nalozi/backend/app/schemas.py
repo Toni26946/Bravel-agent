@@ -255,7 +255,9 @@ class ServisUvozStavka(BaseModel):
 
 class ServisUpdate(BaseModel):
     servis_zadnji: date | None = None
-    servis_prag_km: int | None = None
+    # Servisni interval: km do idućeg servisa i/ili broj mjeseci (zadano 12).
+    servis_prag_km: int | None = Field(default=None, ge=1000, le=500000)
+    servis_int_mj: int | None = Field(default=None, ge=1, le=60)
 
 
 class PregledUpdate(BaseModel):
