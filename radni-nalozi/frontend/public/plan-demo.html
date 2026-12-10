@@ -303,6 +303,8 @@
   .rad-cell .rc-str button.rc-x{flex:0 0 30px;color:var(--crveno)}
   /* 👤 = premjesti nalog drugom radniku iz popisa, bez povlačenja (Veljko 06.12.2026., WhatsApp #570) */
   .rad-cell .rc-str button.rc-rad{flex:0 0 30px}
+  /* „U tijeku": samo ✕ (makni ovog radnika), desno (WhatsApp #675) */
+  .rad-cell .rc-str.rc-str-tijek{justify-content:flex-end}
   /* ＋ = dodaj zadatku još radnika, kao u pogledu Poslovođa (Veljko 09.12.2026., WhatsApp #656) */
   .rad-cell .rc-dod{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--muted)}
   .rad-cell .rc-dod .rc-s{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1715,7 +1717,9 @@
              '<span class="rc-op">'+esc(x.o.naziv)+'</span>'+
              '<span class="chip '+CH[st]+'">'+LBL[st]+'</span>'+
              rcDodHtml(x.o, r.m.id)+
-             (uTijeku?'':'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+T(',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,')+x.o.id+T(',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>')+
+             // „U tijeku": bez strelica i 👤, ali ✕ makne OVOG radnika (kolege rade dalje) — da mu se
+             // može dati sljedeći zadatak (Veljko 10.12.2026., WhatsApp #675).
+             (uTijeku?'<div class="rc-str rc-str-tijek"><button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+',1'+T(')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>'):'<div class="rc-str"><button onclick="PLAN.pomakni(event,'+x.o.id+T(',-1)" title="Pomakni ranije" aria-label="Ranije">◀</button><button onclick="PLAN.pomakni(event,')+x.o.id+T(',1)" title="Pomakni kasnije" aria-label="Kasnije">▶</button>')+
                // ✕ = makni zadatak s OVOG radnika (WhatsApp #389: „ne mogu maknuti nalog od 110 sa Ankudy")
                '<button class="rc-rad" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.drugomRadniku(event,'+x.o.id+','+r.m.id+T(',0)" title="Premjesti drugom radniku" aria-label="Premjesti drugom radniku">👤</button>')+
                '<button class="rc-x" data-ime="'+esc(r.m.ime||'')+'" data-gb="'+esc(x.n.gb||'')+'" onclick="PLAN.makniSRadnika(event,'+x.o.id+','+r.m.id+T(')" title="Makni zadatak s ovog radnika" aria-label="Makni s radnika">✕</button></div>'))+
@@ -2009,10 +2013,16 @@
       _dash_commit(cont, parseInt(card.getAttribute("data-zid"),10)); },
     // ✕ na kartici (Radnici): makni zadatak s OVOG radnika (ostali na zadatku ostaju).
     // Zadatak se ne briše — vraća se u plan bez tog radnika (WhatsApp #389).
-    makniSRadnika:function(e,zid,rid){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
+    makniSRadnika:function(e,zid,rid,uTijeku){ if(e){e.stopPropagation();e.preventDefault();} if(_busy||_drag)return;
       var b=e&&e.currentTarget&&e.currentTarget.getAttribute?e.currentTarget:null;
       var ime=b?(b.getAttribute("data-ime")||""):"", gb=b?(b.getAttribute("data-gb")||""):"";
       if(!window.confirm(T("Maknuti zadatak")+(gb?" GB "+gb:"")+(ime?T(" s radnika ")+ime:"")+T("?\nZadatak ostaje u planu, samo bez ovog radnika."))) return;
+      if(uTijeku){
+        // Radnik je na zadatku „U tijeku": server mu zaustavi mjerač (vrijeme ostaje), kolege rade dalje (#675).
+        var pt=act("/zadatak/"+zid+"/makni-jednog", {radnik_id: rid});
+        if(pt) pt.then(function(){ toast(T("✕ Maknuto")+(ime?" s "+ime:"")); });
+        return;
+      }
       var o=null; nalozi.forEach(function(n){ (n.ops||[]).forEach(function(op){ if(op.id===zid) o=op; }); });
       var ids=(o&&o.mehIds&&o.mehIds.length)?o.mehIds:((o&&o.mehId)?[o.mehId]:[rid]);
       var p=act("/zadatak/"+zid+"/dodijeli", {radnici_ids: ids.filter(function(x){ return x!==rid; })});

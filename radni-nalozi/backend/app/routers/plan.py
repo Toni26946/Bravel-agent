@@ -1766,6 +1766,33 @@ def makni_radnika(zid: int, korisnik: Korisnik = Depends(_samo_vlasnik), db: Ses
     return {"ok": True}
 
 
+@router.post("/zadatak/{zid}/makni-jednog")
+def makni_jednog(zid: int, p: PrijaviRucnoIn, korisnik: Korisnik = Depends(_samo_vlasnik),
+                 db: Session = Depends(get_db)):
+    """Makni JEDNOG radnika sa zadatka i kad je zadatak „U tijeku" (Veljko 10.12.2026.,
+    WhatsApp #675: na GB 437 su dvojica, a jedan više ne radi na njemu pa mu treba dati
+    sljedeći zadatak). Njegov mjerač stane (odrađeno vrijeme ostaje u povijesti), kolege
+    na zadatku rade dalje; ako nitko drugi ne radi, zadatak se pauzira (ostaje u planu)."""
+    from .nalozi import zaustavi_samo_radnike
+    z = _zad(db, zid)
+    m = next((r for r in z.radnici if r.id == p.radnik_id), None)
+    if m is None:
+        raise HTTPException(status_code=404, detail="Mehaničar nije dodijeljen na ovom zadatku")
+    n = z.operacija.nalog
+    zaustavi_samo_radnike(z, [m.id])
+    z.radnici = [r for r in z.radnici if r.id != m.id]
+    if not z.radnici:
+        _zaustavi_mjerac(z)
+        z.ceka_potvrdu = False
+    db.flush()
+    _auto_status_naloga(db, n, korisnik)
+    _log(db, korisnik, "makni",
+         f"Radnik maknut sa zadatka — {m.ime} (GB {_gb(n)})",
+         nalog_id=n.id, zadatak_id=z.id, radnik_id=m.id)
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/zadatak/{zid}/dio-stigao")
 def dio_stigao(zid: int, _: Korisnik = Depends(_samo_vlasnik), db: Session = Depends(get_db)):
     z = _zad(db, zid)
