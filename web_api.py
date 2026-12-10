@@ -563,6 +563,12 @@ def _obradi_wa_event(data):
                     whatsapp_dostava.zapamti_kontakt(frm, ime_po_broju.get(frm))
                 except Exception:
                     pass
+                # kopija u mozak (/razgovori) — fire-and-forget, nikad ne ruši obradu
+                try:
+                    import mozak_kopija
+                    mozak_kopija.dolazna(frm, ime_po_broju.get(frm), m)
+                except Exception:
+                    pass
                 if _on_incoming:
                     # Obrada (vision, SharePoint, slanje) je BLOKIRAJUĆA — u zaseban
                     # thread da ne blokira aiohttp loop i da webhook odmah vrati 200

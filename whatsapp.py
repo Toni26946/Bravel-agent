@@ -123,6 +123,12 @@ def _post(path, payload):
             whatsapp_dostava.zabiljezi_slanje(payload, data)
         except Exception as e:
             print(f"[whatsapp] bilježenje dostave nije uspjelo: {type(e).__name__}", flush=True)
+        # kopija naše poruke u mozak (/razgovori) — fire-and-forget (mozak_kopija.py)
+        try:
+            import mozak_kopija
+            mozak_kopija.odlazna(payload, data)
+        except Exception:
+            pass
     return r.status_code, data
 
 
