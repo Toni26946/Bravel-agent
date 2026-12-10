@@ -210,7 +210,7 @@ export default function NalogDetalj() {
 
       {/* Operacije i zadaci */}
       <div className="sekcija-naslov">{t('nalog.operacijeIZadaci')}</div>
-      <Operacije nalog={n} radnici={radnici} ucitaj={ucitaj} naGresku={setGreska} jeVoditelj={korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'} />
+      <Operacije nalog={n} radnici={radnici} ucitaj={ucitaj} naGresku={setGreska} jeVoditelj={korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'} servis={servis} gb={voziloGb} onServis={ucitajServis} />
 
       {/* 🔩 Predloženi dijelovi + stanje u skladištu — samo ured/poslovođa/skladište (mehaničari ne) */}
       {(jeUrednik || korisnik.uloga === 'skladistar') && (
@@ -527,7 +527,7 @@ function trajanje(sek) {
 }
 
 // --- Operacije i zadaci ------------------------------------------------------
-function Operacije({ nalog, radnici, ucitaj, naGresku, jeVoditelj }) {
+function Operacije({ nalog, radnici, ucitaj, naGresku, jeVoditelj, servis, gb, onServis }) {
   const { t } = useT()
   const [sada, setSada] = useState(Date.now())
   // Otkucaj svake sekunde da se živo mjerenje osvježava.
@@ -557,7 +557,7 @@ function Operacije({ nalog, radnici, ucitaj, naGresku, jeVoditelj }) {
         <div className="op-head"><div>{t('op.operacija')}</div><div>{t('op.radnik')}</div></div>
         {operacije.length === 0 && <div className="op-prazno">{t('op.nemaOperacija')}</div>}
         {operacije.map((op) => (
-          <OperacijaBlok key={op.id} nalog={nalog} op={op} radnici={radnici} wrap={wrap} ucitaj={ucitaj} naGresku={naGresku} sada={sada} jeVoditelj={jeVoditelj} pon={pon} />
+          <OperacijaBlok key={op.id} nalog={nalog} op={op} radnici={radnici} wrap={wrap} ucitaj={ucitaj} naGresku={naGresku} sada={sada} jeVoditelj={jeVoditelj} pon={pon} servis={servis} gb={gb} onServis={onServis} />
         ))}
       </div>
 
@@ -607,7 +607,7 @@ function TekstUredivi({ vrijednost, editable, prikazKlasa, onSpremi }) {
   )
 }
 
-function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVoditelj, pon }) {
+function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVoditelj, pon, servis, gb, onServis }) {
   const { t } = useT()
   const [dodaje, setDodaje] = useState(false)
   // ↶ Poništi (WhatsApp #377): × ne briše odmah nego s odgodom; izmjene pamte staru vrijednost.
@@ -697,6 +697,13 @@ function OperacijaBlok({ nalog, op, radnici, wrap, ucitaj, naGresku, sada, jeVod
           </Fragment>
         )
       })}
+      {/* ⚙️ Interval i uz samu operaciju SERVIS (Veljko 10.12.2026., WhatsApp #676: traži ga
+          ondje gdje gleda servis, ne samo u traci na vrhu naloga). */}
+      {jeVoditelj && servis && gb && (op.kategorija || '').trim().toUpperCase() === 'SERVIS' && (
+        <div className="op2-dodaj op2-servis">
+          <ServisInterval gb={gb} s={servis} onSpremljeno={onServis} />
+        </div>
+      )}
       {dodaje && (
         <div className="op2-dodaj">
           <DodajZadatak nalogId={nalog.id} opId={op.id} naGotovo={() => { setDodaje(false); ucitaj() }} naGresku={naGresku} />
