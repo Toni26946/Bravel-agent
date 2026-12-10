@@ -743,6 +743,7 @@
     "Vraćeno u plan": "Returned to the plan",
     "Zadatak prebačen": "Task moved",
     "Zadatak u tijeku je uvijek prvi": "The task in progress is always first",
+    " — ovaj je prvi na redu nakon njega": " — this one is next in line after it",
     "Zatvoriti ovaj nalog i otvoriti novi pod istim GB?\n\n• ": "Close this work order and open a new one under the same GB?\n\n• ",
     "nastavlja": "continues",
     "ned,pon,uto,sri,čet,pet,sub": "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
@@ -1983,7 +1984,10 @@
       var cont=card.closest(".rad-cells"); if(!cont) return;
       var cells=[].slice.call(cont.querySelectorAll(".rad-cell:not(.prazno):not(.prijedlog)"));
       var i=cells.indexOf(card), j=i+smjer;
-      if(j<0||j>=cells.length||!cells[j].querySelector(".rc-drag")){ toast(smjer<0?T("Već je prvi"):T("Već je zadnji")); return; }
+      if(j<0||j>=cells.length){ toast(smjer<0?T("Već je prvi"):T("Već je zadnji")); return; }
+      // Ispred je zadatak koji radnik upravo radi („U tijeku") — on ostaje prvi, a ova kartica je
+      // prva na redu nakon njega. Prije je pisalo „Već je prvi", što nije bilo točno (WhatsApp #673).
+      if(!cells[j].querySelector(".rc-drag")){ toast(T("Zadatak u tijeku je uvijek prvi")+(smjer<0?T(" — ovaj je prvi na redu nakon njega"):"")); return; }
       // Druga faza (WhatsApp #335): server bi karticu vratio natrag, a strelica „ne bi radila".
       var fa=card.getAttribute("data-faza"), fb=cells[j].getAttribute("data-faza");
       if(fa && fb && fa!==fb){
