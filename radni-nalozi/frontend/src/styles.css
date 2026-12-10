@@ -1496,6 +1496,9 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 
 /* ⚙️ Servisni interval u banneru naloga (WhatsApp #674) */
 .servis-banner .si-red { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-weight: 400; }
+/* ⚙️ Interval uz operaciju SERVIS u nalogu (#676) */
+.op2-servis .si-red { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.op2-servis .btn-red { margin-top: 0 !important; }
 /* Servisna povijest: redak iz radnog naloga je klikabilan (#674) */
 .pr-red.klik { cursor: pointer; }
 .pr-red.klik:hover { background: rgba(37, 99, 235, .06); }
