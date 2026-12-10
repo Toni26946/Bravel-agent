@@ -208,16 +208,20 @@ def download_media(media_id):
     return r2.content, mime.split(";")[0].strip()
 
 
-def send_buttons(to, body, buttons):
+def send_buttons(to, body, buttons, header_image=None):
     """Interaktivna poruka s do 3 reply-gumba. buttons = [(id, naslov), …].
+    header_image = javni HTTPS link slike koja ide iznad teksta (opcionalno).
     Radi samo unutar 24 h prozora (kao i send_text)."""
     btns = [{"type": "reply", "reply": {"id": bid, "title": naslov[:20]}}
             for bid, naslov in buttons[:3]]
+    inter = {"type": "button", "body": {"text": body[:1024]},
+             "action": {"buttons": btns}}
+    if header_image:
+        inter["header"] = {"type": "image", "image": {"link": str(header_image)}}
     status, data = _post(
         f"{_phone_id()}/messages",
         {"messaging_product": "whatsapp", "to": str(to), "type": "interactive",
-         "interactive": {"type": "button", "body": {"text": body[:1024]},
-                         "action": {"buttons": btns}}},
+         "interactive": inter},
     )
     ok = status == 200 and isinstance(data, dict) and "messages" in data
     if not ok:

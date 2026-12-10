@@ -746,6 +746,8 @@ def _tekst_poruke(msg):
     if tip == "interactive":
         inter = msg.get("interactive") or {}
         br = inter.get("button_reply") or {}
+        if str(br.get("id") or "").startswith("mozak_"):
+            return None, False      # gumb koji je poslao mozak (whatsapp_mozak) — nije odgovor o prikolici
         if br.get("id") == "prikolica_koord":
             return "__koord__", True
         if br.get("id") == "prikolica_tocno":
