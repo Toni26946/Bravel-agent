@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import Layout from '../Layout'
 import { api, medijUrl } from '../api'
 import { useAuth } from '../auth'
@@ -105,6 +105,7 @@ function _norm(s) {
 
 function ServisnaPovijest({ voziloId }) {
   const { t } = useT()
+  const nav = useNavigate()
   const [stavke, setStavke] = useState(null)
   const [greska, setGreska] = useState('')
   const [q, setQ] = useState('')
@@ -150,7 +151,10 @@ function ServisnaPovijest({ voziloId }) {
             <div>{t('voz.posao')}</div>
           </div>
           {sortirano.map((s) => (
-            <div className="pr-red" key={s.id}>
+            // Zapis iz radnog naloga → klik otvara taj (stari) nalog, npr. servis i ⚙️ interval (#674).
+            <div className={'pr-red' + (s.nalog_id ? ' klik' : '')} key={s.id}
+              onClick={s.nalog_id ? () => nav(`/nalozi/${s.nalog_id}`) : undefined}
+              title={s.nalog_id ? t('voz.otvoriNalog') : undefined}>
               <div className="pr-datum">{datum(s.datum)}</div>
               <div className="pr-radnik">{s.radnik || '—'}</div>
               <div>
@@ -158,6 +162,7 @@ function ServisnaPovijest({ voziloId }) {
                 {s.opis && <span className="pr-opis">{s.opis}</span>}
                 {!s.operacija && !s.opis && <span className="meta">—</span>}
                 {s.minute ? <span className="pr-min">⏱ {trajanjeMin(s.minute)}</span> : null}
+                {s.nalog_id ? <span className="pr-nalog">📄 {t('voz.otvoriNalog')} ›</span> : null}
               </div>
             </div>
           ))}

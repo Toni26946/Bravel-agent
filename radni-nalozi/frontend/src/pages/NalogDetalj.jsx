@@ -16,6 +16,7 @@ import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import MichelinOznaka from '../MichelinOznaka'
 import PredlozeniDijelovi from '../PredlozeniDijelovi'
+import ServisInterval from '../ServisInterval'
 
 // Dozvoljeni sljedeći statusi po ulozi i trenutnom statusu.
 function ciljeviStatusa(uloga, status) {
@@ -65,10 +66,11 @@ export default function NalogDetalj() {
   }, [])
   // Servisni status vozila (za banner na ekranu i u ispisu).
   const voziloGb = n?.vozilo?.gb
-  useEffect(() => {
+  const ucitajServis = () => {
     if (!voziloGb) { setServis(null); return }
     api.servisVozila(voziloGb).then(setServis).catch(() => setServis(null))
-  }, [voziloGb])
+  }
+  useEffect(ucitajServis, [voziloGb])
   // Periodične provjere (periodički/baždar taho/PP/registracija) — banner + ispis.
   useEffect(() => {
     if (!voziloGb) { setPregled(null); return }
@@ -113,7 +115,7 @@ export default function NalogDetalj() {
 
   const banneri = (
     <>
-      <ServisBanner s={servis} />
+      <ServisBanner s={servis} gb={voziloGb} urednik={korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'} onInterval={ucitajServis} />
       <PreglediBanner v={pregled} />
       {pregled?.michelin?.ugovor != null && (
         <div style={{ margin: '0 0 8px' }}><MichelinOznaka m={pregled.michelin} veliko /></div>
@@ -329,10 +331,14 @@ function servisTekst(t, s) {
   return { status: s.status, kmTxt, vrTxt }
 }
 
-function ServisBanner({ s }) {
+function ServisBanner({ s, gb, urednik, onInterval }) {
   const { t } = useT()
   const info = servisTekst(t, s)
-  if (!info) return null
+  // ⚙️ Interval se mijenja i iz (starog) naloga — voditelj/poslovođa (WhatsApp #674).
+  const interval = (urednik && s && gb) ? <ServisInterval gb={gb} s={s} onSpremljeno={onInterval} /> : null
+  if (!info) {
+    return interval ? <div className="servis-banner ok"><span className="sb-naslov">🛢️ {t('nalog.servis')}</span>{interval}</div> : null
+  }
   const detalji = [info.kmTxt && `🛣️ ${info.kmTxt}`, info.vrTxt && `🗓️ ${info.vrTxt}`].filter(Boolean).join('  ·  ')
 
   if (info.status === 'dospjelo') {
@@ -340,6 +346,7 @@ function ServisBanner({ s }) {
       <div className="servis-banner dospjelo">
         <div className="sb-naslov">⚠️ {t('nalog.servisDospio')}</div>
         <div className="sb-det">{detalji}</div>
+        {interval}
       </div>
     )
   }
@@ -348,6 +355,7 @@ function ServisBanner({ s }) {
       <div className="servis-banner uskoro">
         <div className="sb-naslov">🟡 {t('nalog.servisUskoro')}</div>
         <div className="sb-det">{detalji}</div>
+        {interval}
       </div>
     )
   }
@@ -355,6 +363,7 @@ function ServisBanner({ s }) {
   return (
     <div className="servis-banner ok">
       <span className="sb-naslov">🛢️ {t('nalog.servis')}:</span> {detalji}
+      {interval}
     </div>
   )
 }

@@ -1493,3 +1493,10 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   .mob-filteri-tijelo .chips-red { flex-wrap: wrap; }
   .app.mob-ured .kr-wrap { min-height: calc(100vh - 56px - 62px - env(safe-area-inset-bottom)); }
 }
+
+/* ⚙️ Servisni interval u banneru naloga (WhatsApp #674) */
+.servis-banner .si-red { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; font-weight: 400; }
+/* Servisna povijest: redak iz radnog naloga je klikabilan (#674) */
+.pr-red.klik { cursor: pointer; }
+.pr-red.klik:hover { background: rgba(37, 99, 235, .06); }
+.pr-red .pr-nalog { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 700; color: #2563eb; white-space: nowrap; }

@@ -60,3 +60,13 @@ def test_neispravan_interval_odbijen():
         ServisUpdate(servis_int_mj=0)
     with pytest.raises(ValidationError):
         ServisUpdate(servis_prag_km=50)
+
+
+def test_povijest_rada_vraca_nalog_id():
+    """Servisna povijest vozila nosi nalog_id — klik na redak otvara stari nalog (#674)."""
+    from app.models import PovijestRada
+    from app.schemas import PovijestRadaOut
+    p = PovijestRada(id=1, vozilo_id=1, nalog_id=42, datum=date(2026, 11, 16), operacija="SERVIS", opis="Servis")
+    assert PovijestRadaOut.model_validate(p).nalog_id == 42
+    bez = PovijestRada(id=2, vozilo_id=1, datum=date(2026, 1, 1), opis="uvoz")
+    assert PovijestRadaOut.model_validate(bez).nalog_id is None
