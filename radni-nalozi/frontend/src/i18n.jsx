@@ -401,7 +401,7 @@ const HR = {
   'steta.postaviUkupno': '= zbroj stavki',
   // šifrarnik
   'sif.title': 'Povijest vozila', 'sif.korisnici': 'Radnici', 'sif.vozila': 'Vozila', 'sif.dijelovi': 'Dijelovi',
-  'voz.servisnaPovijest': 'Servisna povijest', 'voz.nemaPovijesti': 'Nema unesene servisne povijesti.',
+  'voz.servisnaPovijest': 'Servisna povijest', 'voz.otvoriNalog': 'Otvori nalog', 'voz.nemaPovijesti': 'Nema unesene servisne povijesti.',
   'voz.filtrirajPovijest': 'Filtriraj (operacija, dio, radnik…)',
   'voz.datum': 'Datum', 'voz.radnik': 'Radnik', 'voz.posao': 'Posao',
   'voz.dodajSliku': 'Dodaj sliku', 'voz.promijeniSliku': 'Promijeni sliku', 'voz.ukloniSliku': 'Ukloni sliku',
@@ -821,7 +821,7 @@ const EN = {
   'steta.dodajStavku': '+ add item', 'steta.nazivStavke': 'Item', 'steta.cijenaStavke': 'Price (€)',
   'steta.postaviUkupno': '= sum of items',
   'sif.title': 'Vehicle history', 'sif.korisnici': 'Workers', 'sif.vozila': 'Vehicles', 'sif.dijelovi': 'Parts',
-  'voz.servisnaPovijest': 'Service history', 'voz.nemaPovijesti': 'No service history yet.',
+  'voz.servisnaPovijest': 'Service history', 'voz.otvoriNalog': 'Open work order', 'voz.nemaPovijesti': 'No service history yet.',
   'voz.filtrirajPovijest': 'Filter (operation, part, mechanic…)',
   'voz.datum': 'Date', 'voz.radnik': 'Mechanic', 'voz.posao': 'Work',
   'voz.dodajSliku': 'Add photo', 'voz.promijeniSliku': 'Change photo', 'voz.ukloniSliku': 'Remove photo',

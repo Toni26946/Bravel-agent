@@ -830,6 +830,7 @@ class ZamjenaDijelaSVozilom(ZamjenaDijelaOut):
 # --- Servisna povijest (uvezena evidencija) ----------------------------------
 class PovijestRadaOut(ORM):
     id: int
+    nalog_id: int | None = None   # nalog iz kojeg je zapis (klik u servisnoj povijesti otvara nalog, #674)
     datum: date
     radnik: str | None = None
     operacija: str | None = None
