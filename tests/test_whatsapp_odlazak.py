@@ -230,6 +230,42 @@ class TestOdlazak(unittest.TestCase):
         self.assertTrue(vr[-1].endswith("/prikapcanje"))
         self.assertEqual(self.postovi, [])
 
+    def test_naknadni_odgovor_nakon_karthicka(self):
+        """Stipo Lujić 10.12.2026.: „Javi Karthicku”, pa 7 min kasnije „DBL 507” — mora se upisati
+        (bez „točno?”), Karthick dobije da samo potvrdi, a tekst poruka ostaje zapisan."""
+        self.izlaz["prikolica"] = None
+        self.regs.update({"323": "DBL507"})
+        self._izadi("465")
+        koord = _odg("prikolica_koord", "Javi Karthicku")
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Stipo", koord))
+        self.assertEqual(self.poslano[-1][0][:2], (KOORD, wo.PREDLOZAK_KOORD))
+        self.assertIn("upiši ovdje", self.tekstovi[-1])
+        # obična poruka i dalje ide dalje (Telegram / ostalo)
+        self.assertFalse(wo.obradi_odgovor(BROJ, "Stipo", _txt("ok hvala")))
+        self.assertFalse(wo.obradi_odgovor(BROJ, "Stipo", _txt("da")))
+        self.assertTrue(wo.obradi_odgovor(BROJ, "Stipo", _txt("DBL 507")))
+        self.assertEqual(self._upisi(), [("prikaceno", "323", None)])
+        self.assertIn("Karthick potvrdi", self.postovi[-1][1]["napomena"])
+        self.assertIn("323", self.tekstovi[-1])
+        vr = [p["text"] for p in self.poslano[-1][1]["components"][0]["parameters"]]
+        self.assertEqual(self.poslano[-1][0][0], KOORD)
+        self.assertIn("UPDATE", vr[4])
+        self.assertIn("GB323", vr[4])
+        self.assertIsNone(wo._dohvati_upit(BROJ))                       # riješeno → zatvoreno
+        zapis = wo.poruke("465")
+        self.assertEqual([(p["tekst"], p["ishod"]) for p in reversed(zapis)],
+                         [("__koord__", "odgovor"), ("ok hvala", "nije_odgovor"),
+                          ("da", "nije_odgovor"), ("DBL 507", "odgovor")])
+        self.assertNotIn("broj", zapis[0])
+
+    def test_nakon_karthicka_sat_vremena(self):
+        self._izadi()
+        wo.obradi_odgovor(BROJ, "Ivan", _odg("prikolica_koord", "Javi Karthicku"))
+        with wo._db() as c:
+            c.execute("UPDATE odlazak_upit SET koord_ts=koord_ts-?", (wo.NAKNADNO_S + 60,))
+        self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", _txt("95")))   # prekasno → ide dalje
+        self.assertEqual(self.postovi, [])
+
     def test_bez_prikolice_otkaci_na_parkingu(self):
         self._izadi()
         self.assertTrue(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Bez prikolice")))

@@ -221,7 +221,7 @@ T = {
         "gumb_tocno": "Da, točno",
         "gumb_netocno": "Ne",
         "gumb_koord": "Javi Karthicku",
-        "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Hvala!",
+        "javljeno": "✅ Javio sam Karthicku, on će ispraviti prikolicu u sustavu. Ako znaš broj ili registraciju prikolice, slobodno ih upiši ovdje. Hvala!",
         "svoj_kamion": "{k} je tvoj kamion. Upiši broj ili registraciju PRIKOLICE (npr. 81) ili „bez prikolice”.",
         "nije_upisano": "⚠️ Prikolicu {p} nisam uspio zabilježiti (možda broj ne postoji). "
                         "Provjeri broj i upiši ga ponovno.",
@@ -242,7 +242,7 @@ T = {
         "gumb_tocno": "Yes, correct",
         "gumb_netocno": "No",
         "gumb_koord": "Tell Karthick",
-        "javljeno": "✅ I told Karthick, he will fix the trailer in the system. Thank you!",
+        "javljeno": "✅ I told Karthick, he will fix the trailer in the system. If you know the trailer number or registration, just type it here. Thank you!",
         "svoj_kamion": "{k} is your truck. Type the number or registration of the TRAILER (e.g. 81) or “no trailer”.",
         "nije_upisano": "⚠️ I could not save trailer {p} (maybe the number does not exist). "
                         "Check the number and type it again.",
@@ -264,7 +264,13 @@ _STUPCI = {   # dodani 08.12.2026. (nova verzija) — ALTER na postojećoj tabli
     "ocekivana": "TEXT", "jezik": "TEXT", "poslano": "INTEGER", "zadnje": "REAL",
     "faza": "TEXT", "token": "TEXT", "koord_ime": "TEXT", "koord_tel": "TEXT",
     "predlozena": "TEXT",   # prikolica koju je vozač upisao, čeka „točno?” (faza potvrda)
+    "koord_ts": "REAL",     # kad je javljeno Karthicku (10.12.2026.: upit tada ostaje otvoren još sat)
 }
+
+# Nakon „Javi Karthicku” upit ostaje otvoren još ovoliko: vozač zna naknadno upisati broj ili
+# registraciju (Stipo Lujić 10.12.2026.: „DBL 507” 7 min poslije, pa je završilo na Telegramu).
+NAKNADNO_S = 3600
+_PORUKE_DANA = 60
 
 
 def _init_tablice():
@@ -286,6 +292,23 @@ def _init_tablice():
             )
         """)
         c.execute("CREATE TABLE IF NOT EXISTS odlazak_postavke (kljuc TEXT PRIMARY KEY, vrijednost TEXT)")
+        # Tekst svake dolazne poruke vozača dok mu je provjera prikolice otvorena (10.12.2026.:
+        # prije se nigdje nije bilježilo pa se nije moglo reći što je vozač odgovorio).
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS odlazak_poruke (
+                id     INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts     REAL,
+                broj   TEXT,     -- samo u bazi, nikad u logu
+                gb     TEXT,
+                vozac  TEXT,
+                zona   TEXT,
+                faza   TEXT,     -- faza upita kad je poruka stigla (pitano / ceka_gb / potvrda / koord …)
+                tekst  TEXT,
+                gumb   INTEGER,
+                ishod  TEXT      -- odgovor (obrađeno) | nije_odgovor (poruka ide dalje)
+            )
+        """)
+        c.execute("CREATE INDEX IF NOT EXISTS odlazak_poruke_gb ON odlazak_poruke(gb, ts)")
         postoje = {r[1] for r in c.execute("PRAGMA table_info(odlazak_upit)").fetchall()}
         for ime, tip in _STUPCI.items():
             if ime not in postoje:
@@ -330,10 +353,40 @@ def _dohvati_upit(broj):
         r = c.execute("SELECT * FROM odlazak_upit WHERE broj=?", (broj,)).fetchone()
     if not r:
         return None
-    if time.time() - (r["ts"] or 0) > _upit_valjan_s() or (r["faza"] or "pitano") == "gotovo":
+    sad = time.time()
+    istekao = sad - (r["ts"] or 0) > _upit_valjan_s() or (r["faza"] or "pitano") == "gotovo"
+    if r["faza"] == "koord" and sad - (r["koord_ts"] or r["ts"] or 0) > NAKNADNO_S:
+        istekao = True           # Karthick javljen prije više od sata → vozač više ne odgovara na ovo
+    if istekao:
         _obrisi_upit(broj)
         return None
     return dict(r)
+
+
+def _zapisi_poruku(broj, upit, tekst, gumb, ishod):
+    """Spremi tekst dolazne poruke uz provjeru (ne baca)."""
+    try:
+        sad = time.time()
+        with _db() as c:
+            c.execute("INSERT INTO odlazak_poruke (ts, broj, gb, vozac, zona, faza, tekst, gumb, ishod) "
+                      "VALUES (?,?,?,?,?,?,?,?,?)",
+                      (sad, broj, upit.get("gb"), upit.get("vozac"), upit.get("zona"),
+                       upit.get("faza") or "pitano", str(tekst or "")[:1000], 1 if gumb else 0, ishod))
+            c.execute("DELETE FROM odlazak_poruke WHERE ts < ?", (sad - _PORUKE_DANA * 86400,))
+    except Exception as e:
+        _log(f"GB{upit.get('gb')}: poruka vozača nije spremljena ({type(e).__name__}).")
+
+
+def poruke(gb=None, limit=50):
+    """Zadnje poruke vozača uz provjeru prikolice (najnovije prve), bez brojeva telefona."""
+    with _db() as c:
+        if gb:
+            rows = c.execute("SELECT ts, gb, vozac, zona, faza, tekst, gumb, ishod FROM odlazak_poruke "
+                             "WHERE gb=? ORDER BY ts DESC LIMIT ?", (str(gb), int(limit))).fetchall()
+        else:
+            rows = c.execute("SELECT ts, gb, vozac, zona, faza, tekst, gumb, ishod FROM odlazak_poruke "
+                             "ORDER BY ts DESC LIMIT ?", (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
 
 
 def _upit_po_tokenu(token):
@@ -719,13 +772,16 @@ def _norm(tekst):
     return " ".join(str(tekst or "").lower().split()).strip(" .!")
 
 
-def lici_na_odgovor(frm, tekst, gumb=False):
+def lici_na_odgovor(frm, tekst, gumb=False, faza=None):
     """Upit o prikolici smije „pojesti" SAMO poruku koja liči na odgovor: gumb, garažni broj,
     tablica, „da”/„druga”/„bez prikolice”. Sve ostalo ide dalje normalno (tjedni pregled
-    07.12.2026.). „Da”/„Ne” utipkani dok čeka i upit o PALJENJU pripadaju paljenju."""
+    07.12.2026.). „Da”/„Ne” utipkani dok čeka i upit o PALJENJU pripadaju paljenju.
+    Nakon „Javi Karthicku” (faza koord) vrijedi samo broj ili registracija prikolice."""
     low = _norm(tekst)
     if parse_prikolica(tekst) or _je_tablica(tekst):
         return True
+    if faza == "koord":
+        return False
     if low in _DRUGA or low in _KOORD or low in ("__tocno__", "__netocno__"):
         return True
     if low in _TOCNO:
@@ -774,8 +830,11 @@ def obradi_odgovor(frm, ime, msg):
     if not upit:
         return False
     tekst, gumb = _tekst_poruke(msg)
-    if tekst is None or not lici_na_odgovor(frm, tekst, gumb):
+    if tekst is None or not lici_na_odgovor(frm, tekst, gumb, upit.get("faza")):
+        if tekst is not None:
+            _zapisi_poruku(frm, upit, tekst, gumb, "nije_odgovor")
         return False   # nije odgovor na upit — upit ostaje otvoren, poruka ide dalje
+    _zapisi_poruku(frm, upit, tekst, gumb, "odgovor")
     try:
         _rijesi(frm, upit, tekst)
     except Exception as e:
@@ -806,9 +865,16 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
 
     if low in _KOORD:
         ok = _javi_koordinatoru(upit, "driver says: DIFFERENT trailer, needs check")
-        _obrisi_upit(frm)
+        if ok:   # upit ostaje otvoren još NAKNADNO_S — vozač zna naknadno upisati broj/registraciju
+            _azuriraj(frm, faza="koord", koord_ts=time.time(), predlozena="")
+        else:
+            _obrisi_upit(frm)
         posalji(_t(j, "javljeno") if ok else _t(j, "upisi_gb"))
         return
+
+    # Naknadni odgovor nakon „Javi Karthicku”: upiše se odmah (bez „točno?”), Karthick dobije
+    # obavijest da je vozač javio i da samo potvrdi.
+    naknadno = upit.get("faza") == "koord" or bool(upit.get("koord_ts"))
 
     def pitaj_ponovno(t):
         _azuriraj(frm, faza="ceka_gb", predlozena="")
@@ -831,7 +897,9 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
             pitaj_ponovno(_t(j, "nepoznata_tablica", r=fmt_reg(tekst)))
             return
         zapamti_reg(prikolica, tekst)
-    upisao = bool(prikolica) and not potvrdeno     # broj/registracija iz teksta → prvo „točno?”
+    upisao = bool(prikolica) and not potvrdeno and not naknadno   # broj/registracija iz teksta → prvo „točno?”
+    if naknadno and prikolica:
+        napomena += " — vozač javio nakon „Javi Karthicku”, Karthick potvrdi"
 
     if prikolica and _isti_gb(prikolica, gb):
         posalji(_t(j, "svoj_kamion", k=_vozilo(gb)))
@@ -872,6 +940,9 @@ def _rijesi(frm, upit, tekst, kanal="WhatsApp"):
             except Exception:
                 pass
             posalji(_t(j, "potvrdeno", k=_vozilo(gb), p=_vozilo(prikolica)))
+            if naknadno:
+                _javi_koordinatoru(upit, f"UPDATE: driver wrote “{str(tekst).strip()[:40]}” → "
+                                         f"saved {_fmt_gb(prikolica)} on {_fmt_gb(gb)}, please just confirm")
         else:
             _log(f"GB{gb}: upis prikolice {prikolica} nije uspio.")
             monitoring.warning(f"Odlazak: upis prikolice GB{prikolica} na GB{gb} nije uspio",
