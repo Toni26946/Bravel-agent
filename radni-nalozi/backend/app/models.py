@@ -1333,6 +1333,42 @@ class SpecijalniAlatPosudba(Base):
 
 
 # ---------------------------------------------------------------------------
+# Alat radione — svakodnevni alat s evidencijom popravaka (WhatsApp prijava Veljka #720, 11.12.2026.)
+# ---------------------------------------------------------------------------
+class AlatRadione(Base):
+    """Svakodnevni alat radione (naziv + slika), bez zaduživanja po radniku.
+
+    Uz alat se vodi povijest popravaka (`AlatRadionePopravak`). Alat se NE briše nego
+    se makne s popisa (`aktivan=False`), da povijest popravaka ostane čitljiva."""
+    __tablename__ = "alat_radione"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    naziv: Mapped[str] = mapped_column(String(200))                      # npr. „Kompresor Atlas Copco"
+    napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
+    slika: Mapped[str | None] = mapped_column(String(300), nullable=True)  # /uploads/…
+    aktivan: Mapped[bool] = mapped_column(Boolean, default=True)
+    kreirao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AlatRadionePopravak(Base):
+    """Jedan popravak alata radione: kad je otišao na popravak, što mu je bilo, tko ga
+    popravlja i kad je vraćen ispravan. `vraceno` None = alat je još na popravku."""
+    __tablename__ = "alat_radione_popravci"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alat_id: Mapped[int] = mapped_column(ForeignKey("alat_radione.id"), index=True)
+    poslano: Mapped[date] = mapped_column(Date, default=date.today, index=True)
+    opis: Mapped[str] = mapped_column(Text)                                  # što je alatu bilo
+    serviser: Mapped[str | None] = mapped_column(String(200), nullable=True)  # tko/gdje popravlja
+    vraceno: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sto_napravljeno: Mapped[str | None] = mapped_column(Text, nullable=True)  # upiše se kod povrata
+    upisao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    zatvorio: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+# ---------------------------------------------------------------------------
 # Poveznica za postavljanje lozinke (Toni 04.12.2026., pristup za Darka Jendriša)
 # ---------------------------------------------------------------------------
 class PoveznicaLozinke(Base):

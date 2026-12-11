@@ -4,6 +4,7 @@ import { api, medijUrl } from '../api'
 import { Spinner, Prazno } from '../ui'
 import { useT } from '../i18n'
 import SpecijalniAlat from '../SpecijalniAlat'
+import AlatRadione from '../AlatRadione'
 
 // ALAT RADNIKA — kod svakog radnika se vidi koji je alat zadužio i kada, sa slikom
 // svakog alata (WhatsApp prijava Veljka #490, 30.11.2026.). Kad radnik vrati alat,
@@ -21,7 +22,7 @@ const hrDatum = (s) => {
 const bezKvacica = (s) => String(s || '').toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[̀-ͯ]/g, '')
 // Zadnja odabrana kartica (po radniku / specijalni alat) — samo udobnost, pamti se lokalno.
 const KARTICA_KLJUC = 'alatRadnika.kartica'
-const procitajKarticu = () => { try { return localStorage.getItem(KARTICA_KLJUC) === 'specijalni' ? 'specijalni' : 'radnici' } catch { return 'radnici' } }
+const procitajKarticu = () => { try { const k = localStorage.getItem(KARTICA_KLJUC); return ['specijalni', 'radiona'].includes(k) ? k : 'radnici' } catch { return 'radnici' } }
 const PRAZNO = () => ({ naziv: '', kolicina: 1, datum: danas(), napomena: '', slika: null })
 
 export default function AlatRadnika() {
@@ -36,7 +37,7 @@ export default function AlatRadnika() {
   const [poruka, setPoruka] = useState('')
   const [greska, setGreska] = useState('')
   const [povecana, setPovecana] = useState(null) // slika preko cijelog ekrana
-  const [kartica, setKartica] = useState(procitajKarticu) // 'radnici' | 'specijalni' (#539)
+  const [kartica, setKartica] = useState(procitajKarticu) // 'radnici' | 'specijalni' (#539) | 'radiona' (#720)
   const kameraRef = useRef(null)
   const zamjenaRef = useRef(null)
   const zamjenaId = useRef(null)
@@ -118,6 +119,7 @@ export default function AlatRadnika() {
     <div className="vz-filteri" style={{ marginBottom: 12 }}>
       <button className={'vz-fil' + (kartica === 'radnici' ? ' akt' : '')} onClick={() => promijeniKarticu('radnici')}>{t('SpecijalniAlat.tabRadnici')}</button>
       <button className={'vz-fil' + (kartica === 'specijalni' ? ' akt' : '')} onClick={() => promijeniKarticu('specijalni')}>{t('SpecijalniAlat.tab')}</button>
+      <button className={'vz-fil' + (kartica === 'radiona' ? ' akt' : '')} onClick={() => promijeniKarticu('radiona')}>{t('AlatRadione.tab')}</button>
     </div>
   )
 
@@ -127,6 +129,16 @@ export default function AlatRadnika() {
       <Layout naslov={t('AlatRadnika.naslov')}>
         {kartice}
         <SpecijalniAlat radnici={radnici} />
+      </Layout>
+    )
+  }
+
+  // --- Alat radione (svakodnevni alat + popravci, #720) ----------------------
+  if (!radnikId && kartica === 'radiona') {
+    return (
+      <Layout naslov={t('AlatRadnika.naslov')}>
+        {kartice}
+        <AlatRadione />
       </Layout>
     )
   }
