@@ -30,6 +30,7 @@ import benzinske
 import podrska
 import monitoring
 import whatsapp_dostava
+import whatsapp_pozivi
 
 # ---- Konfiguracija ----
 PORT = 8080
@@ -526,6 +527,17 @@ async def handle_wa_dostava(request):
     return _json({"poruke": rez})
 
 
+async def handle_wa_pozivi_proba(request):
+    """GET /api/whatsapp/pozivi-proba — zadnji zabilježeni događaji poziva (maskirano).
+    Radi samo uz WA_POZIVI_PROBA=1; inače 404."""
+    err = _kljuc_mozga_ili_flote(request)
+    if err is not None:
+        return err
+    if not whatsapp_pozivi.ukljuceno():
+        return web.Response(text="Not found", status=404)
+    return _json({"pozivi": whatsapp_pozivi.zadnji()})
+
+
 def _obradi_wa_event(data):
     """Izvuci dolazne poruke iz Meta payloada i proslijedi ih _on_incoming."""
     if not isinstance(data, dict):
@@ -546,6 +558,13 @@ def _obradi_wa_event(data):
             except Exception as e:
                 neuspjele = []
                 monitoring.warning(f"WhatsApp statusi nisu obrađeni: {e}", source="web_api")
+            # PROBA poziva (WA_POZIVI_PROBA=1): samo bilježi događaje poziva, ništa ne odgovara.
+            try:
+                for p in whatsapp_pozivi.obradi(value):
+                    _log(f"WhatsApp POZIV (proba): {p['dogadaj']} {p['smjer']} {p['od']} "
+                         f"sdp={p['ima_sdp']} kodeki={','.join(p['kodeki'])}")
+            except Exception as e:
+                monitoring.warning(f"WhatsApp proba poziva: {e}", source="web_api")
             for n in neuspjele:
                 _log(f"WhatsApp NIJE isporučeno: {n['opis']} ({n['maska']}): {n['greska']}")
             if any(n.get("kod") == whatsapp_dostava.KOD_24H for n in neuspjele):
@@ -776,6 +795,7 @@ def _run():
         app.router.add_post("/api/whatsapp/slika", handle_wa_slika_mozak)
         app.router.add_get("/api/whatsapp/neisporuceno", handle_wa_neisporuceno)
         app.router.add_get("/api/whatsapp/dostava", handle_wa_dostava)
+        app.router.add_get("/api/whatsapp/pozivi-proba", handle_wa_pozivi_proba)
 
         runner = web.AppRunner(app)
         loop.run_until_complete(runner.setup())
