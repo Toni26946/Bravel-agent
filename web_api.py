@@ -30,6 +30,7 @@ import benzinske
 import podrska
 import monitoring
 import whatsapp_dostava
+import whatsapp_pozivi
 
 # ---- Konfiguracija ----
 PORT = 8080
@@ -526,6 +527,39 @@ async def handle_wa_dostava(request):
     return _json({"poruke": rez})
 
 
+async def handle_wa_pozivi_proba(request):
+    """GET /api/whatsapp/pozivi-proba — zadnji zabilježeni događaji poziva (maskirano).
+    Radi samo uz WA_POZIVI_PROBA=1; inače 404."""
+    err = _kljuc_mozga_ili_flote(request)
+    if err is not None:
+        return err
+    if not whatsapp_pozivi.ukljuceno():
+        return web.Response(text="Not found", status=404)
+    return _json({"pozivi": whatsapp_pozivi.zadnji()})
+
+
+async def handle_wa_poziv_akcija(request):
+    """POST /api/whatsapp/poziv-akcija {call_id, radnja: pre_accept|accept|reject|terminate, sdp?}
+    — Flota OS odgovara na WhatsApp poziv koji je VOZAČ započeo (prevedeni poziv). Samo uz
+    WA_POZIVI_PROBA=1 (inače 404). Odlaznih poziva nema."""
+    # samo Flota (FLOTA_OS_KEY), ne radni-nalozi dispečer
+    if not _API_KEY or request.headers.get("X-Api-Key", "") != _API_KEY:
+        return _json({"error": "Neispravan ključ."}, status=401)
+    if not whatsapp_pozivi.ukljuceno():
+        return web.Response(text="Not found", status=404)
+    try:
+        d = await request.json()
+    except Exception:
+        return _json({"ok": False, "greska": "neispravan JSON"}, status=400)
+    if not isinstance(d, dict):
+        return _json({"ok": False, "greska": "neispravan JSON"}, status=400)
+    loop = asyncio.get_event_loop()
+    rez = await loop.run_in_executor(
+        None, lambda: whatsapp_pozivi.akcija(d.get("call_id"), d.get("radnja"), d.get("sdp")))
+    _log(f"WhatsApp POZIV akcija {d.get('radnja')}: HTTP {rez['status']} ok={rez['ok']}")
+    return _json(rez, status=200 if rez["ok"] else 502 if rez["status"] >= 500 else 400)
+
+
 def _obradi_wa_event(data):
     """Izvuci dolazne poruke iz Meta payloada i proslijedi ih _on_incoming."""
     if not isinstance(data, dict):
@@ -546,6 +580,13 @@ def _obradi_wa_event(data):
             except Exception as e:
                 neuspjele = []
                 monitoring.warning(f"WhatsApp statusi nisu obrađeni: {e}", source="web_api")
+            # Prevedeni pozivi (WA_POZIVI_PROBA=1): događaj poziva bilježi i prosljeđuje Floti.
+            try:
+                for p in whatsapp_pozivi.obradi(value):
+                    _log(f"WhatsApp POZIV (proba): {p['dogadaj']} {p['smjer']} {p['od']} "
+                         f"sdp={p['ima_sdp']} kodeki={','.join(p['kodeki'])}")
+            except Exception as e:
+                monitoring.warning(f"WhatsApp proba poziva: {e}", source="web_api")
             for n in neuspjele:
                 _log(f"WhatsApp NIJE isporučeno: {n['opis']} ({n['maska']}): {n['greska']}")
             if any(n.get("kod") == whatsapp_dostava.KOD_24H for n in neuspjele):
@@ -776,6 +817,8 @@ def _run():
         app.router.add_post("/api/whatsapp/slika", handle_wa_slika_mozak)
         app.router.add_get("/api/whatsapp/neisporuceno", handle_wa_neisporuceno)
         app.router.add_get("/api/whatsapp/dostava", handle_wa_dostava)
+        app.router.add_get("/api/whatsapp/pozivi-proba", handle_wa_pozivi_proba)
+        app.router.add_post("/api/whatsapp/poziv-akcija", handle_wa_poziv_akcija)
 
         runner = web.AppRunner(app)
         loop.run_until_complete(runner.setup())
