@@ -100,3 +100,24 @@ def test_karta_i_prozorcic(monkeypatch):
     assert p["nalozi"][0]["broj"] == "RN-1" and [z["opis"] for z in p["nalozi"][0]["zadaci"]] == ["pločice", "disk"]
     assert p["nalozi"][0]["zadaci"][1]["ceka_dio"] and p["nalozi"][0]["zadaci"][0]["radnici"] == ["Taras"]
     assert p["dijelovi"][0]["naziv"] == "Disk" and p["servis"] is not None
+
+
+def _baza():
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(eng)
+    return sessionmaker(bind=eng)()
+
+
+def test_google_brojac_i_kvota(monkeypatch):
+    """#704: Google pločice se broje po mjesecu; iznad praga nema sesije, bez ključa nema Googlea."""
+    db = _baza()
+    assert k.google_potroseno(db) == 0
+    assert k.google_dodaj(db, 120) == 120 and k.google_dodaj(db, 30) == 150
+    assert k.google_potroseno(db) == 150 and k.google_potroseno(db, "2000-01") == 0
+    monkeypatch.setattr(k.settings, "google_maps_kljuc", "")
+    assert asyncio.run(k.google_sesija(None, db)) == {"greska": "nekonfigurirano"}
+    monkeypatch.setattr(k.settings, "google_maps_kljuc", "x")
+    monkeypatch.setattr(k.settings, "google_plocice_prag", 150)
+    assert asyncio.run(k.google_sesija(None, db))["greska"] == "kvota"
+    r = asyncio.run(k.google_potrosnja(k.GooglePotrosnja(n=99999), None, db))
+    assert r["iskoristeno"] == 5150 and r["preostalo"] == 0

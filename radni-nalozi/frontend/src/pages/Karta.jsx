@@ -77,10 +77,37 @@ export default function Karta() {
     if (mapRef.current || !divRef.current) return
     const m = L.map(divRef.current, { zoomControl: false, tap: true }).setView([45.85, 16.2], 8)
     L.control.zoom({ position: 'bottomright' }).addTo(m)
-    L.tileLayer(PODLOGA, { maxZoom: 19, attribution: 'Tiles © Esri' }).addTo(m)
+    const esri = () => L.tileLayer(PODLOGA, { maxZoom: 19, attribution: 'Tiles © Esri' })
+    let podloga = esri().addTo(m)
     mapRef.current = m
     setTimeout(() => m.invalidateSize(), 200)
-    return () => { m.remove(); mapRef.current = null; markeri.current = {} }
+    // 🗺 Google karta (Veljko #606, Toni 11.12.2026.): sesiju daje server (ključ = fly secret
+    // GOOGLE_MAPS_KLJUC); bez ključa, iznad mjesečnog praga ili kad pločice ne dolaze → ostaje Esri.
+    let ugaseno = false
+    let povuceno = 0
+    api.kartaGoogleSesija().then((gs) => {
+      if (ugaseno || !gs || !gs.session || mapRef.current !== m) return
+      const g = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(gs.session)}&key=${encodeURIComponent(gs.kljuc)}`,
+        { maxZoom: 21, maxNativeZoom: 21, attribution: 'Karta © Google' })
+      g.on('tileload', () => { povuceno += 1 })
+      let greske = 0
+      g.on('tileerror', () => {
+        // potrošena kvota / odbijen ključ: bez ovoga bi karta ostala siva → natrag na Esri
+        if (++greske < 6 || g._zamijenjen || mapRef.current !== m) return
+        g._zamijenjen = true
+        try { m.removeLayer(g); podloga = esri().addTo(m).bringToBack() } catch { /* karta je nestala */ }
+      })
+      m.removeLayer(podloga)
+      podloga = g.addTo(m).bringToBack()
+    }).catch(() => { /* ostaje Esri */ })
+    // potrošnja Google pločica → server (mjesečni prag), svakih 20 s
+    const dojavi = () => {
+      if (!povuceno) return
+      const n = povuceno; povuceno = 0
+      api.kartaGooglePotrosnja(n).catch(() => { povuceno += n })
+    }
+    const id = setInterval(dojavi, 20000)
+    return () => { ugaseno = true; clearInterval(id); dojavi(); m.remove(); mapRef.current = null; markeri.current = {} }
   }, [])
 
   const filtrirana = useMemo(() => {

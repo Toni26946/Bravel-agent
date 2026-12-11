@@ -125,6 +125,11 @@ class Settings(BaseSettings):
     dispecer_zaliha: int = 2
     # Javni URL ovog portala (za poveznice iz pozadinskih zadataka, bez Requesta).
     javni_url: str = "https://bravel-radni-nalozi.fly.dev"
+    # 🗺 Google karta (Veljko #606, Toni odabrao „a” 11.12.2026.): isti ključ kao Flota OS (fly secret
+    # GOOGLE_MAPS_KLJUC). Besplatno je 100.000 pločica mjesečno za obje aplikacije zajedno, pa RN smije
+    # najviše `google_plocice_prag` mjesečno; poslije toga i bez ključa karta je besplatna Esri.
+    google_maps_kljuc: str = ""
+    google_plocice_prag: int = 20000
     # Aplikacija Valjci (vlastita adresa) i tko dobiva WhatsApp kad valjci rade bez upisanog
     # vozila (korisnička imena, zarezom) — Toni 19.11.2026.: Zvonimir Azinović i Dominik Bahal.
     valjci_url: str = "https://bravel-valjci.fly.dev"
