@@ -37,6 +37,7 @@ from .routers import inventura as inventura_router
 from .routers import poveznica_lozinke as poveznica_lozinke_router
 from .routers import nocni_test as nocni_test_router
 from .routers import specijalni_alat as specijalni_alat_router
+from .routers import alat_radione as alat_radione_router
 from .routers import radiona3d as radiona3d_router
 from .routers import cijene as cijene_router
 from .routers import tko_sto_radi as tko_sto_radi_router
@@ -379,6 +380,7 @@ app.include_router(inventura_router.router, prefix="/api")
 app.include_router(poveznica_lozinke_router.router, prefix="/api")
 app.include_router(nocni_test_router.router, prefix="/api")
 app.include_router(specijalni_alat_router.router, prefix="/api")
+app.include_router(alat_radione_router.router, prefix="/api")
 app.include_router(radiona3d_router.router, prefix="/api")
 app.include_router(cijene_router.router, prefix="/api")   # 💶 Nabava → Cijene dijelova (08.12.2026.)
 app.include_router(tko_sto_radi_router.router, prefix="/api")   # 👥 Tko što radi (08.12.2026.)
