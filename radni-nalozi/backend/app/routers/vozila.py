@@ -986,11 +986,15 @@ async def povijest_vozaca(gb: str | None = None, vozac: str | None = None,
     vozac = (vozac or "").strip() or None
     if not gb and not vozac:
         raise HTTPException(status_code=400, detail="Upiši garažni broj ili ime vozača")
-    if gb and db is not None:
+    def _prikolica():   # baza u niti (#705)
         rv = db.get(RegistarVozila, gb) or db.get(RegistarVozila, gb.lstrip("0") or gb)
         if rv is not None and je_prikljucno_vozilo(rv.kategorija):
             return {"gb": gb, "vozac": None, "od": None, "prikolica": True,
                     "razdoblja": _povijest_prikolice(db, gb)}
+        return None
+    if gb and db is not None:
+        if (pr := await run_in_threadpool(_prikolica)) is not None:
+            return pr
     d = await flota.povijest_vozaca(gb=gb, vozac=vozac)
     if d is None:
         raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
@@ -1296,6 +1300,16 @@ def novo_provjera(gb: str, _: Korisnik = Depends(voditelj_ili_poslovodja), db: S
 @router.post("/novo", status_code=201)
 async def novo_vozilo(podaci: NovoVoziloIn, korisnik: Korisnik = Depends(voditelj_ili_poslovodja),
                       db: Session = Depends(get_db)):
+    r = await run_in_threadpool(_novo_vozilo_upis, podaci, korisnik, db)   # baza u niti (#705)
+    rez = await flota.dodaj_vozilo(_za_flotu(r, korisnik.ime or korisnik.korisnicko_ime))
+    u_floti = bool(rez and rez.get("ok"))
+    if u_floti:
+        r.flota_ceka = False
+        await run_in_threadpool(db.commit)
+    return {"gb": r.gb, "u_floti": u_floti}
+
+
+def _novo_vozilo_upis(podaci: NovoVoziloIn, korisnik: Korisnik, db: Session) -> RegistarVozila:
     gb = (podaci.gb or "").strip()
     if not gb or len(gb.split()) != 1:
         raise HTTPException(status_code=400, detail="Garažni broj je samo broj (npr. 498) — opis upiši u „Vozilo”.")
@@ -1320,12 +1334,7 @@ async def novo_vozilo(podaci: NovoVoziloIn, korisnik: Korisnik = Depends(voditel
     db.add(r)
     db.commit()
     _osiguraj_vozila_iz_registra(db)
-    rez = await flota.dodaj_vozilo(_za_flotu(r, korisnik.ime or korisnik.korisnicko_ime))
-    u_floti = bool(rez and rez.get("ok"))
-    if u_floti:
-        r.flota_ceka = False
-        db.commit()
-    return {"gb": gb, "u_floti": u_floti}
+    return r
 
 
 async def _posalji_cekajuce_u_flotu(db: Session, flota_gb: set) -> None:

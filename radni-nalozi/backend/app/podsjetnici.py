@@ -41,6 +41,11 @@ def _rijeseno(r: RegistarVozila) -> bool:
 
 
 async def obradi_spremnost() -> None:
+    # 🐢 #705: baza u niti — u petlji događaja je blokirala sve zahtjeve dok traje
+    await asyncio.to_thread(_obradi_spremnost)
+
+
+def _obradi_spremnost() -> None:
     sada = datetime.now(timezone.utc)
     danas = sada.date()
     granica = sada - timedelta(days=_PROZOR_DANA)

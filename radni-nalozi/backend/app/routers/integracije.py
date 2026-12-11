@@ -11,6 +11,7 @@ import re
 import time
 from datetime import datetime, timezone
 
+from starlette.concurrency import run_in_threadpool
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -218,6 +219,10 @@ async def cjenik_uvoz(datoteka: UploadFile = File(...),
         raise HTTPException(status_code=400, detail=f"Ne mogu pročitati datoteku: {e}")
     if not redovi:
         raise HTTPException(status_code=400, detail="Nijedan artikl s cijenom nije prepoznat.")
+    return await run_in_threadpool(_cjenik_upisi, db, redovi)   # baza u niti (#705)
+
+
+def _cjenik_upisi(db: Session, redovi: list[dict]) -> dict:
     postoji = {c.sifra: c for c in db.query(ArtiklCijena).all()}
     for r in redovi:
         c = postoji.get(r["sifra"])

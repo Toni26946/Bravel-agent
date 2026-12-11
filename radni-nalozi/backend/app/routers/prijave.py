@@ -48,7 +48,8 @@ def dohvati(prijava_id: int, korisnik: Korisnik = Depends(trenutni_korisnik), db
 
 
 @router.post("", response_model=PrijavaOut, status_code=201)
-async def kreiraj(
+# 🐢 #705 (11.12.2026.): sinkrona baza u async ruti je blokirala cijeli RN → ruta radi u niti.
+def kreiraj(
     vozilo_id: int = Form(...),
     opis: str = Form(...),
     hitnost: Hitnost = Form(Hitnost.srednja),
