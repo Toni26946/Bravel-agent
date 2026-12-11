@@ -326,7 +326,9 @@ async def handle_wa_posalji_mozak(request):
     Tijelo {"broj", "tekst", "gumbi"?, "slika"?}; X-Api-Key = MOZAK_WA_KLJUC. Šalje SAMO
     brojevima koje je mozak preuzeo u zadnjih 7 dana (whatsapp_mozak.dozvoljen) — nikome drugome.
     gumbi = do 3 teksta (svaki ≤ 20 znakova) → interaktivni reply-gumbi; klik se vraća mozgu
-    kao obična poruka. slika (samo uz gumbe) = link s mozga, ide kao zaglavlje poruke."""
+    kao obična poruka. slika (samo uz gumbe) = link s mozga, ide kao zaglavlje poruke.
+    Citat (11.12.2026.): "odgovor_na" (wamid) ili "zadatak" (id koji je mozak vratio pri
+    preuzimanju) → poruka ide kao WhatsApp „Odgovori" na tu prijavu. Isto za /slika i /obavijest."""
     import whatsapp
     import whatsapp_mozak
     if not whatsapp_mozak.ukljuceno():
@@ -351,12 +353,14 @@ async def handle_wa_posalji_mozak(request):
         return _json({"ok": False, "error": "Dopuštene su samo slike s mozga."}, status=400)
     if not whatsapp_mozak.dozvoljen(broj):
         return _json({"ok": False, "error": "Taj broj nije prijavio kvar mozgu (7 dana)."}, status=403)
+    citat = whatsapp_mozak.citat_za(broj, body.get("zadatak"), body.get("odgovor_na"))
     loop = asyncio.get_event_loop()
     if naslovi:
         res = await loop.run_in_executor(
-            None, lambda: whatsapp_mozak.posalji_s_gumbima(broj, tekst, naslovi, slika or None))
+            None, lambda: whatsapp_mozak.posalji_s_gumbima(broj, tekst, naslovi, slika or None,
+                                                           reply_to=citat))
     else:
-        res = await loop.run_in_executor(None, lambda: whatsapp.send_text(broj, tekst))
+        res = await loop.run_in_executor(None, lambda: whatsapp.send_text(broj, tekst, reply_to=citat))
     if res.get("ok"):
         return _json({"ok": True})
     return _json({"ok": False, "error": whatsapp.opisi_gresku(res)}, status=502)
@@ -389,12 +393,15 @@ async def handle_wa_slika_mozak(request):
         return _json({"ok": False, "error": greska}, status=400)
     if not whatsapp_mozak.dozvoljen(broj):
         return _json({"ok": False, "error": "Taj broj nije prijavio kvar mozgu (7 dana)."}, status=403)
+    citat = whatsapp_mozak.citat_za(broj, body.get("zadatak"), body.get("odgovor_na"))
     loop = asyncio.get_event_loop()
     if naslovi:   # slika kao zaglavlje, opis kao tijelo, ispod gumbi
         res = await loop.run_in_executor(
-            None, lambda: whatsapp_mozak.posalji_s_gumbima(broj, opis or "👇", naslovi, url))
+            None, lambda: whatsapp_mozak.posalji_s_gumbima(broj, opis or "👇", naslovi, url,
+                                                           reply_to=citat))
     else:
-        res = await loop.run_in_executor(None, lambda: whatsapp.send_image(broj, url, opis))
+        res = await loop.run_in_executor(None, lambda: whatsapp.send_image(broj, url, opis,
+                                                                           reply_to=citat))
     if res.get("ok"):
         return _json({"ok": True})
     return _json({"ok": False, "error": whatsapp.opisi_gresku(res)}, status=502)
@@ -422,11 +429,13 @@ async def handle_wa_obavijest_mozak(request):
     if not broj or not tekst:
         return _json({"ok": False, "error": "Nedostaje broj ili tekst."}, status=400)
     whatsapp_mozak._zapamti(broj)
+    citat = whatsapp_mozak.citat_za(broj, body.get("zadatak"), body.get("odgovor_na"))
     loop = asyncio.get_event_loop()
     res = await loop.run_in_executor(None, lambda: whatsapp.send_template(
         broj, "poruka_dispecera", "hr",
         components=[{"type": "body", "parameters": [{"type": "text", "text": ime},
-                                                    {"type": "text", "text": tekst}]}]))
+                                                    {"type": "text", "text": tekst}]}],
+        reply_to=citat))
     if res.get("ok"):
         return _json({"ok": True})
     return _json({"ok": False, "error": whatsapp.opisi_gresku(res)}, status=502)

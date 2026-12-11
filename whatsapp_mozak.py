@@ -73,6 +73,51 @@ def _zapamti(broj):
             pass
 
 
+# Citat izvorne poruke (Toni 11.12.2026.): odgovori mozga idu kao WhatsApp „Odgovori"
+# na prijaviteljevu poruku. Bot pamti koju je poruku (wamid) mozak pretvorio u koji
+# zadatak, pa „Riješeno" / pitanje agenta za taj zadatak citira izvornu prijavu.
+_CITATI = "/data/wa_mozak_citati.json" if os.path.isdir("/data") else "wa_mozak_citati.json"
+
+
+def _ucitaj_citate():
+    try:
+        with open(_CITATI, encoding="utf-8") as f:
+            d = json.load(f)
+            return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
+def zapamti_citat(zadatak, broj, wamid):
+    """Zadatak (iz mozga) → izvorna poruka prijavitelja. Ne prepisuje postojeći zapis:
+    prva poruka koja je otvorila zadatak ostaje ona koju „Riješeno" citira."""
+    if not zadatak or not str(wamid or "").startswith("wamid."):
+        return
+    with _lock:
+        d = _ucitaj_citate()
+        sad = time.time()
+        d = {k: v for k, v in d.items() if sad - (v.get("t") or 0) < _TRAJANJE}
+        d.setdefault(str(zadatak), {"broj": _norm(broj), "wamid": str(wamid), "t": sad})
+        try:
+            with open(_CITATI, "w", encoding="utf-8") as f:
+                json.dump(d, f)
+        except Exception:
+            pass
+
+
+def citat_za(broj, zadatak=None, odgovor_na=None):
+    """wamid koji poruka mozga treba citirati: izričit „odgovor_na", inače izvorna poruka
+    zadatka (samo ako je s istog broja). Ništa → None (poruka ide bez citata)."""
+    on = str(odgovor_na or "").strip()
+    if on.startswith("wamid."):
+        return on
+    if zadatak:
+        z = _ucitaj_citate().get(str(zadatak)) or {}
+        if z.get("broj") == _norm(broj) and time.time() - (z.get("t") or 0) < _TRAJANJE:
+            return z.get("wamid")
+    return None
+
+
 def dozvoljen(broj):
     """Smije li mozak (i globalno ugašeno slanje) poslati poruku ovom broju."""
     if not ukljuceno():
@@ -113,18 +158,19 @@ def provjeri_gumbe(gumbi):
     return naslovi, None
 
 
-def posalji_s_gumbima(broj, tekst, naslovi, slika=None):
+def posalji_s_gumbima(broj, tekst, naslovi, slika=None, reply_to=None):
     """Pošalji tekst s reply-gumbima (i slikom kao zaglavljem). Predug tekst ide prvo
     kao obična poruka, a gumbi odmah iza nje (tijelo interaktivne poruke max 1024)."""
     import whatsapp
     gumbi = [(f"{GUMB_PREFIKS}{i}", n) for i, n in enumerate(naslovi, 1)]
     tijelo = tekst
     if len(tekst) > MAX_TIJELO:
-        res = whatsapp.send_text(broj, tekst)
+        res = whatsapp.send_text(broj, tekst, reply_to=reply_to)
         if not res.get("ok"):
             return res
         tijelo = "👇"
-    return whatsapp.send_buttons(broj, tijelo, gumbi, header_image=slika)
+        reply_to = None     # citat je već na tekstu iznad
+    return whatsapp.send_buttons(broj, tijelo, gumbi, header_image=slika, reply_to=reply_to)
 
 
 def _tekst_i_slika(msg):
@@ -195,13 +241,17 @@ def ponudi(frm, ime, msg):
     if not rez.get("preuzeto"):
         return False
     _zapamti(frm)
+    wamid = msg.get("id") or ""
+    if rez.get("zadatak"):
+        zapamti_citat(rez["zadatak"], frm, wamid)
     if media_id and rez.get("zadatak"):
         _posalji_sliku(rez["zadatak"], media_id)
     odgovor = (rez.get("odgovor") or "").strip()
     if odgovor:
+        # „Zaprimljeno" / „Hvala, predano agentu" citira baš poruku na koju odgovara
         try:
             import whatsapp
-            whatsapp.send_text(_norm(frm), odgovor)
+            whatsapp.send_text(_norm(frm), odgovor, reply_to=wamid or None)
         except Exception:
             pass
     return True

@@ -132,6 +132,20 @@ def _post(path, payload):
     return r.status_code, data
 
 
+def _posalji_poruku(payload, reply_to=None):
+    """POST …/messages; uz reply_to (wamid) poruka ide kao WhatsApp ODGOVOR s citatom
+    (context.message_id, kao „Odgovori" u aplikaciji). Ako Meta odbije poruku s citatom
+    (4xx, npr. prestara/nepoznata poruka ili predložak bez podrške), pošalje se ista
+    poruka bez citata — odbijena poruka nije isporučena, pa nema duplikata."""
+    put = f"{_phone_id()}/messages"
+    rt = str(reply_to or "").strip()
+    if rt:
+        status, data = _post(put, {**payload, "context": {"message_id": rt}})
+        if not (400 <= int(status or 0) < 500):
+            return status, data
+    return _post(put, payload)
+
+
 def register(pin):
     """Registriraj broj na Cloud API (postavlja i dvokoračni PIN ako ga nema).
     Vrati {ok, status, data}. Meta na uspjeh vraća {"success": true}."""
@@ -147,16 +161,16 @@ def register(pin):
     return {"ok": ok, "status": status, "data": data}
 
 
-def send_template(to, name, lang_code="en_US", components=None):
+def send_template(to, name, lang_code="en_US", components=None, reply_to=None):
     """Pošalji predložak (jedini dopušten za prvi kontakt / izvan 24 h prozora).
-    `components` (opcionalno) = lista Graph 'components' za varijable predloška."""
+    `components` (opcionalno) = lista Graph 'components' za varijable predloška.
+    reply_to = wamid poruke koju citira (ako Meta odbije citat, ide bez njega)."""
     tmpl = {"name": name, "language": {"code": lang_code}}
     if components:
         tmpl["components"] = components
-    status, data = _post(
-        f"{_phone_id()}/messages",
+    status, data = _posalji_poruku(
         {"messaging_product": "whatsapp", "to": str(to), "type": "template", "template": tmpl},
-    )
+        reply_to)
     ok = status == 200 and isinstance(data, dict) and "messages" in data
     if not ok:
         monitoring.warning(f"WhatsApp send_template nije uspio: HTTP {status} {data}",
@@ -164,14 +178,14 @@ def send_template(to, name, lang_code="en_US", components=None):
     return {"ok": ok, "status": status, "data": data}
 
 
-def send_text(to, text):
+def send_text(to, text, reply_to=None):
     """Pošalji običnu tekstualnu poruku. RADI SAMO unutar 24 h otkako je
-    korisnik zadnji pisao; inače Meta vrati grešku (tad ide send_template)."""
-    status, data = _post(
-        f"{_phone_id()}/messages",
+    korisnik zadnji pisao; inače Meta vrati grešku (tad ide send_template).
+    reply_to = wamid poruke koju citira (WhatsApp „Odgovori")."""
+    status, data = _posalji_poruku(
         {"messaging_product": "whatsapp", "to": str(to), "type": "text",
          "text": {"body": text}},
-    )
+        reply_to)
     ok = status == 200 and isinstance(data, dict) and "messages" in data
     if not ok:
         monitoring.warning(f"WhatsApp send_text nije uspio: HTTP {status} {data}",
@@ -179,16 +193,15 @@ def send_text(to, text):
     return {"ok": ok, "status": status, "data": data}
 
 
-def send_image(to, link, caption=""):
+def send_image(to, link, caption="", reply_to=None):
     """Pošalji sliku po javnom HTTPS linku (Meta je sama preuzme). Radi samo unutar
     24 h prozora (kao send_text). Koristi mozak za screenshotove prijedloga izmjena."""
     slika = {"link": str(link)}
     if caption:
         slika["caption"] = str(caption)[:1024]
-    status, data = _post(
-        f"{_phone_id()}/messages",
+    status, data = _posalji_poruku(
         {"messaging_product": "whatsapp", "to": str(to), "type": "image", "image": slika},
-    )
+        reply_to)
     ok = status == 200 and isinstance(data, dict) and "messages" in data
     if not ok:
         monitoring.warning(f"WhatsApp send_image nije uspio: HTTP {status} {data}",
@@ -214,7 +227,7 @@ def download_media(media_id):
     return r2.content, mime.split(";")[0].strip()
 
 
-def send_buttons(to, body, buttons, header_image=None):
+def send_buttons(to, body, buttons, header_image=None, reply_to=None):
     """Interaktivna poruka s do 3 reply-gumba. buttons = [(id, naslov), …].
     header_image = javni HTTPS link slike koja ide iznad teksta (opcionalno).
     Radi samo unutar 24 h prozora (kao i send_text)."""
@@ -224,11 +237,10 @@ def send_buttons(to, body, buttons, header_image=None):
              "action": {"buttons": btns}}
     if header_image:
         inter["header"] = {"type": "image", "image": {"link": str(header_image)}}
-    status, data = _post(
-        f"{_phone_id()}/messages",
+    status, data = _posalji_poruku(
         {"messaging_product": "whatsapp", "to": str(to), "type": "interactive",
          "interactive": inter},
-    )
+        reply_to)
     ok = status == 200 and isinstance(data, dict) and "messages" in data
     if not ok:
         monitoring.warning(f"WhatsApp send_buttons nije uspio: HTTP {status} {data}",
