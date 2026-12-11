@@ -39,7 +39,8 @@ class TestWhatsappMozak(unittest.TestCase):
         os.environ.pop("WHATSAPP_DISPECER_BROJEVI", None)
         self.poslano = []
         self.p_send = mock.patch.object(whatsapp, "send_text",
-                                        side_effect=lambda to, t: self.poslano.append((to, t)) or {"ok": True})
+                                        side_effect=lambda to, t, reply_to=None: self.poslano.append((to, t))
+                                        or {"ok": True})
         self.p_send.start()
 
     def tearDown(self):
