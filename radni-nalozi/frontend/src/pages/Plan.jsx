@@ -5,6 +5,7 @@ import { useT } from '../i18n'
 
 // Stranice na koje gumbi iz plave trake Plana smiju voditi (poruka iz iframea).
 const DOPUSTENE_STRANICE = ['/izbornik']
+const NOVI_NALOG_ZA_PRIO = /^\/nalozi\/novi\?gb=[A-Za-z0-9%._-]+&prioritet=1$/
 
 // „Plan radione" — vidljivo SAMO vlasniku (ai_poslovodja). Spojeno na stvarne
 // naloge/operacije/mjerače. Iframe popunjava cijeli prostor sadržaja (bez rubova).
@@ -20,6 +21,8 @@ export default function Plan() {
       if (d && d.tip === 'plan-otvori-nalog' && d.id != null) nav(`/nalozi/${d.id}`)
       // Gumb u plavoj traci Plana (npr. „Tekući radovi", WhatsApp #611) — samo dopuštene stranice.
       if (d && d.tip === 'plan-otvori-stranicu' && DOPUSTENE_STRANICE.includes(d.put)) nav(d.put)
+      // Prioriteti: vozilo bez otvorenog naloga → obrazac „Novi nalog" s tim GB-om (WhatsApp #717).
+      if (d && d.tip === 'plan-otvori-stranicu' && NOVI_NALOG_ZA_PRIO.test(d.put || '')) nav(d.put)
     }
     window.addEventListener('message', naPoruku)
     return () => window.removeEventListener('message', naPoruku)
