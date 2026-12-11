@@ -10,9 +10,12 @@ BEZ profitabilnosti, cijena, tura i financija.
 - Klik na kamion → što na njemu treba napraviti: otvoreni nalozi i zadaci, čeka dio,
   servis po km/datumu.
 """
+import time
 from datetime import date, datetime, timezone
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
 
@@ -20,7 +23,8 @@ from .. import flota
 from ..auth import zahtijevaj_uloge
 from ..config import settings
 from ..database import get_db
-from ..models import Korisnik, Nalog, NarudzbaDio, Operacija, RegistarVozila, StatusNaloga, Uloga, Vozilo
+from ..models import (Korisnik, Nalog, NarudzbaDio, Operacija, Postavka, RegistarVozila, StatusNaloga, Uloga,
+                      Vozilo)
 
 router = APIRouter(prefix="/karta", tags=["karta"])
 radiona = zahtijevaj_uloge(Uloga.voditelj, Uloga.poslovodja, Uloga.skladistar)
@@ -228,3 +232,83 @@ def vozilo(gb: str, _: Korisnik = Depends(radiona), db: Session = Depends(get_db
         "dijelovi": dijelovi,
         "servis": servis,
     }
+
+
+# ---------------------------------------------------------------- 🗺 Google podloga (#606 / #704)
+# Isto kao Flota OS (/api/karta/google-sesija): server napravi sesiju pločica, preglednik vuče
+# https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=…&key=… i svakih 20 s javi koliko je
+# pločica povukao. Iznad mjesečnog praga sesija se više ne daje → karta ostaje na besplatnoj Esri.
+_google_sesija: dict = {}
+
+
+def _kljuc_potrosnje(ym: str | None = None) -> str:
+    return "google_plocice_" + (ym or date.today().strftime("%Y-%m"))
+
+
+def google_potroseno(db: Session, ym: str | None = None) -> int:
+    p = db.get(Postavka, _kljuc_potrosnje(ym))
+    try:
+        return int(p.vrijednost) if p and p.vrijednost else 0
+    except ValueError:
+        return 0
+
+
+def google_dodaj(db: Session, n: int) -> int:
+    k = _kljuc_potrosnje()
+    p = db.get(Postavka, k)
+    if p is None:
+        p = Postavka(kljuc=k, vrijednost="0")
+        db.add(p)
+    try:
+        staro = int(p.vrijednost or 0)
+    except ValueError:
+        staro = 0
+    p.vrijednost = str(staro + n)
+    db.commit()
+    return staro + n
+
+
+class GooglePotrosnja(BaseModel):
+    n: int = 0
+
+
+@router.get("/google-sesija")
+async def google_sesija(_: Korisnik = Depends(radiona), db: Session = Depends(get_db)):
+    """{kljuc, session, iskoristeno, prag} ili {greska: nekonfigurirano|kvota|kljuc|google|veza}."""
+    kljuc = settings.google_maps_kljuc
+    if not kljuc:
+        return {"greska": "nekonfigurirano"}
+    prag = settings.google_plocice_prag
+    potroseno = await run_in_threadpool(google_potroseno, db)
+    stanje = {"iskoristeno": potroseno, "prag": prag}
+    if potroseno >= prag:
+        return {"greska": "kvota", **stanje}
+    sad = time.time()
+    s = _google_sesija.get("roadmap")
+    if s and s["istek"] - sad > 86400:
+        return {"kljuc": kljuc, "session": s["session"], **stanje}
+    tijelo = {"mapType": "roadmap", "language": "hr-HR", "region": "HR", "scale": "scaleFactor1x", "highDpi": True}
+    # Ključ je u Google Cloudu ograničen na adrese portala; ovaj poziv ide sa SERVERA pa Referer šaljemo sami.
+    referer = (settings.javni_url or "https://bravel-radni-nalozi.fly.dev").rstrip("/") + "/"
+    try:
+        async with httpx.AsyncClient(timeout=15) as klijent:
+            r = await klijent.post(f"https://tile.googleapis.com/v1/createSession?key={kljuc}",
+                                   json=tijelo, headers={"Referer": referer})
+        if r.status_code != 200:
+            print(f"[GOOGLE] createSession {r.status_code}", flush=True)
+            return {"greska": "kljuc" if r.status_code in (400, 401, 403) else "google", **stanje}
+        d = r.json()
+        _google_sesija["roadmap"] = {"session": d["session"], "istek": float(d.get("expiry") or sad + 86400 * 13)}
+        return {"kljuc": kljuc, "session": d["session"], **stanje}
+    except Exception as e:  # noqa: BLE001
+        print(f"[GOOGLE] createSession greška: {type(e).__name__}", flush=True)
+        return {"greska": "veza", **stanje}
+
+
+@router.post("/google-potrosnja")
+async def google_potrosnja(z: GooglePotrosnja, _: Korisnik = Depends(radiona), db: Session = Depends(get_db)):
+    """Preglednik javlja koliko je Google pločica povukao od zadnje dojave (najviše 5000 odjednom)."""
+    n = max(0, min(int(z.n or 0), 5000))
+    potroseno = await run_in_threadpool(google_dodaj, db, n) if n else await run_in_threadpool(google_potroseno, db)
+    return {"iskoristeno": potroseno, "prag": settings.google_plocice_prag,
+            "preostalo": max(0, settings.google_plocice_prag - potroseno)}
