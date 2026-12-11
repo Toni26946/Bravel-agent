@@ -49,7 +49,9 @@ def test_prikolica_iz_dnevnika_prikapcanja():
     from sqlalchemy.orm import sessionmaker
     from app.database import Base
     from app.models import DnevnikPrikapcanja, RegistarVozila, VrstaDogadaja
-    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    from sqlalchemy.pool import StaticPool
+    # StaticPool: ruta čita bazu u niti (#705), a memorijski SQLite je inače po niti zaseban
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(eng)
     db = sessionmaker(bind=eng, autoflush=False)()
     db.add(RegistarVozila(gb="81", kategorija="prikolica"))

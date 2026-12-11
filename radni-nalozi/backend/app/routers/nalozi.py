@@ -472,7 +472,8 @@ def posalji_izasli_obavijest(
 
 
 @router.get("/nezaduzena")
-async def nezaduzena_vozila(
+# 🐢 #705 (11.12.2026.): sinkrona baza u async ruti je blokirala cijeli RN → ruta radi u niti.
+def nezaduzena_vozila(
     korisnik: Korisnik = Depends(voditelj_ili_poslovodja), db: Session = Depends(get_db)
 ):
     """Nezadužena vozila — ona kojima je u matičnom popisu RUČNO postavljen status
@@ -620,10 +621,11 @@ async def nalog_lokacija(nalog_id: int, korisnik: Korisnik = Depends(trenutni_ko
                          db: Session = Depends(get_db)):
     """Trenutna lokacija vozila ovog naloga po GPS-u: {lat, lon, udaljenost_m, mjesto}.
     `mjesto` je naziv mjesta (reverse-geocode); prazno ako nema svježe pozicije."""
-    _dohvati_ovlasten(db, nalog_id, korisnik)   # provjera ovlasti (baci ako nema pristup)
-    n = db.get(Nalog, nalog_id)
-    gb = n.vozilo.gb if (n and n.vozilo) else None
-    return await flota.lokacija_vozila(gb)
+    def _gb():   # baza u niti (#705) — ne blokira ostale zahtjeve
+        _dohvati_ovlasten(db, nalog_id, korisnik)   # provjera ovlasti (baci ako nema pristup)
+        n = db.get(Nalog, nalog_id)
+        return n.vozilo.gb if (n and n.vozilo) else None
+    return await flota.lokacija_vozila(await run_in_threadpool(_gb))
 
 
 def _spoji_operacije(db: Session, nalog: Nalog, operacije) -> list[Zadatak]:
