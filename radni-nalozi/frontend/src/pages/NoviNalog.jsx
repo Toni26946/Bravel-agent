@@ -13,6 +13,10 @@ export default function NoviNalog() {
   const { t } = useT()
   const [params] = useSearchParams()
   const prijavaId = params.get('prijava')
+  // Iz Plana → Prioriteti (vozilo bez otvorenog naloga, WhatsApp #717): GB je predpopunjen,
+  // a spremljeni nalog ide na kraj liste prioriteta pa se vraća u Plan.
+  const gbIzUrl = params.get('gb')
+  const uPrioritete = params.get('prioritet') === '1'
 
   const [vozila, setVozila] = useState([])
   const [voditelji, setVoditelji] = useState([])
@@ -84,6 +88,13 @@ export default function NoviNalog() {
     }).catch(() => {})
   }, [prijavaId, vozila])
 
+  // Predpopuni GB iz poveznice (?gb=…)
+  useEffect(() => {
+    if (!gbIzUrl || prijavaId || vozila.length === 0) return
+    const v = vozila.find((x) => x.gb.toLowerCase() === gbIzUrl.trim().toLowerCase())
+    if (v) { setVozilo(v); setGb(v.gb) } else setGb(gbIzUrl)
+  }, [gbIzUrl, prijavaId, vozila])
+
   const pronadji = () => {
     setGbGreska('')
     const trazeni = gb.trim().toLowerCase()
@@ -130,6 +141,13 @@ export default function NoviNalog() {
         prijava_id: prijavaId ? Number(prijavaId) : null,
         operacije: cisteOperacije,
       })
+      if (uPrioritete) {
+        try {
+          await api.planPrioDodaj(r.nalog.id)
+          nav('/plan', { replace: true })
+          return
+        } catch { /* bez prava na prioritete → samo otvori nalog */ }
+      }
       nav(`/nalozi/${r.nalog.id}${r.spojeno ? '?spojeno=1' : ''}`, { replace: true })
     } catch (err) {
       setGreska(err.message); setRadi(false)

@@ -255,6 +255,7 @@ export const api = {
 
   // Moja radiona (radnik vidi svoje operacije iz plana)
   planMoje: () => zahtjev('/plan/moje'),
+  planPrioDodaj: (nalogId) => zahtjev('/plan/prioriteti/dodaj', { method: 'POST', body: { nalog_id: nalogId } }),
   // Dodjela radnika na zadatak — isto kao u Planu (bez mjerača; WhatsApp #601).
   planDodijeli: (zid, radniciIds) => zahtjev(`/plan/zadatak/${zid}/dodijeli`, { method: 'POST', body: { radnici_ids: radniciIds } }),
   planPotvrdi: (zid) => zahtjev(`/plan/zadatak/${zid}/potvrdi`, { method: 'POST' }),

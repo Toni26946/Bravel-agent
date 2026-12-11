@@ -979,16 +979,16 @@
   function prikT(k,zam){ var j=JEZIK; var s=(PRIK_T[j]||PRIK_T.hr)[k]||PRIK_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.replace("{"+z+"}",zam[z]); }); return s; }
   // Prioriteti: kompozicija (kamion + prikolica) i 🔴 Hitno (Toni 08.12.2026.) — svi jezici aplikacije.
   var PRIO_T = {
-    hr:{hit:"Hitno",max:"Najviše {n} hitne kompozicije — makni jednu",par:"Uz GB {gb} dodana je i njegova prikolica GB {par}",bez:"Prikolica GB {par} nema otvoren nalog — nije dodana",makni:"Maknuti s liste i GB {par} iz iste kompozicije?",uz:"🔗 uz GB {gb}",hint:"🔴 Hitno = hitna kompozicija (kamion + prikolica zajedno), najviše {n}, uvijek na vrhu liste. Kad dodaš kamion, odmah ispod njega dođe i njegova prikolica."},
-    en:{hit:"Urgent",max:"At most {n} urgent combinations — remove one",par:"Trailer GB {par} was added together with GB {gb}",bez:"Trailer GB {par} has no open work order — not added",makni:"Also remove GB {par} from the same combination?",uz:"🔗 with GB {gb}",hint:"🔴 Urgent = urgent combination (truck + trailer together), at most {n}, always on top. When you add a truck, its trailer is added right below it."},
-    hi:{hit:"अति आवश्यक",max:"अधिकतम {n} अति आवश्यक कॉम्बिनेशन — एक हटाएँ",par:"GB {gb} के साथ ट्रेलर GB {par} भी जोड़ा गया",bez:"ट्रेलर GB {par} का कोई खुला वर्क ऑर्डर नहीं — नहीं जोड़ा गया",makni:"उसी कॉम्बिनेशन से GB {par} भी हटाएँ?",uz:"🔗 GB {gb} के साथ",hint:"🔴 अति आवश्यक = ट्रक + ट्रेलर एक साथ, अधिकतम {n}, हमेशा ऊपर। ट्रक जोड़ने पर उसका ट्रेलर ठीक नीचे जुड़ जाता है।"},
-    pa:{hit:"ਜ਼ਰੂਰੀ",max:"ਵੱਧ ਤੋਂ ਵੱਧ {n} ਜ਼ਰੂਰੀ ਕੰਬੀਨੇਸ਼ਨ — ਇੱਕ ਹਟਾਓ",par:"GB {gb} ਨਾਲ ਟ੍ਰੇਲਰ GB {par} ਵੀ ਜੋੜਿਆ ਗਿਆ",bez:"ਟ੍ਰੇਲਰ GB {par} ਦਾ ਕੋਈ ਖੁੱਲ੍ਹਾ ਵਰਕ ਆਰਡਰ ਨਹੀਂ — ਨਹੀਂ ਜੋੜਿਆ",makni:"ਉਸੇ ਕੰਬੀਨੇਸ਼ਨ ਤੋਂ GB {par} ਵੀ ਹਟਾਓ?",uz:"🔗 GB {gb} ਨਾਲ",hint:"🔴 ਜ਼ਰੂਰੀ = ਟਰੱਕ + ਟ੍ਰੇਲਰ ਇਕੱਠੇ, ਵੱਧ ਤੋਂ ਵੱਧ {n}, ਹਮੇਸ਼ਾ ਉੱਪਰ। ਟਰੱਕ ਜੋੜਨ ਤੇ ਉਸਦਾ ਟ੍ਰੇਲਰ ਹੇਠਾਂ ਜੁੜ ਜਾਂਦਾ ਹੈ।"},
-    ne:{hit:"अत्यावश्यक",max:"बढीमा {n} अत्यावश्यक कम्बिनेसन — एउटा हटाउनुहोस्",par:"GB {gb} सँगै ट्रेलर GB {par} पनि थपियो",bez:"ट्रेलर GB {par} को खुला वर्क अर्डर छैन — थपिएन",makni:"उही कम्बिनेसनको GB {par} पनि हटाउने?",uz:"🔗 GB {gb} सँग",hint:"🔴 अत्यावश्यक = ट्रक + ट्रेलर सँगै, बढीमा {n}, सधैं माथि। ट्रक थप्दा त्यसको ट्रेलर तल थपिन्छ।"},
-    bn:{hit:"জরুরি",max:"সর্বোচ্চ {n}টি জরুরি কম্বিনেশন — একটি সরান",par:"GB {gb}-এর সাথে ট্রেলার GB {par}-ও যোগ হয়েছে",bez:"ট্রেলার GB {par}-এর কোনো খোলা ওয়ার্ক অর্ডার নেই — যোগ হয়নি",makni:"একই কম্বিনেশনের GB {par}-ও সরাবেন?",uz:"🔗 GB {gb}-এর সাথে",hint:"🔴 জরুরি = ট্রাক + ট্রেলার একসাথে, সর্বোচ্চ {n}, সবসময় উপরে। ট্রাক যোগ করলে তার ট্রেলার ঠিক নিচে যোগ হয়।"},
-    ur:{hit:"فوری",max:"زیادہ سے زیادہ {n} فوری کمبینیشن — ایک ہٹائیں",par:"GB {gb} کے ساتھ ٹریلر GB {par} بھی شامل ہوا",bez:"ٹریلر GB {par} کا کوئی کھلا ورک آرڈر نہیں — شامل نہیں ہوا",makni:"اسی کمبینیشن سے GB {par} بھی ہٹائیں؟",uz:"🔗 GB {gb} کے ساتھ",hint:"🔴 فوری = ٹرک + ٹریلر ایک ساتھ، زیادہ سے زیادہ {n}، ہمیشہ اوپر۔ ٹرک شامل کرنے پر اس کا ٹریلر نیچے شامل ہو جاتا ہے۔"},
-    ar:{hit:"عاجل",max:"الحد الأقصى {n} تركيبات عاجلة — أزل واحدة",par:"تمت إضافة المقطورة GB {par} مع GB {gb}",bez:"المقطورة GB {par} ليس لها أمر عمل مفتوح — لم تُضف",makni:"إزالة GB {par} من نفس التركيبة أيضاً؟",uz:"🔗 مع GB {gb}",hint:"🔴 عاجل = الشاحنة + المقطورة معاً، الحد الأقصى {n}، دائماً في الأعلى. عند إضافة شاحنة تُضاف مقطورتها تحتها مباشرة."},
-    fr:{hit:"Urgent",max:"Au maximum {n} ensembles urgents — retirez-en un",par:"La remorque GB {par} a été ajoutée avec GB {gb}",bez:"La remorque GB {par} n'a pas d'ordre de travail ouvert — non ajoutée",makni:"Retirer aussi GB {par} du même ensemble ?",uz:"🔗 avec GB {gb}",hint:"🔴 Urgent = ensemble urgent (camion + remorque ensemble), au maximum {n}, toujours en haut. Quand vous ajoutez un camion, sa remorque est ajoutée juste en dessous."},
-    tl:{hit:"Apurahan",max:"Hanggang {n} apurahang kombinasyon lang — mag-alis ng isa",par:"Naidagdag din ang trailer GB {par} kasama ng GB {gb}",bez:"Walang bukas na work order ang trailer GB {par} — hindi naidagdag",makni:"Alisin din ang GB {par} mula sa parehong kombinasyon?",uz:"🔗 kasama ng GB {gb}",hint:"🔴 Apurahan = trak + trailer nang magkasama, hanggang {n}, laging nasa itaas. Kapag nagdagdag ka ng trak, ang trailer nito ay idaragdag sa ilalim nito."}
+    hr:{grupa:"Vozila bez otvorenog naloga",novi:"GB {gb} nema otvoren radni nalog. Otvoriti novi nalog? Kad ga spremiš, ide na kraj liste prioriteta.",hit:"Hitno",max:"Najviše {n} hitne kompozicije — makni jednu",par:"Uz GB {gb} dodana je i njegova prikolica GB {par}",bez:"Prikolica GB {par} nema otvoren nalog — nije dodana",makni:"Maknuti s liste i GB {par} iz iste kompozicije?",uz:"🔗 uz GB {gb}",hint:"🔴 Hitno = hitna kompozicija (kamion + prikolica zajedno), najviše {n}, uvijek na vrhu liste. Kad dodaš kamion, odmah ispod njega dođe i njegova prikolica."},
+    en:{grupa:"Vehicles without an open work order",novi:"GB {gb} has no open work order. Open a new work order? Once saved, it goes to the end of the priority list.",hit:"Urgent",max:"At most {n} urgent combinations — remove one",par:"Trailer GB {par} was added together with GB {gb}",bez:"Trailer GB {par} has no open work order — not added",makni:"Also remove GB {par} from the same combination?",uz:"🔗 with GB {gb}",hint:"🔴 Urgent = urgent combination (truck + trailer together), at most {n}, always on top. When you add a truck, its trailer is added right below it."},
+    hi:{grupa:"बिना खुले वर्क ऑर्डर वाले वाहन",novi:"GB {gb} का कोई खुला वर्क ऑर्डर नहीं है। नया वर्क ऑर्डर खोलें? सेव करने पर यह प्राथमिकता सूची के अंत में जुड़ जाएगा।",hit:"अति आवश्यक",max:"अधिकतम {n} अति आवश्यक कॉम्बिनेशन — एक हटाएँ",par:"GB {gb} के साथ ट्रेलर GB {par} भी जोड़ा गया",bez:"ट्रेलर GB {par} का कोई खुला वर्क ऑर्डर नहीं — नहीं जोड़ा गया",makni:"उसी कॉम्बिनेशन से GB {par} भी हटाएँ?",uz:"🔗 GB {gb} के साथ",hint:"🔴 अति आवश्यक = ट्रक + ट्रेलर एक साथ, अधिकतम {n}, हमेशा ऊपर। ट्रक जोड़ने पर उसका ट्रेलर ठीक नीचे जुड़ जाता है।"},
+    pa:{grupa:"ਬਿਨਾਂ ਖੁੱਲ੍ਹੇ ਵਰਕ ਆਰਡਰ ਵਾਲੇ ਵਾਹਨ",novi:"GB {gb} ਦਾ ਕੋਈ ਖੁੱਲ੍ਹਾ ਵਰਕ ਆਰਡਰ ਨਹੀਂ। ਨਵਾਂ ਵਰਕ ਆਰਡਰ ਖੋਲ੍ਹੋ? ਸੇਵ ਕਰਨ ਤੇ ਇਹ ਤਰਜੀਹ ਸੂਚੀ ਦੇ ਅੰਤ ਵਿੱਚ ਜੁੜ ਜਾਵੇਗਾ।",hit:"ਜ਼ਰੂਰੀ",max:"ਵੱਧ ਤੋਂ ਵੱਧ {n} ਜ਼ਰੂਰੀ ਕੰਬੀਨੇਸ਼ਨ — ਇੱਕ ਹਟਾਓ",par:"GB {gb} ਨਾਲ ਟ੍ਰੇਲਰ GB {par} ਵੀ ਜੋੜਿਆ ਗਿਆ",bez:"ਟ੍ਰੇਲਰ GB {par} ਦਾ ਕੋਈ ਖੁੱਲ੍ਹਾ ਵਰਕ ਆਰਡਰ ਨਹੀਂ — ਨਹੀਂ ਜੋੜਿਆ",makni:"ਉਸੇ ਕੰਬੀਨੇਸ਼ਨ ਤੋਂ GB {par} ਵੀ ਹਟਾਓ?",uz:"🔗 GB {gb} ਨਾਲ",hint:"🔴 ਜ਼ਰੂਰੀ = ਟਰੱਕ + ਟ੍ਰੇਲਰ ਇਕੱਠੇ, ਵੱਧ ਤੋਂ ਵੱਧ {n}, ਹਮੇਸ਼ਾ ਉੱਪਰ। ਟਰੱਕ ਜੋੜਨ ਤੇ ਉਸਦਾ ਟ੍ਰੇਲਰ ਹੇਠਾਂ ਜੁੜ ਜਾਂਦਾ ਹੈ।"},
+    ne:{grupa:"खुला वर्क अर्डर नभएका सवारी",novi:"GB {gb} को खुला वर्क अर्डर छैन। नयाँ वर्क अर्डर खोल्ने? सेभ गरेपछि यो प्राथमिकता सूचीको अन्त्यमा थपिन्छ।",hit:"अत्यावश्यक",max:"बढीमा {n} अत्यावश्यक कम्बिनेसन — एउटा हटाउनुहोस्",par:"GB {gb} सँगै ट्रेलर GB {par} पनि थपियो",bez:"ट्रेलर GB {par} को खुला वर्क अर्डर छैन — थपिएन",makni:"उही कम्बिनेसनको GB {par} पनि हटाउने?",uz:"🔗 GB {gb} सँग",hint:"🔴 अत्यावश्यक = ट्रक + ट्रेलर सँगै, बढीमा {n}, सधैं माथि। ट्रक थप्दा त्यसको ट्रेलर तल थपिन्छ।"},
+    bn:{grupa:"খোলা ওয়ার্ক অর্ডার ছাড়া যানবাহন",novi:"GB {gb}-এর কোনো খোলা ওয়ার্ক অর্ডার নেই। নতুন ওয়ার্ক অর্ডার খুলবেন? সেভ করলে এটি অগ্রাধিকার তালিকার শেষে যোগ হবে।",hit:"জরুরি",max:"সর্বোচ্চ {n}টি জরুরি কম্বিনেশন — একটি সরান",par:"GB {gb}-এর সাথে ট্রেলার GB {par}-ও যোগ হয়েছে",bez:"ট্রেলার GB {par}-এর কোনো খোলা ওয়ার্ক অর্ডার নেই — যোগ হয়নি",makni:"একই কম্বিনেশনের GB {par}-ও সরাবেন?",uz:"🔗 GB {gb}-এর সাথে",hint:"🔴 জরুরি = ট্রাক + ট্রেলার একসাথে, সর্বোচ্চ {n}, সবসময় উপরে। ট্রাক যোগ করলে তার ট্রেলার ঠিক নিচে যোগ হয়।"},
+    ur:{grupa:"بغیر کھلے ورک آرڈر والی گاڑیاں",novi:"GB {gb} کا کوئی کھلا ورک آرڈر نہیں۔ نیا ورک آرڈر کھولیں؟ محفوظ کرنے پر یہ ترجیحی فہرست کے آخر میں شامل ہو جائے گا۔",hit:"فوری",max:"زیادہ سے زیادہ {n} فوری کمبینیشن — ایک ہٹائیں",par:"GB {gb} کے ساتھ ٹریلر GB {par} بھی شامل ہوا",bez:"ٹریلر GB {par} کا کوئی کھلا ورک آرڈر نہیں — شامل نہیں ہوا",makni:"اسی کمبینیشن سے GB {par} بھی ہٹائیں؟",uz:"🔗 GB {gb} کے ساتھ",hint:"🔴 فوری = ٹرک + ٹریلر ایک ساتھ، زیادہ سے زیادہ {n}، ہمیشہ اوپر۔ ٹرک شامل کرنے پر اس کا ٹریلر نیچے شامل ہو جاتا ہے۔"},
+    ar:{grupa:"مركبات بدون أمر عمل مفتوح",novi:"GB {gb} ليس له أمر عمل مفتوح. فتح أمر عمل جديد؟ بعد الحفظ يُضاف إلى نهاية قائمة الأولويات.",hit:"عاجل",max:"الحد الأقصى {n} تركيبات عاجلة — أزل واحدة",par:"تمت إضافة المقطورة GB {par} مع GB {gb}",bez:"المقطورة GB {par} ليس لها أمر عمل مفتوح — لم تُضف",makni:"إزالة GB {par} من نفس التركيبة أيضاً؟",uz:"🔗 مع GB {gb}",hint:"🔴 عاجل = الشاحنة + المقطورة معاً، الحد الأقصى {n}، دائماً في الأعلى. عند إضافة شاحنة تُضاف مقطورتها تحتها مباشرة."},
+    fr:{grupa:"Véhicules sans ordre de travail ouvert",novi:"GB {gb} n'a pas d'ordre de travail ouvert. Ouvrir un nouvel ordre ? Une fois enregistré, il est ajouté à la fin de la liste des priorités.",hit:"Urgent",max:"Au maximum {n} ensembles urgents — retirez-en un",par:"La remorque GB {par} a été ajoutée avec GB {gb}",bez:"La remorque GB {par} n'a pas d'ordre de travail ouvert — non ajoutée",makni:"Retirer aussi GB {par} du même ensemble ?",uz:"🔗 avec GB {gb}",hint:"🔴 Urgent = ensemble urgent (camion + remorque ensemble), au maximum {n}, toujours en haut. Quand vous ajoutez un camion, sa remorque est ajoutée juste en dessous."},
+    tl:{grupa:"Mga sasakyang walang bukas na work order",novi:"Walang bukas na work order ang GB {gb}. Magbukas ng bagong work order? Kapag na-save, idadagdag ito sa dulo ng listahan ng priyoridad.",hit:"Apurahan",max:"Hanggang {n} apurahang kombinasyon lang — mag-alis ng isa",par:"Naidagdag din ang trailer GB {par} kasama ng GB {gb}",bez:"Walang bukas na work order ang trailer GB {par} — hindi naidagdag",makni:"Alisin din ang GB {par} mula sa parehong kombinasyon?",uz:"🔗 kasama ng GB {gb}",hint:"🔴 Apurahan = trak + trailer nang magkasama, hanggang {n}, laging nasa itaas. Kapag nagdagdag ka ng trak, ang trailer nito ay idaragdag sa ilalim nito."}
   };
   function prioT(k,zam){ var j=JEZIK; var s=(PRIO_T[j]||PRIO_T.hr)[k]||PRIO_T.hr[k]; Object.keys(zam||{}).forEach(function(z){ s=s.split("{"+z+"}").join(zam[z]); }); return s; }
   // Broj hitnih KOMPOZICIJA (kamion + prikolica = jedna); popis GB-ova po kompoziciji.
@@ -1853,6 +1853,25 @@
     var m=n.udaljenostM, d=m<1000?(m+' m'):((m/1000).toFixed(m<10000?1:0).replace('.',',')+' km');
     return '<span class="prio-mj vani" role="button" onclick="PLAN.uRadioni(event,'+n.id+T(',true)" title="Vozilo nije u radioni — automatika mu ne predlaže zadatke dok ne dođe. Ako GPS griješi, klikni i označi da je u radioni.">📍 vani · ')+d+(n.mjesto?' · '+esc(n.mjesto):'')+'</span>';
   }
+  // Sva vozila (WhatsApp #716/#717, Nikola): u izborniku se nude i vozila BEZ otvorenog
+  // naloga — izbor otvori obrazac „Novi nalog" s tim GB-om, a spremljeni nalog ide na listu.
+  var VOZILA_SVA=null, _vozilaUcitava=false;
+  function ucitajVozila(){
+    if(VOZILA_SVA!==null || _vozilaUcitava) return;
+    _vozilaUcitava=true;
+    apiRaw("/vozila").then(function(v){ VOZILA_SVA=v||[]; render(); })
+      .catch(function(){ VOZILA_SVA=[]; }).then(function(){ _vozilaUcitava=false; });
+  }
+  function prioBezNaloga(){
+    if(VOZILA_SVA===null){ ucitajVozila(); return ''; }
+    var ima={}; (nalozi||[]).forEach(function(n){ var g=String(n.gb||''); ima[g]=1; ima[g.replace(/^0+/,'')]=1; });
+    var bez=VOZILA_SVA.filter(function(v){ var g=String(v.gb||''); return g && !ima[g] && !ima[g.replace(/^0+/,'')]; })
+      .sort(function(a,b){ return (""+a.gb).localeCompare(""+b.gb,"hr",{numeric:true}); });
+    if(!bez.length) return '';
+    return '<optgroup label="'+esc(prioT("grupa"))+'">'+bez.map(function(v){
+      var naz=[v.marka,v.model].filter(Boolean).join(' ');
+      return '<option value="v:'+esc(v.gb)+'">GB '+esc(v.gb)+(naz?(' · '+esc(naz)):'')+'</option>'; }).join('')+'</optgroup>';
+  }
   // Kartica „Prioriteti": lista naloga po prioritetu + dodavanje/micanje/povlačenje.
   function renderPRIO(){
     var lista=prioLista(), N=lista.length;
@@ -1862,6 +1881,7 @@
     h+=T('<p class="hint">Popis prioriteta naloga. Prvi je najhitniji (1), pa dalje. U kartici „Radnici" se nalozi s liste oboje: gornjih 33% <b style="color:#e5484d">crveno</b>, srednjih 33% <b style="color:#e0a400">žuto</b>, zadnjih 33% <b style="color:#2e9e5b">zeleno</b>. Povuci ⠿ za presloživanje. <b style="color:#b45309">📍 vani</b> = vozilo nije u radioni, pa njegovi zadaci ne dobivaju prijedloge dok ne dođe.</p>');
     h+=T('<div class="prio-add"><select id="prio-sel"><option value="">— izaberi nalog (GB) —</option>')+
        slobodni.map(function(n){ return '<option value="'+n.id+'">GB '+esc(n.gb)+(n.vozilo?(' · '+esc(n.vozilo)):'')+'</option>'; }).join('')+
+       prioBezNaloga()+
        T('</select><button class="btn-mini" onclick="PLAN.dodajPrio()">➕ Dodaj na listu</button></div>');
     h+='<p class="hint" style="margin-top:0">'+esc(prioT("hint",{n:MAX_HITNO}))+'</p>';
     if(!N){ h+=T('<div class="card" style="color:var(--muted)">Lista je prazna — dodaj nalog gore.</div>'); return h; }
@@ -2148,6 +2168,11 @@
     // Dodaj nalog na listu ZAJEDNO s prikolicom kamiona (kompozicija) — Toni 08.12.2026.
     dodajPrio:function(){
       var sel=document.getElementById("prio-sel"); if(!sel||!sel.value) return;
+      if(sel.value.indexOf("v:")===0){   // vozilo bez otvorenog naloga → obrazac „Novi nalog"
+        var gb=sel.value.slice(2);
+        if(confirm(prioT("novi",{gb:gb}))) otvoriStranicu("/nalozi/novi?gb="+encodeURIComponent(gb)+"&prioritet=1");
+        return;
+      }
       var id=parseInt(sel.value,10), n=nalById(id);
       api("/prioriteti/dodaj","POST",{nalog_id:id}).then(function(r){
         if(r && r.parDodan) toast("🔗 "+prioT("par",{gb:n?n.gb:"",par:r.parGb}));
