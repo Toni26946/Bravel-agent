@@ -1,0 +1,33 @@
+name: Radni nalozi — postavi Google ključ za kartu
+
+# Zadatak #735 (Toni 11.12.2026.): Google karta u Radnim nalozima radi tek kad RN ima GOOGLE_MAPS_KLJUC
+# (isti ključ kao Flota OS). Toni ga ne mora postavljati iz terminala:
+#   1) GitHub → Bravel-agent → Settings → Secrets and variables → Actions → New repository secret
+#      ime GOOGLE_MAPS_KLJUC, vrijednost = Google Maps ključ;
+#   2) Actions → ovaj posao → Run workflow.
+# Posao samo prepiše GitHub secret u fly secret istog imena (vrijednost se nigdje ne ispisuje).
+on:
+  workflow_dispatch: {}
+
+jobs:
+  postavi:
+    name: Prepiši GOOGLE_MAPS_KLJUC na fly
+    runs-on: ubuntu-latest
+    steps:
+      - name: Provjeri da je secret upisan
+        run: |
+          if [ -z "$GOOGLE_MAPS_KLJUC" ]; then
+            echo "::error::GitHub secret GOOGLE_MAPS_KLJUC nije upisan (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+        env:
+          GOOGLE_MAPS_KLJUC: ${{ secrets.GOOGLE_MAPS_KLJUC }}
+
+      - name: Instaliraj flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Postavi fly secret (aplikacija se sama ponovno pokrene)
+        run: flyctl secrets set GOOGLE_MAPS_KLJUC="$GOOGLE_MAPS_KLJUC" -a bravel-radni-nalozi
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN2 }}
+          GOOGLE_MAPS_KLJUC: ${{ secrets.GOOGLE_MAPS_KLJUC }}
