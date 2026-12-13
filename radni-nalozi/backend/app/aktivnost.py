@@ -63,15 +63,16 @@ MAX_DNEVNIK = 80
 class _Brojac:
     """{kljuc_osobe: {mjera: {danas, tjedan, zadnje}, "_det": {dnevnik, dani, reakcija}}}"""
 
-    def __init__(self, dan: datetime, tjedan: datetime):
-        self.dan, self.tjedan, self.po = dan, tjedan, {}
+    def __init__(self, dan: datetime, tjedan: datetime, kraj: datetime | None = None):
+        # `kraj` = gornja granica (pregled PROŠLOG dana: ono što je upisano poslije tog dana se ne broji)
+        self.dan, self.tjedan, self.kraj, self.po = dan, tjedan, kraj, {}
 
     def _det(self, osoba) -> dict:
         return self.po.setdefault(osoba, {}).setdefault(DET, {"dnevnik": [], "dani": {}, "reakcija": {}})
 
     def dodaj(self, osoba, mjera: str, kada: datetime | None, opis: str | None = None):
         kada = utc(kada)
-        if osoba is None or kada is None:
+        if osoba is None or kada is None or (self.kraj is not None and kada > self.kraj):
             return
         d = self._det(osoba)
         dan_lok = kada.astimezone(_zg()).date().isoformat()
@@ -264,12 +265,14 @@ def prikapcanje_trenutno(db: Session) -> dict[str, str]:
             if getattr(d.vrsta, "value", d.vrsta) == "prikaceno" and d.kamion_gb}
 
 
-def izracunaj(db: Session, sada: datetime | None = None) -> dict:
+def izracunaj(db: Session, sada: datetime | None = None, do_kraja: bool = False) -> dict:
+    """`do_kraja` = `sada` je kraj PROŠLOG dana: upisi poslije njega se ne broje (Tko što radi → izbor dana)."""
     sada, dan, tjedan = granice(sada)
     od = min(tjedan, sada - timedelta(days=14))      # 14 dana = graf zadnjih 7 radnih dana
     od30 = sada - timedelta(days=30)                  # prosječno vrijeme reakcije
-    b = _Brojac(dan, tjedan)
-    flota = _Brojac(dan, tjedan)      # događaji upisani iz Flota OS-a (servisni račun) → po Flotinom autoru
+    kraj = sada if do_kraja else None
+    b = _Brojac(dan, tjedan, kraj)
+    flota = _Brojac(dan, tjedan, kraj)      # događaji upisani iz Flota OS-a (servisni račun) → po Flotinom autoru
     gbt = lambda g: f"GB {g}" if g else "skladište"  # noqa: E731
 
     for p in db.query(Primka).filter(Primka.kreiran >= od).all():

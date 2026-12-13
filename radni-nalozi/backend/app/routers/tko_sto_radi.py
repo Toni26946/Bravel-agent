@@ -24,9 +24,19 @@ _KES_S = 30
 
 
 @router.get("/aktivnost/tko-sto-radi")
-def sirovo(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
+def sirovo(datum: str = "", korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
     if korisnik.korisnicko_ime != SERVIS_KORISNIK:
         raise HTTPException(status_code=403, detail="Nemate ovlasti")
+    if datum:
+        # prošli dan (YYYY-MM-DD): upisi tog dana do 23:59:59 zagrebačkog vremena — samo čitanje
+        from datetime import date, datetime, time as vr, timezone
+        try:
+            d = date.fromisoformat(datum)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Neispravan datum")
+        if d < datetime.now(timezone.utc).astimezone(aktivnost._zg()).date():
+            kraj = datetime.combine(d, vr(23, 59, 59), tzinfo=aktivnost._zg()).astimezone(timezone.utc)
+            return aktivnost.izracunaj(db, kraj, do_kraja=True)
     return aktivnost.izracunaj(db)
 
 
