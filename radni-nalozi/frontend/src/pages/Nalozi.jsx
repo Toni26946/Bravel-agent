@@ -29,6 +29,30 @@ const RAZINA_FILTERA = { otvoren: 1, u_radu: 2, gotov: 3, zatvoren: 4 }
 // najgori prvi.
 const BOJA_SPORO = { alarm: '#d32f2f', upozorenje: '#ed6c02' }
 const tezinaSporo = (n) => (n.sporo ? (n.sporo.razina === 'alarm' ? 2 : 1) : 0)
+// „Natrag" s naloga vraća na ISTI prikaz popisa (#762, Veljko 13.12.2026.: iz „⚠ Spori" ga je
+// vraćalo na sve naloge). Filtar i pretraga se pamte dok je kartica otvorena, a položaj popisa
+// se zapamti pri otvaranju naloga i vrati kad se popis ponovno učita.
+const POPIS_KLJUC = 'rn-nalozi-popis'
+function citajPopis() {
+  try { return JSON.parse(sessionStorage.getItem(POPIS_KLJUC) || 'null') || {} } catch { return {} }
+}
+function pisiPopis(v) {
+  try { sessionStorage.setItem(POPIS_KLJUC, JSON.stringify({ ...citajPopis(), ...v })) } catch { /* nema spremišta */ }
+}
+// Na računalu se pomiče okvir .sadrzaj, na mobitelu i cijela stranica — pamte se oba.
+function zapamtiSkrol() {
+  const el = document.querySelector('.sadrzaj')
+  return { w: window.scrollY || 0, s: el ? el.scrollTop : 0 }
+}
+function vratiSkrol(poz) {
+  const postavi = () => {
+    const el = document.querySelector('.sadrzaj')
+    if (el) el.scrollTop = poz.s
+    window.scrollTo(0, poz.w)
+  }
+  requestAnimationFrame(() => { postavi(); setTimeout(postavi, 60) })
+}
+
 function tekstSporo(t, s) {
   if (s.razlog === 'nije_poceo') return '🔴 ' + t('Spori.nijePoceo', { n: s.dana_otvoren })
   if (s.razlog === 'dugo') return '⏳ ' + t('Spori.dugo', { n: s.dana_otvoren })
@@ -40,7 +64,8 @@ export default function Nalozi() {
   const { t } = useT()
   const nav = useNavigate()
   const [lista, setLista] = useState(null)
-  const [filter, setFilter] = useState('')
+  const [spremljeno] = useState(citajPopis)   // prikaz popisa prije odlaska na nalog
+  const [filter, setFilter] = useState(spremljeno.filter || '')
   // Kvačica „samo": odabrani čip prikazuje SAMO naloge tog statusa (isti broj kao na čipu).
   // Zadano UKLJUČENO (#509, Veljko: „ne mogu pronaći naloge koji su gotovi ili zatvoreni" —
   // kumulativni prikaz je ispod „Gotovi"/„Zatvoreni" stavljao i sve otvorene naloge, pa se
@@ -52,7 +77,15 @@ export default function Nalozi() {
     setSamoS(v)
     try { localStorage.setItem('nalozi_samo', v ? '1' : '0') } catch { /* bez spremanja */ }
   }
-  const [q, setQ] = useState('')
+  const [q, setQ] = useState(spremljeno.q || '')
+  useEffect(() => { pisiPopis({ filter, q }) }, [filter, q])
+  // Kad se popis učita, vrati ga na mjesto gdje je bio (jednom, pa zaboravi položaj).
+  const vracen = useRef(false)
+  useEffect(() => {
+    if (lista === null || vracen.current) return
+    vracen.current = true
+    if (spremljeno.poz) { vratiSkrol(spremljeno.poz); pisiPopis({ poz: null }) }
+  }, [lista])
   const [greska, setGreska] = useState('')
   const [brisi, setBrisi] = useState(null) // nalog koji se potvrđuje za brisanje
 
@@ -98,6 +131,7 @@ export default function Nalozi() {
   const kraj = () => clearTimeout(timerRef.current)
   const klik = (n) => {
     if (dugiRef.current) { dugiRef.current = false; return } // bio je dugi pritisak — ne otvaraj
+    pisiPopis({ filter, q, poz: zapamtiSkrol() })
     nav(`/nalozi/${n.id}`)
   }
 
