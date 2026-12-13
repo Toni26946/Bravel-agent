@@ -1032,16 +1032,34 @@ def obrisi_dio(
 def dodaj_foto(
     nalog_id: int,
     tip: TipFotografije = Form(TipFotografije.ostalo),
+    opis: str | None = Form(None),
     slika: UploadFile = File(...),
     korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db),
 ):
     _dohvati_ovlasten(db, nalog_id, korisnik)
     putanja = spremi_sliku(slika)
-    f = Fotografija(nalog_id=nalog_id, putanja=putanja, tip=tip, postavio_id=korisnik.id)
+    opis = (opis or "").strip()[:300] or None
+    f = Fotografija(nalog_id=nalog_id, putanja=putanja, tip=tip, opis=opis, postavio_id=korisnik.id)
     db.add(f)
     db.commit()
     db.refresh(f)
     return f
+
+
+@router.delete("/{nalog_id}/fotografije/{foto_id}", status_code=204)
+def obrisi_foto(
+    nalog_id: int, foto_id: int,
+    korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db),
+):
+    """Makni sliku vozila s naloga — onaj tko ju je slikao, voditelj ili poslovođa (#757)."""
+    _dohvati_ovlasten(db, nalog_id, korisnik)
+    f = db.get(Fotografija, foto_id)
+    if not f or f.nalog_id != nalog_id:
+        raise HTTPException(status_code=404, detail="Fotografija ne postoji")
+    if f.postavio_id != korisnik.id and korisnik.uloga not in (Uloga.voditelj, Uloga.poslovodja):
+        raise HTTPException(status_code=403, detail="Sliku može maknuti samo onaj tko ju je slikao ili voditelj")
+    db.delete(f)
+    db.commit()
 
 
 # --- operacije (kategorije) --------------------------------------------------

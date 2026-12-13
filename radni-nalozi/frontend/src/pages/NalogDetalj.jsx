@@ -217,6 +217,9 @@ export default function NalogDetalj() {
         <PredlozeniDijelovi nalog={n} naGresku={setGreska} onNaruceno={() => setNarKljuc((x) => x + 1)} />
       )}
 
+      {/* 📷 Slike vozila mimo narudžbe dijelova (npr. oštećen dio; Veljko #757) */}
+      <SlikeVozilaBlok nalog={n} korisnik={korisnik} ucitaj={ucitaj} naGresku={setGreska} />
+
       {/* Dijelovi za naručiti → kartica „Narudžbe" (skladištar) */}
       <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
 
@@ -895,6 +898,78 @@ function DodajZadatak({ nalogId, opId, naGotovo }) {
 
 // --- Utrošeni dijelovi (izdatnice) na nalogu → vozilo / trošak po vozilu ---
 // Unos dijelova za naručiti iz radnog naloga (ide u karticu „Narudžbe" skladištara).
+// 📷 Slike vozila na nalogu (Veljko 13.12.2026., #757): slikanje bilo čega na vozilu mimo
+// narudžbe dijelova (npr. oštećen dio). Nakon slikanja se otvori editor za zaokruživanje, pa
+// slika ide na nalog s kratkim opisom. Makne je autor, voditelj ili poslovođa.
+function SlikeVozilaBlok({ nalog, korisnik, ucitaj, naGresku }) {
+  const { t } = useT()
+  const [opis, setOpis] = useState('')
+  const [slanje, setSlanje] = useState(false)
+  const [editorRed, setEditorRed] = useState([])
+  const fileRef = useRef(null)
+  const slike = nalog.fotografije || []
+  const urednik = korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'
+
+  const odaberi = (e) => {
+    const files = Array.from(e.target.files || [])
+    if (fileRef.current) fileRef.current.value = ''
+    if (files.length) setEditorRed(files)
+  }
+  const posalji = async (f) => {
+    setSlanje(true)
+    try {
+      const fd = new FormData(); fd.append('slika', f)
+      if (opis.trim()) fd.append('opis', opis.trim())
+      await api.dodajFoto(nalog.id, fd)
+    } catch (err) { naGresku(err.message) } finally { setSlanje(false) }
+  }
+  const sljedeca = (ostatak) => {
+    setEditorRed(ostatak)
+    if (ostatak.length === 0) { setOpis(''); ucitaj() }
+  }
+  const editorGotovo = async (f) => { await posalji(f); sljedeca(editorRed.slice(1)) }
+  const editorPreskoci = () => sljedeca(editorRed.slice(1))
+  const makni = async (f) => {
+    if (!window.confirm(t('NalogDetalj.makniSliku'))) return
+    try { await api.obrisiFoto(nalog.id, f.id); ucitaj() } catch (err) { naGresku(err.message) }
+  }
+
+  return (
+    <>
+      {editorRed.length > 0 && (
+        <SlikaEditor key={editorRed.length} file={editorRed[0]} onGotovo={editorGotovo} onOdustani={editorPreskoci} />
+      )}
+      <div className="sekcija-naslov">📷 {t('NalogDetalj.slikeVozila')} {nalog.vozilo?.gb ? `· GB ${nalog.vozilo.gb}` : ''}</div>
+      <div className="karta">
+        <p className="meta" style={{ marginTop: 0 }}>{t('NalogDetalj.slikeVozilaOpis')}</p>
+        <input value={opis} placeholder={t('NalogDetalj.phOpisSlike')} onChange={(e) => setOpis(e.target.value)} maxLength={300} style={{ width: '100%', boxSizing: 'border-box' }} />
+        <div style={{ marginTop: 8 }}>
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={odaberi} style={{ display: 'none' }} />
+          <button className="btn mali" type="button" disabled={slanje} onClick={() => fileRef.current && fileRef.current.click()}>{slanje ? t('common.ucitavam') : t('NalogDetalj.poslikajVozilo')}</button>
+        </div>
+        {slike.length === 0 ? <p className="meta" style={{ marginTop: 10, marginBottom: 0 }}>{t('NalogDetalj.nemaSlikaVozila')}</p> : (
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+            {slike.map((f) => (
+              <div key={f.id} style={{ position: 'relative', width: 96 }}>
+                <a href={medijUrl(f.putanja)} target="_blank" rel="noreferrer">
+                  <img src={medijUrl(f.putanja)} alt="" loading="lazy" style={{ width: 96, height: 96, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line, #ddd)', display: 'block' }} />
+                </a>
+                {(urednik || f.postavio_id === korisnik.id) && (
+                  <span onClick={() => makni(f)} title={t('NalogDetalj.makniSliku')} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 22, height: 22, fontSize: 14, lineHeight: '22px', textAlign: 'center', cursor: 'pointer' }}>×</span>
+                )}
+                <div className="meta" style={{ fontSize: 11, lineHeight: 1.3, marginTop: 2, wordBreak: 'break-word' }}>
+                  {f.opis ? <div style={{ color: 'var(--tekst)' }}>{f.opis}</div> : null}
+                  {f.kreiran ? new Date(f.kreiran).toLocaleDateString('hr-HR') : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </>
+  )
+}
+
 function NarudzbeBlok({ nalogId, gb, naGresku }) {
   const { t } = useT()
   const [lista, setLista] = useState(null)

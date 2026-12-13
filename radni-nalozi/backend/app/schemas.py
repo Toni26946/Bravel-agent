@@ -333,6 +333,8 @@ class FotografijaOut(ORM):
     id: int
     putanja: str
     tip: TipFotografije
+    opis: str | None = None
+    postavio_id: int | None = None
     kreiran: datetime
 
 

@@ -162,6 +162,7 @@ EN: dict[str, str] = {
     "Opišite što je oštećeno.": "Describe what is damaged.",
     "Šteta ne postoji": "The damage record does not exist",
     "Fotografija ne postoji": "The photo does not exist",
+    "Sliku može maknuti samo onaj tko ju je slikao ili voditelj": "Only the person who took the photo or a manager can remove it",
     "Nemaš pristup aplikaciji Valjci.": "You do not have access to the Rollers app.",
     "Računalo s valjcima nije spojeno.": "The roller test computer is not connected.",
     "Kamion i prikolica ne mogu imati isti GB.": "The truck and the trailer cannot have the same GB.",
