@@ -24,6 +24,17 @@ const FILTERI = [
 const RAZINA = { otvoren: 1, u_radu: 2, ceka_dijelove: 2, gotov: 3, zatvoren: 4 }
 const RAZINA_FILTERA = { otvoren: 1, u_radu: 2, gotov: 3, zatvoren: 4 }
 
+// ⚠ Spori nalozi (#760, Veljko): backend procijeni aktivne naloge na kojima se dugo ništa ne
+// radi (`n.sporo`). Crveno = alarm, narančasto = upozorenje. Filtar „⚠ Spori" ih skupi,
+// najgori prvi.
+const BOJA_SPORO = { alarm: '#d32f2f', upozorenje: '#ed6c02' }
+const tezinaSporo = (n) => (n.sporo ? (n.sporo.razina === 'alarm' ? 2 : 1) : 0)
+function tekstSporo(t, s) {
+  if (s.razlog === 'nije_poceo') return '🔴 ' + t('Spori.nijePoceo', { n: s.dana_otvoren })
+  if (s.razlog === 'dugo') return '⏳ ' + t('Spori.dugo', { n: s.dana_otvoren })
+  return (s.razina === 'alarm' ? '🔴 ' : '⚠ ') + t('Spori.bezRada', { n: Math.floor((s.sati_bez_rada || 0) / 24) })
+}
+
 export default function Nalozi() {
   const { korisnik } = useAuth()
   const { t } = useT()
@@ -62,11 +73,13 @@ export default function Nalozi() {
   const brojZa = (k) => {
     if (!lista) return 0
     if (k === '') return lista.length
+    if (k === 'sporo') return lista.filter((n) => n.sporo).length
     return lista.filter((n) => RAZINA[n.status] === RAZINA_FILTERA[k]).length
   }
   // Prolazi li nalog kroz odabrani status-filter (kumulativno ili „samo").
   const poStatusu = (n) => {
     if (!filter) return true
+    if (filter === 'sporo') return !!n.sporo
     const sel = RAZINA_FILTERA[filter]
     const r = RAZINA[n.status]
     return samo ? r === sel : r <= sel
@@ -107,6 +120,9 @@ export default function Nalozi() {
       `${n.broj} ${n.naslov} ${n.vozilo?.gb || ''} ${n.vozilo?.registracija || ''} `
       + `${n.vozilo?.marka || ''} ${n.vozilo?.model || ''} ${n.voditelj?.ime || ''} ${n.vozac?.ime || ''}`
     ).includes(nq)))
+  if (prikazana && filter === 'sporo') {
+    prikazana.sort((a, b) => (tezinaSporo(b) - tezinaSporo(a)) || ((b.sporo.sati_bez_rada || 0) - (a.sporo.sati_bez_rada || 0)))
+  }
 
   return (
     <Layout naslov={naslov}>
@@ -115,7 +131,10 @@ export default function Nalozi() {
         <MikrofonGumb naslov={t('nalozi.trazi')} onTekst={(tekst) => setQ(tekst)} />
       </div>
       <MobFilteri aktivno={filter !== FILTERI[0].k}
-        sazetak={(() => { const f = FILTERI.find((x) => x.k === filter); return f ? `${t(f.lk)}${lista ? ' ' + brojZa(f.k) : ''}${samo ? '' : ' +'}` : '' })()}>
+        sazetak={(() => {
+          if (filter === 'sporo') return `${t('Spori.filter')}${lista ? ' ' + brojZa('sporo') : ''}`
+          const f = FILTERI.find((x) => x.k === filter); return f ? `${t(f.lk)}${lista ? ' ' + brojZa(f.k) : ''}${samo ? '' : ' +'}` : ''
+        })()}>
       <div className="chips-red">
         <div className="chips">
           {FILTERI.map((f) => (
@@ -123,6 +142,13 @@ export default function Nalozi() {
               {t(f.lk)}{lista ? <b className="chip-br"> {brojZa(f.k)}</b> : null}
             </span>
           ))}
+          {lista && (brojZa('sporo') > 0 || filter === 'sporo') && (
+            <span className={`chip ${filter === 'sporo' ? 'akt' : ''}`} title={t('Spori.hint')}
+              onClick={() => setFilter(filter === 'sporo' ? '' : 'sporo')}
+              style={filter === 'sporo' ? undefined : { color: BOJA_SPORO[lista.some((n) => n.sporo?.razina === 'alarm') ? 'alarm' : 'upozorenje'], fontWeight: 700 }}>
+              {t('Spori.filter')}<b className="chip-br"> {brojZa('sporo')}</b>
+            </span>
+          )}
         </div>
         <label className="samo-tgl" title={t('filter.samoHint')}>
           <input type="checkbox" checked={samo} onChange={(e) => setSamo(e.target.checked)} />
@@ -148,6 +174,7 @@ export default function Nalozi() {
           <div
             key={n.id}
             className="karta klik"
+            style={n.sporo ? { borderLeft: `4px solid ${BOJA_SPORO[n.sporo.razina]}` } : undefined}
             onClick={() => klik(n)}
             onTouchStart={() => start(n)}
             onTouchEnd={kraj}
@@ -165,6 +192,11 @@ export default function Nalozi() {
               <Bedz vrsta={n.status} tekst={t('status.' + n.status)} />
             </div>
             <p className="meta">🚚 {voziloLabel(n.vozilo)}<ZadnjiVozac gb={n.vozilo?.gb} osim={n.vozac?.ime} />{n.valjci && <ValjciBedz kad={n.valjci} />}</p>
+            {n.sporo && (
+              <p className="meta" style={{ color: BOJA_SPORO[n.sporo.razina], fontWeight: 700 }} title={t('Spori.hint')}>
+                {tekstSporo(t, n.sporo)}
+              </p>
+            )}
             {n.rok && <p className="meta">📅 {t('nalozi.rok')}: {datum(n.rok)}</p>}
             {(n.voditelj || n.vozac) && (
               <p className="meta">
