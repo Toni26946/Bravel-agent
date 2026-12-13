@@ -461,6 +461,8 @@ class Fotografija(Base):
     steta_id: Mapped[int | None] = mapped_column(ForeignKey("stete.id", ondelete="CASCADE"), nullable=True, index=True)
     putanja: Mapped[str] = mapped_column(String(300))
     tip: Mapped[TipFotografije] = mapped_column(Enum(TipFotografije), default=TipFotografije.ostalo)
+    # Kratki opis slike vozila na nalogu (npr. „oštećen branik"; Veljko 13.12.2026., #757)
+    opis: Mapped[str | None] = mapped_column(Text, nullable=True)
     postavio_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 

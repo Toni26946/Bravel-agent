@@ -76,6 +76,7 @@ _STUPCI = [
     ("klik_rucno", "opravdano", "BOOLEAN DEFAULT FALSE"),
     ("zadatak_radnik_vrijeme", "gotovo", "BOOLEAN DEFAULT FALSE"),
     ("fotografije", "steta_id", "INTEGER"),
+    ("fotografije", "opis", "TEXT"),
     ("korisnici", "narucitelj", "BOOLEAN DEFAULT FALSE"),
     ("korisnici", "funkcija", "VARCHAR(60)"),
     ("korisnici", "moduli", "JSON"),

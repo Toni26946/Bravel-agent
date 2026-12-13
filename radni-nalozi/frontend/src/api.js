@@ -227,6 +227,7 @@ export const api = {
   dodajDio: (id, b) => zahtjev(`/nalozi/${id}/dijelovi`, { method: 'POST', body: b }),
   obrisiDio: (id, did) => zahtjev(`/nalozi/${id}/dijelovi/${did}`, { method: 'DELETE' }),
   dodajFoto: (id, fd) => zahtjev(`/nalozi/${id}/fotografije`, { method: 'POST', form: fd }),
+  obrisiFoto: (id, fid) => zahtjev(`/nalozi/${id}/fotografije/${fid}`, { method: 'DELETE' }),
 
   // Operacije i zadaci
   dodajOperaciju: (id, kategorija, zadaci = []) =>
