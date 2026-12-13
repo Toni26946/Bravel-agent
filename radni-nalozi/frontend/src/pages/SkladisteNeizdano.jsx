@@ -15,6 +15,21 @@ const eur = (n) => (n == null ? '' : n.toLocaleString('hr-HR', { minimumFraction
 const broj = (n) => (n == null ? '' : Number(n).toLocaleString('hr-HR'))
 const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 const FILTRI = [0, 7, 30]
+// Redoslijed popisa (Veljko 13.12.2026., #756): po danima, iznosu/cijeni, artiklu ili dobavljaču
+const usp = (a, b) => String(a || '').localeCompare(String(b || ''), 'hr', { sensitivity: 'base' })
+const RASPORED = {
+  dani_sil: (a, b) => b.dani - a.dani,
+  dani_ras: (a, b) => a.dani - b.dani,
+  iznos_sil: (a, b) => (b.iznos ?? -Infinity) - (a.iznos ?? -Infinity),
+  iznos_ras: (a, b) => (a.iznos ?? Infinity) - (b.iznos ?? Infinity),
+  cijena_sil: (a, b) => (b.cijena ?? -Infinity) - (a.cijena ?? -Infinity),
+  cijena_ras: (a, b) => (a.cijena ?? Infinity) - (b.cijena ?? Infinity),
+  artikl: (a, b) => usp(a.artikl, b.artikl),
+  dobavljac: (a, b) => usp(a.dobavljac, b.dobavljac) || b.dani - a.dani,
+  datum_nov: (a, b) => usp(b.datum, a.datum),
+}
+// Jedinična cijena = iznos ÷ količina koja nije izdana (kad je iznos poznat)
+const sCijenom = (r) => ({ ...r, cijena: r.iznos != null && r.neizdano ? r.iznos / r.neizdano : null })
 
 export default function SkladisteNeizdano() {
   const { t } = useT()
@@ -23,13 +38,22 @@ export default function SkladisteNeizdano() {
   const [data, setData] = useState(null)
   const [greska, setGreska] = useState('')
   const [q, setQ] = useState('')
+  const [redoslijed, setRedoslijed] = useState('dani_sil')
+  const [dob, setDob] = useState('')
   useEffect(() => { api.neizdano(0).then(setData).catch((e) => setGreska(e.message)) }, [])
 
   const svi = data?.redovi || []
   const qn = norm(q.trim())
   const vidljivi = svi
     .filter((r) => !dani || r.dani > dani)
+    .filter((r) => !dob || (r.dobavljac || '') === dob)
     .filter((r) => !qn || norm([r.artikl, r.sifra, r.dobavljac, r.broj_otpremnice, r.apross_primka, ...(r.za_gb || [])].join(' ')).includes(qn))
+    .map(sCijenom)
+    .sort(RASPORED[redoslijed] || RASPORED.dani_sil)
+  // Dobavljači za padajući izbornik: broj stavki unutar odabranog razdoblja (dani)
+  const dobavljaci = Object.entries(svi.filter((r) => !dani || r.dani > dani)
+    .reduce((m, r) => { const k = r.dobavljac || ''; m[k] = (m[k] || 0) + 1; return m }, {}))
+    .sort((a, b) => usp(a[0], b[0]))
   const iznos = vidljivi.reduce((s, r) => s + (r.iznos || 0), 0)
   const brojZa = (g) => svi.filter((r) => !g || r.dani > g).length
 
@@ -38,14 +62,30 @@ export default function SkladisteNeizdano() {
       {greska && <div className="greska">{greska}</div>}
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
       {data && !data.apross && <p className="meta" style={{ color: '#b45309' }}>{t('Neizdano.bezAprossa')}</p>}
-      <MobFilteri aktivno={dani !== 7}
-        sazetak={dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) })}>
+      <MobFilteri aktivno={dani !== 7 || !!dob || redoslijed !== 'dani_sil'}
+        sazetak={[dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) }), dob].filter(Boolean).join(' · ')}>
       <div className="btn-red" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
         {FILTRI.map((g) => (
           <button key={g} className={'btn mali' + (dani === g ? '' : ' sekund')} onClick={() => setDani(g)}>
             {g ? t('Neizdano.starije', { d: g, n: brojZa(g) }) : t('Neizdano.sve', { n: brojZa(0) })}
           </button>
         ))}
+      </div>
+      <div className="btn-red" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+        <label className="meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px' }}>
+          {t('Neizdano.poredaj')}
+          <select value={redoslijed} onChange={(e) => setRedoslijed(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+            {Object.keys(RASPORED).map((k) => <option key={k} value={k}>{t('Neizdano.r_' + k)}</option>)}
+          </select>
+        </label>
+        <label className="meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px' }}>
+          {t('Neizdano.dobavljac')}:
+          <select value={dob} onChange={(e) => setDob(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+            <option value="">{t('Neizdano.sviDobavljaci')}</option>
+            {dob && !dobavljaci.some(([d]) => d === dob) && <option value={dob}>{dob} (0)</option>}
+            {dobavljaci.filter(([d]) => d).map(([d, n]) => <option key={d} value={d}>{d} ({n})</option>)}
+          </select>
+        </label>
       </div>
       </MobFilteri>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Neizdano.trazi')} style={{ marginBottom: 6 }} />
