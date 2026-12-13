@@ -33,7 +33,7 @@ from ..models import (
     ZadatakRadnikVrijeme,
 )
 from ..ai import ai_dostupan, normaliziraj_gb, parsiraj
-from .. import flota
+from .. import flota, sporost
 from ..push import obavijesti_korisnika, obavijesti_ulogu
 from ..schemas import (
     DioCreate,
@@ -377,7 +377,15 @@ def popis(
     q = db.query(Nalog).options(*nalog_eager())  # voditelj i radnik vide sve naloge
     if status:
         q = q.filter(Nalog.status == status)
-    return q.order_by(Nalog.kreiran.desc()).all()
+    nalozi = q.order_by(Nalog.kreiran.desc()).all()
+    # ⚠ upozorenje za spore naloge (#760) — samo za aktivne, ništa se ne mijenja u bazi
+    aktivni = [n for n in nalozi if n.status in sporost.AKTIVNI]
+    dodatno = sporost.zadnje_aktivnosti(db, [n.id for n in aktivni])
+    for n in aktivni:
+        r = sporost.procijeni(n, dodatno.get(n.id))
+        n.zadnja_aktivnost = r["zadnja_aktivnost"]
+        n.sporo = r["sporo"]
+    return nalozi
 
 
 # Statusi u kojima je nalog još "aktivan" (nije završen) — za spajanje.

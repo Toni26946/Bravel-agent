@@ -562,6 +562,9 @@ class NalogListItem(ORM):
     parking_rijeseno: datetime | None = None
     parking_lokacija: str | None = None
     valjci: datetime | None = None
+    # ⚠ spori nalog (#760): zadnji zapis rada i procjena (None = sve u redu / nije aktivan)
+    zadnja_aktivnost: datetime | None = None
+    sporo: dict | None = None
 
 
 class NalogOut(ORM):

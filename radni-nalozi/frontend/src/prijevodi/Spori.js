@@ -1,0 +1,73 @@
+// Prijevodi upozorenja za spore naloge (#760, spaja ih i18n.jsx).
+export default {
+  hr: {
+    'Spori.filter': '⚠ Spori',
+    'Spori.bezRada': 'Ništa se ne radi već {n} dana',
+    'Spori.nijePoceo': 'Nitko nije počeo — otvoren {n} dana',
+    'Spori.dugo': 'Nalog traje već {n} dana',
+    'Spori.hint': 'Aktivni nalozi na kojima se 2+ dana ništa ne radi, koje nitko nije počeo 3+ dana ili traju 10+ dana',
+  },
+  en: {
+    'Spori.filter': '⚠ Slow',
+    'Spori.bezRada': 'No work for {n} days',
+    'Spori.nijePoceo': 'Nobody started — open {n} days',
+    'Spori.dugo': 'Order open for {n} days',
+    'Spori.hint': 'Active orders with no work for 2+ days, not started for 3+ days, or open for 10+ days',
+  },
+  hi: {
+    'Spori.filter': '⚠ धीमे',
+    'Spori.bezRada': '{n} दिन से कोई काम नहीं',
+    'Spori.nijePoceo': 'किसी ने शुरू नहीं किया — {n} दिन से खुला',
+    'Spori.dugo': 'ऑर्डर {n} दिन से चल रहा है',
+    'Spori.hint': 'सक्रिय ऑर्डर जिन पर 2+ दिन से काम नहीं, 3+ दिन से शुरू नहीं या 10+ दिन से खुले',
+  },
+  pa: {
+    'Spori.filter': '⚠ ਹੌਲੇ',
+    'Spori.bezRada': '{n} ਦਿਨ ਤੋਂ ਕੋਈ ਕੰਮ ਨਹੀਂ',
+    'Spori.nijePoceo': 'ਕਿਸੇ ਨੇ ਸ਼ੁਰੂ ਨਹੀਂ ਕੀਤਾ — {n} ਦਿਨ ਤੋਂ ਖੁੱਲ੍ਹਾ',
+    'Spori.dugo': 'ਆਰਡਰ {n} ਦਿਨ ਤੋਂ ਚੱਲ ਰਿਹਾ ਹੈ',
+    'Spori.hint': 'ਸਰਗਰਮ ਆਰਡਰ ਜਿਨ੍ਹਾਂ ਤੇ 2+ ਦਿਨ ਕੰਮ ਨਹੀਂ, 3+ ਦਿਨ ਸ਼ੁਰੂ ਨਹੀਂ ਜਾਂ 10+ ਦਿਨ ਖੁੱਲ੍ਹੇ',
+  },
+  ne: {
+    'Spori.filter': '⚠ ढिला',
+    'Spori.bezRada': '{n} दिनदेखि कुनै काम छैन',
+    'Spori.nijePoceo': 'कसैले सुरु गरेन — {n} दिनदेखि खुला',
+    'Spori.dugo': 'अर्डर {n} दिनदेखि चलिरहेको',
+    'Spori.hint': '2+ दिन काम नभएका, 3+ दिन सुरु नभएका वा 10+ दिन खुला सक्रिय अर्डर',
+  },
+  bn: {
+    'Spori.filter': '⚠ ধীর',
+    'Spori.bezRada': '{n} দিন কোনো কাজ নেই',
+    'Spori.nijePoceo': 'কেউ শুরু করেনি — {n} দিন খোলা',
+    'Spori.dugo': 'অর্ডার {n} দিন ধরে চলছে',
+    'Spori.hint': 'সক্রিয় অর্ডার যেগুলিতে 2+ দিন কাজ নেই, 3+ দিন শুরু হয়নি বা 10+ দিন খোলা',
+  },
+  ur: {
+    'Spori.filter': '⚠ سست',
+    'Spori.bezRada': '{n} دن سے کوئی کام نہیں',
+    'Spori.nijePoceo': 'کسی نے شروع نہیں کیا — {n} دن سے کھلا',
+    'Spori.dugo': 'آرڈر {n} دن سے جاری ہے',
+    'Spori.hint': 'فعال آرڈر جن پر 2+ دن کام نہیں، 3+ دن شروع نہیں یا 10+ دن سے کھلے',
+  },
+  ar: {
+    'Spori.filter': '⚠ بطيئة',
+    'Spori.bezRada': 'لا عمل منذ {n} يوم',
+    'Spori.nijePoceo': 'لم يبدأ أحد — مفتوح منذ {n} يوم',
+    'Spori.dugo': 'الطلب مفتوح منذ {n} يوم',
+    'Spori.hint': 'طلبات نشطة بلا عمل منذ يومين أو أكثر، أو لم تبدأ منذ 3 أيام، أو مفتوحة 10 أيام أو أكثر',
+  },
+  fr: {
+    'Spori.filter': '⚠ Lents',
+    'Spori.bezRada': 'Aucun travail depuis {n} jours',
+    'Spori.nijePoceo': 'Personne n\'a commencé — ouvert depuis {n} jours',
+    'Spori.dugo': 'Ordre ouvert depuis {n} jours',
+    'Spori.hint': 'Ordres actifs sans travail depuis 2+ jours, non commencés depuis 3+ jours ou ouverts depuis 10+ jours',
+  },
+  tl: {
+    'Spori.filter': '⚠ Mabagal',
+    'Spori.bezRada': 'Walang trabaho sa loob ng {n} araw',
+    'Spori.nijePoceo': 'Walang nagsimula — bukas nang {n} araw',
+    'Spori.dugo': 'Bukas ang order nang {n} araw',
+    'Spori.hint': 'Mga aktibong order na walang trabaho 2+ araw, hindi nasimulan 3+ araw, o bukas 10+ araw',
+  },
+}
