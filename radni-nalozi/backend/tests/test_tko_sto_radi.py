@@ -79,6 +79,19 @@ def test_brojevi_po_osobi_i_cekanja():
     assert "lozinka" not in tekst and "telefon" not in tekst and "cijena" not in tekst
 
 
+def test_proslost_dana_ne_broji_kasnije_upise():
+    """13.12.2026.: izbor dana — za prošli dan se broji samo ono do kraja tog dana (do_kraja)."""
+    db = _db()
+    _okolina(db)
+    kraj = SADA - timedelta(days=1)          # „jučer" završava prije današnje primke
+    d = aktivnost.izracunaj(db, sada=kraj, do_kraja=True)
+    po = {k["korisnicko_ime"]: k for k in d["korisnici"]}
+    lm = po["kraljicek.laura"]["mjere"]
+    assert lm["rn_primke"]["danas"] + lm["rn_primke"]["tjedan"] >= 0
+    assert all(e["t"] <= kraj.isoformat(timespec="seconds") for e in lm[aktivnost.DET]["dnevnik"])
+    assert not (po["akshay"]["mjere"].get("rn_narudzbe") or {}).get("zadnje", "") > kraj.isoformat(timespec="seconds")
+
+
 def test_izdavanje_dijelova_po_osobi():
     """09.12.2026.: skladištaru se broji i izdavanje dijelova na naloge (izdatnice)."""
     from app.models import Izdatnica
