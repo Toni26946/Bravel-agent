@@ -47,6 +47,7 @@ from .seed import (
     jednokratna_reaktivacija_roka,
     jednokratno_deaktiviraj_bivse,
     jednokratno_reset_borovyk_gb174,
+    oznaci_narucitelje_akshay_marina,
     osiguraj_mihaela_i_zvonimira,
     osiguraj_pristup_zvonimir,
     ukloni_duplikat_mihael,
@@ -151,6 +152,7 @@ async def lifespan(app: FastAPI):
         pregledi_auto.ocisti_jednokratno(db)   # makni poplavu auto-pregleda iz prve verzije
         pregledi_auto.ocisti_ne_kamione(db)    # makni auto-preglede s malih auta/ne-kamiona
         jednokratno_reset_borovyk_gb174(db)    # makni lažni mjerač (stari bug) Borovyku na GB174
+        oznaci_narucitelje_akshay_marina(db)   # „Naručio…" + Akshay i Marina (#764)
         auto_popuni.jednokratno_ocisti_rucni_red(db)   # red mehaničara od 19.11.2026. ide po prioritetima
         auto_popuni.jednokratno_dodjele_u_prijedloge(db)   # auto-popunjavanje samo predlaže (25.11.2026.)
         skupine.jednokratno_popuni(db)                 # kućice „što tko radi" iz povijesti (20.11.2026.)

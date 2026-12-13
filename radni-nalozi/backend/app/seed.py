@@ -1423,3 +1423,30 @@ def jednokratno_reset_borovyk_gb174(db: Session) -> None:
         log.info("Reset mjerača: Borovyk (15) na zadatku 1112 (GB 174).")
     zastavica.parent.mkdir(parents=True, exist_ok=True)
     zastavica.write_text("done", encoding="utf-8")
+
+
+def oznaci_narucitelje_akshay_marina(db: Session) -> None:
+    """Jednokratno (WhatsApp #764, Veljko 13.12.2026.): Akshay i Habijanec Pejković Marina
+    dobiju oznaku „naručitelj" pa se nude u padajućem „Naručio…" na Evidenciji dijelova.
+    Mijenja se samo ta oznaka; kasnije ju voditelj može maknuti u Šifrarniku (guard ne gazi)."""
+    zastavica = Path(settings.upload_dir).parent / ".narucitelji_akshay_marina_v1"
+    try:
+        if zastavica.exists():
+            return
+    except OSError:
+        pass
+    svi = db.query(Korisnik).all()
+    oznaceno = 0
+    for tokeni in ({"akshay"}, {"marina", "pejkovic"}):
+        nadeni = [k for k in svi if tokeni <= _tokeni(k.ime)]
+        aktivni = [k for k in nadeni if k.aktivan] or nadeni
+        if len(aktivni) == 1 and not aktivni[0].narucitelj:
+            aktivni[0].narucitelj = True
+            oznaceno += 1
+    db.commit()
+    try:
+        zastavica.parent.mkdir(parents=True, exist_ok=True)
+        zastavica.write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+    log.info("Naručitelji: označeno %d (Akshay, Marina Pejković).", oznaceno)
