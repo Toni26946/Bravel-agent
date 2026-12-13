@@ -759,15 +759,61 @@ export function SkladisteNarudzbe() {
 }
 
 // === Skladište → Izdatnice: utrošeni dijelovi na nalozima (svi nalozi skupno) ===
+// === Pamćenje mjesta u popisu (Veljko 13.12.2026.) ===
+// „Natrag" iz pregleda primke / naloga vraća na ISTO mjesto u popisu, ne na vrh.
+// Na računalu se pomiče okvir .sadrzaj, na mobitelu (ovisno o širini) i cijela stranica — pamte se oba.
+function zapamtiSkrol() {
+  const el = document.querySelector('.sadrzaj')
+  return { w: window.scrollY || 0, s: el ? el.scrollTop : 0 }
+}
+function vratiSkrol(poz) {
+  if (!poz) return
+  const postavi = () => {
+    const el = document.querySelector('.sadrzaj')
+    if (el) el.scrollTop = poz.s
+    window.scrollTo(0, poz.w)
+  }
+  // dvaput: odmah i nakon iscrtavanja (slike/fontovi znaju pomaknuti visinu)
+  requestAnimationFrame(() => { postavi(); setTimeout(postavi, 60) })
+}
+function naVrh() {
+  const el = document.querySelector('.sadrzaj')
+  if (el) el.scrollTop = 0
+  window.scrollTo(0, 0)
+}
+
+const IZD_KLJUC = 'rn-izdatnice-popis'   // sessionStorage: filtri, otvoreni nalozi i položaj popisa izdatnica
+function citajIzd() {
+  try { return JSON.parse(sessionStorage.getItem(IZD_KLJUC) || 'null') || {} } catch { return {} }
+}
+
 export function SkladisteIzdatnice() {
   const { t } = useT()
   const { korisnik } = useAuth()
   const [data, setData] = useState(null)
   const [greska, setGreska] = useState('')
-  const [q, setQ] = useState('')
-  const [samoNeposlane, setSamoNeposlane] = useState(false)
-  const [otv, setOtv] = useState({})
+  const [spremljeno] = useState(citajIzd)   // stanje popisa prije odlaska na nalog
+  const [q, setQ] = useState(spremljeno.q || '')
+  const [samoNeposlane, setSamoNeposlane] = useState(!!spremljeno.samoNeposlane)
+  const [otv, setOtv] = useState(spremljeno.otv || {})
   useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)) }, [])
+  // Filtri i otvoreni nalozi se pamte dok je kartica otvorena (povratak s naloga = isti prikaz).
+  useEffect(() => {
+    try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv })) } catch { /* nema spremišta */ }
+  }, [q, samoNeposlane, otv])
+  // Kad se popis učita, vrati se na mjesto gdje je bio (samo jednom, pa zaboravi položaj).
+  const vracen = useRef(false)
+  useEffect(() => {
+    if (data === null || vracen.current) return
+    vracen.current = true
+    if (spremljeno.poz) {
+      vratiSkrol(spremljeno.poz)
+      try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), poz: null })) } catch { /* nema spremišta */ }
+    }
+  }, [data])
+  const zapamtiPolozaj = () => {
+    try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv, poz: zapamtiSkrol() })) } catch { /* nema spremišta */ }
+  }
   const vidiNalog = korisnik?.uloga === 'voditelj' || korisnik?.uloga === 'poslovodja'
 
   const svi = data || []
@@ -820,7 +866,7 @@ export function SkladisteIzdatnice() {
                       ))}
                     </tbody>
                   </table>
-                  {vidiNalog && <Link className="btn sekund mali" style={{ marginTop: 6, display: 'inline-block' }} to={`/nalozi/${g.nalog_id}`}>{t('Skladiste.otvoriNalog')}</Link>}
+                  {vidiNalog && <Link className="btn sekund mali" style={{ marginTop: 6, display: 'inline-block' }} to={`/nalozi/${g.nalog_id}`} onClick={zapamtiPolozaj}>{t('Skladiste.otvoriNalog')}</Link>}
                 </div>
               )}
             </div>
@@ -1273,6 +1319,22 @@ export function SkladistePrimke() {
   const [poruka, setPoruka] = useState('')
   const [nova, setNova] = useState(null)       // objekt forme ili null (zatvoreno)
   const [detalj, setDetalj] = useState(null)   // otvorena primka (pregled) ili null
+  const pozPopisa = useRef(null)               // gdje je popis bio kad se otvorila primka
+  const zadnjaOtvorena = useRef(null)          // id primke iz koje se vratilo (kratko istaknuta)
+  const [istaknuta, setIstaknuta] = useState(null)
+  const otvoriDetalj = (p) => { pozPopisa.current = zapamtiSkrol(); setDetalj(p); requestAnimationFrame(naVrh) }
+  // Povratak iz pregleda na popis → isto mjesto u popisu, ne vrh (Veljko 13.12.2026.)
+  useEffect(() => {
+    if (detalj || nova || !pozPopisa.current) return
+    vratiSkrol(pozPopisa.current)
+    pozPopisa.current = null
+    if (zadnjaOtvorena.current) {
+      setIstaknuta(zadnjaOtvorena.current)
+      const id = setTimeout(() => setIstaknuta(null), 1500)
+      return () => clearTimeout(id)
+    }
+  }, [detalj, nova])
+  useEffect(() => { if (detalj) zadnjaOtvorena.current = detalj.id }, [detalj])
   const [otvoriApross, setOtvoriApross] = useState(false)   // nakon „Spremi i pošalji" — slanje odmah otvoreno
   const [q, setQ] = useState('')               // pretraga po artiklu (i dobavljaču/broju)
   const [narucitelji, setNarucitelji] = useState([])
@@ -1308,7 +1370,7 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
-  const zapocni = () => { setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null) }
+  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null) }
   const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null) }
 
   // Jedna ili više stranica (kamera = 1, galerija = više odjednom, redom kako su odabrane).
@@ -1832,7 +1894,8 @@ export function SkladistePrimke() {
           const uk = zbrojStavki(p.stavke)
           const mArt = matchArtikli(p)
           return (
-            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setUredjujeZa(null); setOtvoriApross(false); setDetalj(p) }} style={{ cursor: 'pointer' }}>
+            <div key={p.id} className="karta skl-red" onClick={() => { setPoruka(''); setUredjujeZa(null); setOtvoriApross(false); otvoriDetalj(p) }}
+              style={{ cursor: 'pointer', ...(istaknuta === p.id ? { outline: '2px solid var(--plava, #2563eb)', transition: 'outline .3s' } : {}) }}>
               <div className="naslov-red">
                 <h3>{p.dobavljac || t('skl.bezDobavljaca')}</h3>
                 <span className="meta">{datumHR(p.datum)} ›</span>
