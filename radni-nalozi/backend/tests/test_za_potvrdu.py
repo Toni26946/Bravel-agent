@@ -227,3 +227,13 @@ def test_automatika_endpoint_samo_servisni_korisnik_i_brojke():
     assert o["zadnje"][0]["odgovor"]["znak"] in ("✅", "✏️") and o["pravila"][0]["stanje"] == "na_provjeri"
     assert d["sazetak"]["odluceno"] == 2 and d["sazetak"]["sama_pct"] == 0.0
     assert "Flota" not in [x["ime"] for x in d["osobe"]]
+
+
+def test_greske_u_unosu_idu_prve_u_popisu():
+    db, k = _db()
+    # skupa stavka bez GB-a (sumnjivo/skupo) i ulje „410 kom" (sumnjivo/jedinica, manji iznos)
+    _primka(db, k, date.today(), [_st("Kamera", 1, 950.0, sifra=1),
+                                  _st("ULJE PANTHEROL 205/1", 410, 2.43, sifra=2)])
+    d = ZP.popis(stanje="ceka", vrsta="", pouzdanost="", limit=50, _=k, db=db)
+    assert d["stavke"][0]["artikl"].startswith("ULJE") and d["stavke"][0]["greska_unosa"] is True
+    assert d["stavke"][1]["artikl"] == "Kamera" and d["stavke"][1]["greska_unosa"] is False
