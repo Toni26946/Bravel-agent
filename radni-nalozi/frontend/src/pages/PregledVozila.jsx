@@ -17,6 +17,9 @@ export default function PregledVozila() {
   const [odjavljena, setOdjavljena] = useState(false)       // prikaz samo odjavljenih (za vraćanje)
   const [mich, setMich] = useState('sve')                   // 🛞 filtar: sve | da | ne | bez
   const [poruka, setPoruka] = useState('')
+  // Filtar po STATUSU vozila (Toni 14.12.2026.); odabir se pamti i pri povratku na stranicu.
+  const [status, setStatusRaw] = useState(() => { try { return localStorage.getItem('pv_status') || 'sve' } catch { return 'sve' } })
+  const setStatus = (s) => { setStatusRaw(s); try { localStorage.setItem('pv_status', s) } catch { /* privatni način */ } }
 
   const ucitaj = () => api.pregledi(odjavljena).then(setLista).catch((e) => { setGreska(e.message); setLista([]) })
   useEffect(() => { setLista(null); ucitaj() }, [odjavljena])
@@ -55,10 +58,22 @@ export default function PregledVozila() {
     const d = danaDo(istekZa(v, p)); return d == null ? 1e9 : d
   }
 
+  // Statusi koji postoje na popisu + broj vozila uz svaki (redoslijed kao na ekranu Vozila).
+  const STATUSI = ['aktivno', 'u_radionici', 'pokvareno', 'spremno', 'nezaduzeno', 'u_najmu', 'prodano']
+  const brojPoStatusu = useMemo(() => {
+    const m = {}
+    ;(lista || []).forEach((v) => { m[v.status] = (m[v.status] || 0) + 1 })
+    return m
+  }, [lista])
+  const statusi = [...STATUSI.filter((s) => brojPoStatusu[s]), ...Object.keys(brojPoStatusu).filter((s) => !STATUSI.includes(s))]
+  // Zapamćeni status kojeg na popisu nema (npr. nitko nije „u najmu") → ne prazni popis, vrijedi „Svi".
+  const aktivniStatus = status !== 'sve' && brojPoStatusu[status] ? status : 'sve'
+
   const redci = useMemo(() => {
     if (!lista) return []
     const q = trazi.trim().toLowerCase()
     let r = lista.slice()
+    if (aktivniStatus !== 'sve') r = r.filter((v) => v.status === aktivniStatus)
     if (q) r = r.filter((v) => (`${v.vozilo || ''} ${v.gb} ${v.registracija || ''} ${v.vozac || ''}`).toLowerCase().includes(q))
     if (samoIstek) r = r.filter((v) => hitnost(v) <= 30)
     if (mich !== 'sve') r = r.filter((v) => (mich === 'da' && ugovor(v) === true)
@@ -73,7 +88,7 @@ export default function PregledVozila() {
       })
     }
     return r
-  }, [lista, trazi, samoIstek, sort, mich])
+  }, [lista, trazi, samoIstek, sort, mich, aktivniStatus])
 
   const Sorter = ({ col, children }) => (
     <th className={col === 'broj' ? 'pv-vozilo pv-th' : 'pv-th'} onClick={() => sortiraj(col)}>
@@ -89,8 +104,12 @@ export default function PregledVozila() {
       {poruka && <div className="meta" style={{ color: '#1f8a5b', marginBottom: 8 }} onClick={() => setPoruka('')}>✓ {poruka}</div>}
       <div className="pv-alati">
         <input className="pv-trazi" placeholder={t('pv.trazi')} value={trazi} onChange={(e) => setTrazi(e.target.value)} />
-        <MobFilteri aktivno={samoIstek || odjavljena || mich !== 'sve'}
-          sazetak={[samoIstek && t('pv.samoIstek'), odjavljena && t('pv.prikaziOdjavljena'), mich !== 'sve' && t({ da: 'pv.michDa', ne: 'pv.michNe', bez: 'pv.michBez' }[mich])].filter(Boolean).join(' · ')}>
+        <MobFilteri aktivno={samoIstek || odjavljena || mich !== 'sve' || aktivniStatus !== 'sve'}
+          sazetak={[aktivniStatus !== 'sve' && t('sv.' + aktivniStatus), samoIstek && t('pv.samoIstek'), odjavljena && t('pv.prikaziOdjavljena'), mich !== 'sve' && t({ da: 'pv.michDa', ne: 'pv.michNe', bez: 'pv.michBez' }[mich])].filter(Boolean).join(' · ')}>
+        <select className="mu-filtar pv-status-filtar" aria-label={t('pv.statusFiltar')} value={aktivniStatus} onChange={(e) => setStatus(e.target.value)}>
+          <option value="sve">{t('pv.statusSvi', { n: lista.length })}</option>
+          {statusi.map((s) => <option key={s} value={s}>{t('sv.' + s)} ({brojPoStatusu[s]})</option>)}
+        </select>
         <label className="pv-samo">
           <input type="checkbox" checked={samoIstek} onChange={(e) => setSamoIstek(e.target.checked)} />
           {t('pv.samoIstek')}
