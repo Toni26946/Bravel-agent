@@ -65,6 +65,7 @@ def _stavka_out(p: NeizdanoPrijedlog, r: dict | None) -> dict:
     return {
         "id": p.id, "primka_id": p.primka_id, "idx": p.idx, "vrsta": p.vrsta,
         "pouzdanost": p.pouzdanost, "razlog": p.razlog, "tekst": p.tekst, "tekst_en": p.tekst_en,
+        "greska_unosa": p.vrsta == "sumnjivo" and p.razlog in ("jedinica", "dvaput"),
         "raspored": _raspored(p), "stanje": p.stanje,
         "odluka_vrsta": p.odluka_vrsta, "odluka_gb": p.odluka_gb, "odluka_napomena": p.odluka_napomena,
         "odlucio": (p.odlucio.ime if p.odlucio else None),
@@ -109,8 +110,9 @@ def popis(stanje: str = Query(default="ceka", pattern="^(ceka|odluceno|sve)$"),
         if pouzdanost and p.pouzdanost != pouzdanost:
             continue
         izlaz.append(_stavka_out(p, r))
-    # Sumnjive prve, pa najveći iznos
-    izlaz.sort(key=lambda x: (x["vrsta"] != "sumnjivo", -(x["iznos"] or 0)))
+    # Prvo greške u podacima primke (krivo upisana jedinica, moguće dvaput upisano), zatim ostale
+    # sumnjive, pa najveći iznos (Toni/dispečer 14.12.2026.: ulje 410 kom, akumulatori).
+    izlaz.sort(key=lambda x: (not x["greska_unosa"], x["vrsta"] != "sumnjivo", -(x["iznos"] or 0)))
     for g in ("ceka", "odluceno"):
         sazetak[g]["eur"] = round(sazetak[g]["eur"], 2)
     for ime in ("po_vrsti", "po_pouzdanosti"):

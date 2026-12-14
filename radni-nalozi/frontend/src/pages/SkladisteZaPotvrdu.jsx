@@ -43,6 +43,7 @@ function Kartica({ s, onGotovo, t, jezik }) {
         {s.datum ? ` · ${hrDatum(s.datum)}` : ''}
       </div>
       <div style={{ margin: '6px 0' }}>
+        {s.greska_unosa && <div style={{ fontWeight: 700, color: '#b91c1c' }}>❗ {t('ZaPotvrdu.greskaUnosa')}</div>}
         <span style={{ fontWeight: 600 }}>{IKONA[s.vrsta]} {t('ZaPotvrdu.vrsta_' + s.vrsta)}</span>
         <span className="meta" style={{ color: BOJA[s.pouzdanost] }}> · {t('ZaPotvrdu.pouz_' + s.pouzdanost)}</span>
         <div>{tekst}</div>
