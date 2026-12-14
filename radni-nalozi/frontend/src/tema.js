@@ -41,7 +41,7 @@ export function temaZaOkvir(okvir) {
       if (!jeTamno(dohvatiTemu())) { if (st) st.remove(); return }
       if (!st) { st = doc.createElement('style'); st.id = 'tema-okvir'; doc.head.appendChild(st) }
       // nav.tabs = plava traka Plana radione: predinvertirana boja → nakon filtra tamnoplava kao gornja traka
-      st.textContent = '@media screen{img,video,canvas{filter:invert(1) hue-rotate(180deg)}nav.tabs{background:#b3d4ff}}'
+      st.textContent = '@media screen{img,video,canvas{filter:invert(1) hue-rotate(180deg)}nav.tabs{background:#b3d4ff}nav.tabs .tab:not(.akt),nav.tabs .tab-tekuci{color:#000}}'
     } catch { /* tuđi origin — ništa */ }
   }
   ugradi()
