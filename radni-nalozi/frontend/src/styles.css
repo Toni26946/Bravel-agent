@@ -1063,6 +1063,18 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .ev-kod-OD { background: #f1f1f1; }
 .ev-kod .ev-kodsel { font-weight: 800; }
 
+/* Boje po problemu s upisom (14.12.2026.): crveno = fali/neodjavljen, žuto = premalo/previše sati, zeleno = u redu.
+   Veća specifičnost od `.ev-tablica td` da pobijede pozadinu ćelije; uz boju ide i lijevi rub (nije samo boja). */
+.ev-tablica td.ev-st-crveno { background: #fbc9c4; box-shadow: inset 3px 0 0 #d93025; }
+.ev-tablica td.ev-st-zuto { background: #fdeaa0; box-shadow: inset 3px 0 0 #e0a100; }
+.ev-tablica td.ev-st-zeleno { background: #d3f0dc; box-shadow: inset 3px 0 0 #2e9d57; }
+.ev-boje { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 8px; font-size: 12px; }
+.ev-boja { padding: 3px 9px; border-radius: 999px; font-weight: 600; color: #333; border-left: 4px solid transparent; }
+.ev-boja.ev-st-crveno { background: #fbc9c4; border-left-color: #d93025; }
+.ev-boja.ev-st-zuto { background: #fdeaa0; border-left-color: #e0a100; }
+.ev-boja.ev-st-zeleno { background: #d3f0dc; border-left-color: #2e9d57; }
+.ev-boje-napomena { color: var(--sivo); }
+
 /* Prozorčić (modal) — npr. „Pridruži operaciji" kad dio stigne */
 .modal-pokrov { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
 .modal-kutija { background: var(--pozadina2, #fff); border-radius: 14px; padding: 18px; max-width: 520px; width: 100%; max-height: 85vh; overflow: auto; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
