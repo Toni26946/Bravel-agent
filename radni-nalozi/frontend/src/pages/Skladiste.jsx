@@ -1385,8 +1385,8 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
-  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]) }
-  const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]) }
+  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]); setGbPrijedlozi({}) }
+  const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]); setGbPrijedlozi({}) }
 
   // Jedna ili više stranica (kamera = 1, galerija = više odjednom, redom kako su odabrane).
   const dodajStranicu = async (e) => {
@@ -1422,6 +1422,8 @@ export function SkladistePrimke() {
   // mjeriti — i upozorenja po pravilima dobavljača (kodovi, prevode se ovdje).
   const [aiPrijedlog, setAiPrijedlog] = useState(null)
   const [aiUpoz, setAiUpoz] = useState([])
+  // Prijedlog GB po stavci (iz teksta otpremnice / naloga koji čekaju dijelove): nikad se ne primjenjuje sam.
+  const [gbPrijedlozi, setGbPrijedlozi] = useState({})
   const potvrdiSpajanje = () => {
     const odabrani = (spajanje || []).filter((x) => x.da)
     setNova((p) => {
@@ -1445,6 +1447,7 @@ export function SkladistePrimke() {
       const r = await api.procitajOtpremnicu(nova.fotografije)
       if (!r.ai) { setPoruka(t('skl.aiNedostupan')); return }
       setAiPrijedlog(r); setAiUpoz((r.upozorenja || []).filter((u) => u.kod !== 'zbroj'))
+      setGbPrijedlozi(Object.fromEntries((r.gb_prijedlozi || []).map((g) => [g.idx, { ...g, artikl: (r.stavke?.[g.idx]?.artikl) || '' }])))
       setNova((p) => ({
         ...p,
         // Dobavljač = Apross partner koji je server pronašao za pročitani naziv; ako nije
@@ -1866,6 +1869,19 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
+              {(() => {
+                const g = gbPrijedlozi[i]
+                const imaGb = (s.za || []).some((z) => z.gb || z.skladiste)
+                if (!g || imaGb || g.artikl !== s.artikl) return null
+                const r = g.razlog || {}
+                return (
+                  <p className="meta" style={{ margin: '6px 0 0', color: 'var(--plava, #2563eb)' }}>
+                    💡 {t('Skladiste.gbPredlozeno', { gb: g.gb })} <span>({t('Skladiste.gbRazlog_' + (r.kod || 'otpremnica_gb'), { nalog: r.nalog || '', rijeci: r.rijeci || '' })})</span>{' '}
+                    <button type="button" className="btn mali" style={{ padding: '2px 8px', minHeight: 0 }}
+                      onClick={() => postaviStavku(i, 'za', [{ gb: g.gb, skladiste: false, kolicina: parseFloat(s.kolicina) || 1, narudzba_id: null }])}>{t('Skladiste.gbPrimijeni')}</button>
+                  </p>
+                )
+              })()}
               <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>

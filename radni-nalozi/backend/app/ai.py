@@ -190,8 +190,8 @@ SUSTAV_OTPREMNICA = (
     "to su UZASTOPNE STRANICE ISTOG dokumenta (npr. 'Stranica 1/4') — obradi ih kao cjelinu. "
     "Vrati ISKLJUČIVO valjani JSON, bez teksta okolo, točno ovog oblika:\n"
     '{"dobavljac": string|null, "dobavljac_oib": string|null, "broj_otpremnice": string|null, "datum": string|null, '
-    '"ukupno_bez_pdv": number|null, "ukupno_s_pdv": number|null, '
-    '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null}]}\n'
+    '"ukupno_bez_pdv": number|null, "ukupno_s_pdv": number|null, "vozilo": string|null, '
+    '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null, "vozilo": string|null}]}\n'
     "Pravila:\n"
     "- dobavljac: tvrtka koja ISPORUČUJE robu (pošiljatelj/dobavljač, obično uz logo na vrhu), NE primatelj/kupac. Ako ne piše → null.\n"
     "- dobavljac_oib: OIB (11 znamenki) ili PDV/VAT broj DOBAVLJAČA, NE kupca (Bravel d.o.o., OIB 22560308450 je kupac). Ako ga nema → null.\n"
@@ -213,6 +213,9 @@ SUSTAV_OTPREMNICA = (
     "  CIJENA NAKON POPUSTA: ako tablica ima stupac popusta/rabata (Rabat, Popust, %), cijena je jedinična cijena "
     "NAKON popusta (neto — iznos koji se stvarno plaća po komadu = Vrijednost retka / količina), NE cjenikova (bruto) cijena. "
     "Ako je cijena navedena za 100 komada (\"cijena za 100\", \"per 100\", JM 100), podijeli je sa 100 da dobiješ cijenu po komadu.\n"
+    "- vozilo (zaglavlje i uz stavku): SAMO ako na dokumentu piše za koje vozilo je roba — garažni broj (\"GB 174\") ili registarska "
+    "oznaka (\"ZG 1234 AB\"), npr. u napomeni, komisiji, polju \"Vozilo/Reg. oznaka/Kommission\" ili uz redak. Prepiši točno kako piše; "
+    "ako ne piše → null. NIKAD ne uzimaj registraciju dostavnog vozila dobavljača niti adresu.\n"
     "- ukupno_bez_pdv: ukupni iznos dokumenta BEZ PDV-a iz podnožja (Osnovica / Ukupno bez PDV / Netto). ukupno_s_pdv: "
     "ukupni iznos S PDV-om (Za platiti / Ukupno / Gesamt). Što ne piše → null. Brojevi kao 1234.56 (točka decimalna, bez tisućica).\n"
     "- Preskoči zaglavlje, podnožje, poreze, zbrojeve i dostavne napomene — samo artikle iz tablice.\n"
@@ -384,8 +387,8 @@ def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
         podaci, potpuno = r
         if not potpuno:
             out["stranice_nepotpune"].append(i)
-        for k in ("dobavljac", "dobavljac_oib", "broj_otpremnice", "datum"):
-            if not out[k] and podaci.get(k):
+        for k in ("dobavljac", "dobavljac_oib", "broj_otpremnice", "datum", "vozilo"):
+            if not out.get(k) and podaci.get(k):
                 out[k] = podaci.get(k)
         for k in ("ukupno_bez_pdv", "ukupno_s_pdv"):   # podnožje je na ZADNJOJ stranici koja ga ima
             if podaci.get(k) is not None:
