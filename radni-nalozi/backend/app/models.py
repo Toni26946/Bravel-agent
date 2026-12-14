@@ -1505,6 +1505,30 @@ class PraviloNeizdano(Base):
     kreirao: Mapped["Korisnik | None"] = relationship(foreign_keys=[kreirao_id])
 
 
+class SamoucenjeVerzija(Base):
+    """Jedno pokretanje samoučenja prijedloga skladišta (Toni 14.12.2026.): koje su pragove pravila
+    isprobali na povijesnim primkama, koliko je poklapanje bilo prije/poslije i je li promjena
+    primijenjena ili odbačena (s razlogom). Verzija s `aktivna` = pragovi koji trenutno vrijede;
+    bilo koja se može vratiti. JSON polja su Text (Postgres DISTINCT, vidi 12.11.)."""
+    __tablename__ = "samoucenje_verzije"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kreirano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    izvor: Mapped[str] = mapped_column(String(20), default="noc")       # noc | rucno | vracanje
+    parametri: Mapped[str] = mapped_column(Text)                          # JSON pragova koji vrijede NAKON ovog koraka
+    prethodni: Mapped[str | None] = mapped_column(Text, nullable=True)    # JSON pragova prije koraka
+    promjene: Mapped[str | None] = mapped_column(Text, nullable=True)     # JSON [{parametar, staro, novo}]
+    poklapanje_prije: Mapped[float | None] = mapped_column(Float, nullable=True)
+    poklapanje_poslije: Mapped[float | None] = mapped_column(Float, nullable=True)
+    uzoraka: Mapped[int] = mapped_column(Integer, default=0)
+    uzoraka_odluke: Mapped[int] = mapped_column(Integer, default=0)
+    odbaceno_odluka: Mapped[int] = mapped_column(Integer, default=0)      # odgovori koji se ne slažu s podacima
+    primijenjeno: Mapped[bool] = mapped_column(Boolean, default=False)
+    aktivna: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    razlog_hr: Mapped[str | None] = mapped_column(Text, nullable=True)
+    razlog_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 # Izdatnica bez cijene (nije s primke ni ručno) → cijena iz popisa / Kocke / primki,
 # na svakom spremanju, bez obzira odakle je izdatnica nastala (08.12.2026.).
 from sqlalchemy import event as _event  # noqa: E402

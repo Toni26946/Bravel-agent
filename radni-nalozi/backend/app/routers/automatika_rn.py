@@ -132,3 +132,30 @@ def primke_greske(dana: int = Query(default=60, ge=1, le=365),
             "pravila": ["jedinica: količina × cijena nemoguća (npr. ulje u komadima umjesto litara)",
                         "dvaput: isti artikl nedavno već kupljen za vozila u cijeloj količini",
                         "cijena: jedinična cijena odskače ≥ 10× od uobičajene za istu šifru"]}
+
+
+def _servis(korisnik: Korisnik) -> None:
+    if korisnik.korisnicko_ime != SERVIS_KORISNIK:
+        raise HTTPException(status_code=403, detail="Nemate ovlasti")
+
+
+@router.get("/samoucenje")
+def samoucenje_stanje(zadnjih: int = Query(default=20, ge=1, le=100),
+                      korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
+    """Flota OS → kartica NAUČENO: pragovi pravila prijedloga skladišta koje je sustav sam naučio,
+    poklapanje prije/poslije i povijest verzija. SAMO ČITANJE, samo servisni ključ."""
+    _servis(korisnik)
+    from .. import samoucenje
+    return samoucenje.izvjestaj(db, zadnjih)
+
+
+@router.post("/samoucenje/vrati/{verzija_id}")
+def samoucenje_vrati(verzija_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
+                     db: Session = Depends(get_db)) -> dict:
+    """Vrati pragove na one iz verzije `verzija_id` (nova verzija u povijesti; ništa se ne briše)."""
+    _servis(korisnik)
+    from .. import samoucenje
+    v = samoucenje.vrati(db, verzija_id)
+    if v is None:
+        raise HTTPException(status_code=404, detail="Verzija ne postoji")
+    return {"ok": True, "verzija": v.id, "razlog": {"hr": v.razlog_hr, "en": v.razlog_en}}

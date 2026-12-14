@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from .. import samoucenje
 from ..auth import zahtijevaj_uloge
 from ..database import get_db
 from ..models import Korisnik, NeizdanoPrijedlog, PraviloNeizdano, Primka, Uloga
@@ -228,6 +229,7 @@ def potvrdi(pid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Dep
     p.stanje, p.odluka_vrsta = "potvrdjeno", p.vrsta
     p.odlucio_id, p.odlucio_vrijeme = korisnik.id, _now()
     _ocijeni(db, p, p.vrsta, None, red)
+    samoucenje.zatrazi(db)   # samo bilješka; učenje ide noću
     db.commit()
     return {"ok": True, "stanje": p.stanje}
 
@@ -278,6 +280,7 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
     p.stanje, p.odluka_vrsta, p.odluka_gb, p.odluka_napomena = "ispravljeno", podaci.vrsta, gb, napomena
     p.odlucio_id, p.odlucio_vrijeme = korisnik.id, _now()
     _ocijeni(db, p, podaci.vrsta, gb, red)
+    samoucenje.zatrazi(db)   # samo bilješka; učenje ide noću
     db.commit()
     return {"ok": True, "stanje": p.stanje, "provjera": provjera}
 

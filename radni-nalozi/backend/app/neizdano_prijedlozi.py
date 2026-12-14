@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import date
 
 from .izdatnice_auto import gb_kljuc
@@ -31,6 +32,32 @@ _SKUPO = 300.0     # € po stavci: skuplje bez GB-a/skladišta = „za koje voz
 _PONOVLJENO_DANA = 14
 
 
+@dataclass(frozen=True)
+class Parametri:
+    """Pragovi pravila prijedloga. Zadane vrijednosti = ručno dogovorena pravila (14.12.2026.);
+    samoučenje (`samoucenje.py`) ih smije mijenjati samo kad probni račun nad povijesnim primkama
+    digne poklapanje za ≥ 2 boda — svaka promjena je verzija koja se može vratiti."""
+    jedinica_kol_min: float = 100.0     # ulje: „kom" od ≥ toliko ...
+    jedinica_cijena_max: float = 5.0    # ... po cijeni ispod toliko € = vjerojatno litre
+    dvaput_dana: int = _PONOVLJENO_DANA  # ista šifra već kupljena za vozila unutar tolikih dana
+    dvaput_iznos_min: float = 100.0     # i stavka vrijedi barem toliko €
+    skupo_min: float = _SKUPO           # skupo bez GB-a/skladišta
+    potrosno_cijena_max: float = 100.0  # potrošni materijal je jeftiniji od toga
+
+
+ZADANI = Parametri()
+
+# Dopuštene vrijednosti za samoučenje (granice: parametar nikad ne izlazi iz ovih popisa).
+MREZA: dict[str, tuple] = {
+    "jedinica_kol_min": (30.0, 50.0, 100.0, 200.0),
+    "jedinica_cijena_max": (2.0, 5.0, 10.0, 20.0),
+    "dvaput_dana": (7, 10, 14, 21, 30, 45),
+    "dvaput_iznos_min": (50.0, 100.0, 200.0, 300.0, 500.0),
+    "skupo_min": (150.0, 300.0, 500.0, 1000.0),
+    "potrosno_cijena_max": (30.0, 50.0, 100.0, 200.0),
+}
+
+
 def _kol(x) -> float:
     try:
         return float(x or 0)
@@ -43,10 +70,11 @@ def _eur(x: float) -> str:
 
 
 def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str, list[dict]],
-             pravila: dict[int, dict] | None = None) -> list[dict]:
+             pravila: dict[int, dict] | None = None, parametri: Parametri | None = None) -> list[dict]:
     """Za svaki red iz `neizdani_dijelovi` vrati prijedlog (dict s ključevima primka_id, idx,
     vrsta, pouzdanost, gb, nalog_id, tekst, tekst_en, razlog)."""
     pravila = pravila or {}
+    pr_ = parametri or ZADANI
     # Prethodne kupnje iste šifre: [(datum, primka_id, ukupno_za_vozila, kolicina)]
     kupnje: dict[int, list[tuple]] = defaultdict(list)
     for pid, p in primke.items():
@@ -98,7 +126,7 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
             continue
 
         # 1) Sumnjiv unos — jedinica/količina (npr. „410 kom" ulja po 2,44 €)
-        if (kol >= 100 and cij is not None and cij < 5 and _ULJE.search(n_l)
+        if (kol >= pr_.jedinica_kol_min and cij is not None and cij < pr_.jedinica_cijena_max and _ULJE.search(n_l)
                 and (r.get("jedinica") or "").lower() in ("kom", "vnt", "")):
             dodaj("sumnjivo", "visoka", "jedinica",
                   f"Upisano {kol:g} kom po {cij:g} € — vjerojatno su to LITRE (npr. bačve od 205 l), "
@@ -117,7 +145,7 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
                     razlika = (date.fromisoformat(r["datum"]) - d).days
                 except (TypeError, ValueError):
                     continue
-                if 0 < razlika <= _PONOVLJENO_DANA and za_v >= k > 0 and iznos >= 100:
+                if 0 < razlika <= pr_.dvaput_dana and za_v >= k > 0 and iznos >= pr_.dvaput_iznos_min:
                     dvaput.append((pid, gbs, razlika))
         if dvaput:
             dvaput = dvaput[:2]
@@ -179,7 +207,7 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
             continue
 
         # 5) Skupo, a bez ikakve namjene
-        if iznos >= _SKUPO:
+        if iznos >= pr_.skupo_min:
             dodaj("sumnjivo", "srednja", "skupo_bez_namjene",
                   f"Skupa stavka ({_eur(iznos)} €) bez GB-a i bez oznake skladišta. Za koje je vozilo? "
                   f"Ako je na polici, potvrdi.",
@@ -188,7 +216,7 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
             continue
 
         # 6) Potrošni materijal / standardna zaliha
-        if _KONZUMNO.search(n_l) and (cij is None or cij < 100):
+        if _KONZUMNO.search(n_l) and (cij is None or cij < pr_.potrosno_cijena_max):
             dodaj("polica", "srednja", "potrosno",
                   "Potrošni materijal (filtar, ulje, vijci, boja…) — vjerojatno je na polici kao zaliha.",
                   "Consumable (filter, oil, bolts, paint…) — probably on the shelf as stock.")
@@ -199,6 +227,37 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
               "Nema GB-a ni naloga koji se jasno uklapa — vjerojatno je na polici. Ako je ugrađen, ispravi s GB-om.",
               "No GB or work order clearly fits — probably on the shelf. If it was fitted, correct it with the GB.")
     return out
+
+
+def redovi_iz_primki(primke: list[dict]) -> list[dict]:
+    """Svaka stavka svake primke kao „red" (kao da je cijela još neizdana) — za provjere nad povijesti.
+    `primke`: [{id, datum (date|None), stavke, upisao, dobavljac, broj_otpremnice}]."""
+    redovi = []
+    for p in primke:
+        if not p.get("datum"):
+            continue
+        for idx, s in enumerate(p.get("stavke") or []):
+            if not isinstance(s, dict):
+                continue
+            kol = _kol(s.get("kolicina"))
+            if kol <= 0:
+                continue
+            try:
+                sif = int(s.get("sifra")) if s.get("sifra") not in (None, "") else None
+            except (TypeError, ValueError):
+                sif = None
+            cij = _kol(s.get("cijena")) if s.get("cijena") not in (None, "") else None
+            za = [z for z in (s.get("za") or []) if isinstance(z, dict)]
+            redovi.append({
+                "primka_id": p["id"], "idx": idx, "datum": p["datum"].isoformat(), "dobavljac": p.get("dobavljac"),
+                "broj_otpremnice": p.get("broj_otpremnice"), "upisao": p.get("upisao"),
+                "artikl": s.get("artikl"), "sifra": sif, "jedinica": s.get("jedinica") or "kom",
+                "primljeno": kol, "neizdano": kol, "cijena": cij,
+                "iznos": round(kol * cij, 2) if cij is not None else None,
+                "za_gb": [str(z.get("gb")) for z in za if not z.get("skladiste") and z.get("gb")],
+                "skladiste": any(z.get("skladiste") for z in za), "izvor": "rn",
+            })
+    return redovi
 
 
 def izgradi(db, danas: date | None = None, stanje=True) -> list[dict]:
@@ -244,4 +303,5 @@ def izgradi_s_redovima(db, danas: date | None = None, stanje=True) -> tuple[list
                  "kreiran": n.kreiran.date().isoformat() if n.kreiran else ""})
     pravila = {p.sifra: {"vrsta": p.vrsta, "gb": p.gb, "opis_hr": p.opis_hr, "opis_en": p.opis_en}
                for p in db.query(PraviloNeizdano).all()}
-    return predlozi(rez["redovi"], primke, po_gb, pravila), rez["redovi"]
+    from .samoucenje import aktivni_parametri
+    return predlozi(rez["redovi"], primke, po_gb, pravila, aktivni_parametri(db)), rez["redovi"]
