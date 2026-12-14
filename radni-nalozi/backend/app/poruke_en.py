@@ -37,6 +37,7 @@ EN: dict[str, str] = {
     "Uređaj čeka odobrenje vlasnika": "The device is waiting for the owner's approval",
     "Skripta nije u paketu": "The script is not in the package",
     "Nemate ovlasti": "You are not allowed",
+    "Verzija ne postoji": "The version does not exist",
     "Vozilo za test kočnica odabire voditelj": "The vehicle for the brake test is chosen by the manager",
     "Test ne postoji": "Test does not exist",
     "Nalog ne postoji": "Work order does not exist",

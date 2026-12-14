@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from statistics import median
 
-from .neizdano_prijedlozi import _eur, _kol, predlozi
+from .neizdano_prijedlozi import ZADANI, _eur, predlozi, redovi_iz_primki
 
 _ODSKOCI = 10.0        # jedinična cijena ≥ 10× (ili ≤ 1/10) medijana iste šifre
 _MIN_UZORAKA = 3       # koliko drugih primki iste šifre treba za usporedbu
@@ -30,31 +30,7 @@ def nadji(primke: list[dict], od: date) -> list[dict]:
     (povijest treba za usporedbu). Vrati slučajeve za primke s datumom ≥ `od`, najnovije prve."""
     po_id = {p["id"]: {"datum": p.get("datum"), "stavke": p.get("stavke") or []} for p in primke}
 
-    redovi = []
-    for p in primke:
-        if not p.get("datum"):
-            continue
-        for idx, s in enumerate(p.get("stavke") or []):
-            if not isinstance(s, dict):
-                continue
-            kol = _kol(s.get("kolicina"))
-            if kol <= 0:
-                continue
-            try:
-                sif = int(s.get("sifra")) if s.get("sifra") not in (None, "") else None
-            except (TypeError, ValueError):
-                sif = None
-            cij = _kol(s.get("cijena")) if s.get("cijena") not in (None, "") else None
-            za = [z for z in (s.get("za") or []) if isinstance(z, dict)]
-            redovi.append({
-                "primka_id": p["id"], "idx": idx, "datum": p["datum"].isoformat(), "dobavljac": p.get("dobavljac"),
-                "broj_otpremnice": p.get("broj_otpremnice"), "upisao": p.get("upisao"),
-                "artikl": s.get("artikl"), "sifra": sif, "jedinica": s.get("jedinica") or "kom",
-                "primljeno": kol, "neizdano": kol, "cijena": cij,
-                "iznos": round(kol * cij, 2) if cij is not None else None,
-                "za_gb": [str(z.get("gb")) for z in za if not z.get("skladiste") and z.get("gb")],
-                "skladiste": any(z.get("skladiste") for z in za), "izvor": "rn",
-            })
+    redovi = redovi_iz_primki(primke)
 
     # Medijan jedinične cijene po šifri (za otkrivanje odskakanja)
     cijene: dict[int, list[tuple[int, int, float]]] = {}
@@ -64,7 +40,7 @@ def nadji(primke: list[dict], od: date) -> list[dict]:
 
     izlaz = []
     oznaceno = set()
-    for x in predlozi(redovi, po_id, {}, None):
+    for x in predlozi(redovi, po_id, {}, None, ZADANI):   # brojač grešaka ne smije ovisiti o naučenim pragovima
         if x["vrsta"] == "sumnjivo" and x["razlog"] in ("jedinica", "dvaput"):
             r = next(r for r in redovi if r["primka_id"] == x["primka_id"] and r["idx"] == x["idx"])
             if r["datum"] < od.isoformat():

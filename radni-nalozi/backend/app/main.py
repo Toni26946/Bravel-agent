@@ -202,6 +202,9 @@ async def lifespan(app: FastAPI):
     # „Ušlo, nije izašlo": tjedni WhatsApp skladištaru (ugašeno dok se ne upali, 09.12.2026.).
     from . import neizdano
     neizdano_task = asyncio.create_task(neizdano.petlja())
+    # Samoučenje pragova prijedloga skladišta: probni račun noću 22–05 h (Toni 14.12.2026.).
+    from . import samoucenje
+    samoucenje_task = asyncio.create_task(samoucenje.petlja())
     log.info("Bravel Radni Nalozi backend spreman.")
     yield
     if flota_task:
@@ -217,6 +220,7 @@ async def lifespan(app: FastAPI):
     kamere_task.cancel()
     inventura_task.cancel()
     neizdano_task.cancel()
+    samoucenje_task.cancel()
 
 
 # Bez javnih /docs, /redoc i /openapi.json — popis svih ruta ne treba biti javan.
