@@ -168,10 +168,54 @@ def _razduzi(db: Session, p: NeizdanoPrijedlog, dijelovi: list[tuple[str, float]
         ostalo -= kol
 
 
+def _ocijeni(db: Session, p: NeizdanoPrijedlog, odluka: str, gb: str | None, red: dict | None) -> None:
+    """Odgovor osobe se provjerava na stvarnim podacima (pravilo Tonija 14.12.2026.) i rezultat
+    sprema uz odluku: provjereno | na_provjeri | ne_slaze_se (+ razlog s brojkama, HR i EN).
+    Čitaju ga Flota OS (Automatika) i skladištar."""
+    za_gb = list((red or {}).get("za_gb") or [])
+    prijedlog_gb = {str(x.get("gb")) for x in _raspored(p) if x.get("gb")}
+
+    def spremi(st: str, hr: str, en: str) -> None:
+        p.provjera, p.provjera_hr, p.provjera_en = st, hr, en
+
+    if odluka == "nalog":
+        from ..models import Izdatnica
+        izd = (db.query(Izdatnica).filter(Izdatnica.primka_id == p.primka_id, Izdatnica.primka_idx == p.idx)
+               .order_by(Izdatnica.id.desc()).first())
+        if gb and za_gb and gb not in {g.upper() for g in za_gb} and gb not in prijedlog_gb:
+            spremi("ne_slaze_se",
+                   f"Primka je naručena za GB {', '.join(za_gb)}, a odgovor kaže GB {gb}.",
+                   f"The receipt was ordered for GB {', '.join(za_gb)}, but the answer says GB {gb}.")
+        elif izd:
+            spremi("provjereno", f"Izdatnica #{izd.id} stvorena na nalogu (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).",
+                   f"Issue slip #{izd.id} created on the work order (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).")
+        else:
+            spremi("na_provjeri", "Razduženje na nalog nije pronađeno u izdatnicama.",
+                   "The issue to the work order was not found among the issue slips.")
+    elif odluka == "polica":
+        if za_gb and p.vrsta == "nalog":
+            spremi("ne_slaze_se",
+                   f"Primka je naručena za GB {', '.join(za_gb)} (postoji nalog), a odgovor kaže: na polici.",
+                   f"The receipt was ordered for GB {', '.join(za_gb)} (a work order exists), but the answer says: on the shelf.")
+        elif red and red.get("izvor") == "apross":
+            spremi("provjereno", f"Apross potvrđuje zalihu: {red.get('neizdano'):g} {red.get('jedinica') or 'kom'}.",
+                   f"Apross confirms the stock: {red.get('neizdano'):g} {red.get('jedinica') or 'pcs'}.")
+        else:
+            spremi("na_provjeri", "Apross ne potvrđuje zalihu za ovu stavku (nije vezana na Apross primku).",
+                   "Apross does not confirm stock for this line (not linked to an Apross receipt).")
+    elif odluka == "sumnjivo":
+        spremi("na_provjeri", "Potvrđeno da je unos sumnjiv; primka još nije ispravljena.",
+               "Confirmed that the entry is suspicious; the receipt has not been corrected yet.")
+    else:  # kriva
+        spremi("na_provjeri", "Primka označena kao krivo upisana; ispravak čeka.",
+               "Receipt flagged as wrongly entered; the correction is pending.")
+
+
 @router.post("/{pid}/potvrdi")
 def potvrdi(pid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """✅ Dobro. „nalog" → razduži na predložene naloge (izdatnica); „polica"/„sumnjivo" → samo zabilježi."""
     p = _dohvati(db, pid)
+    red = _red(db, p)
     if p.vrsta == "nalog":
         dijelovi = [(x["gb"], float(x.get("kolicina") or 0)) for x in _raspored(p) if x.get("nalog_id")]
         if not dijelovi or any(not x.get("nalog_id") for x in _raspored(p)):
@@ -181,6 +225,7 @@ def potvrdi(pid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Dep
         _snimi(db, p)
     p.stanje, p.odluka_vrsta = "potvrdjeno", p.vrsta
     p.odlucio_id, p.odlucio_vrijeme = korisnik.id, _now()
+    _ocijeni(db, p, p.vrsta, None, red)
     db.commit()
     return {"ok": True, "stanje": p.stanje}
 
@@ -201,7 +246,8 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
     p = _dohvati(db, pid)
     napomena = (podaci.napomena or "").strip()[:500] or None
     provjera = None
-    gb =(podaci.gb or "").strip().upper() or None
+    red = _red(db, p)
+    gb = (podaci.gb or "").strip().upper() or None
     if podaci.vrsta == "nalog":
         if not gb:
             raise HTTPException(status_code=400, detail="Upiši garažni broj (GB).")
@@ -229,6 +275,7 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
             provjera = {"stanje": st, "tekst": hr, "tekst_en": en}
     p.stanje, p.odluka_vrsta, p.odluka_gb, p.odluka_napomena = "ispravljeno", podaci.vrsta, gb, napomena
     p.odlucio_id, p.odlucio_vrijeme = korisnik.id, _now()
+    _ocijeni(db, p, podaci.vrsta, gb, red)
     db.commit()
     return {"ok": True, "stanje": p.stanje, "provjera": provjera}
 

@@ -1476,6 +1476,10 @@ class NeizdanoPrijedlog(Base):
     # Snimka stavke u trenutku odluke (nakon razduženja stavka nestaje s popisa „neizdano").
     artikl_snimka: Mapped[str | None] = mapped_column(String(300), nullable=True)
     iznos_snimka: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Odgovor osobe se provjerava na stvarnim podacima (Toni 14.12.2026.): provjereno | na_provjeri | ne_slaze_se
+    provjera: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    provjera_hr: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provjera_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
     odlucio: Mapped["Korisnik | None"] = relationship(foreign_keys=[odlucio_id])

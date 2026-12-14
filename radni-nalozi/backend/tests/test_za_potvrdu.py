@@ -183,3 +183,47 @@ def test_potvrda_bez_naloga_u_rasporedu_je_odbijena():
     assert pr.vrsta == "polica"                             # GB bez naloga → polica, ne nalog
     ZP.potvrdi(pr.id, k, db)
     assert db.query(Izdatnica).count() == 0
+
+
+# --- Flota OS → Automatika (read-only, servisni ključ) ---------------------------------------
+def test_provjera_odgovora_nalog_provjereno_i_ne_slaze_se():
+    db, k, n, p = _scena()
+    ZP.sinkroniziraj(db)
+    pr = {x.idx: x for x in db.query(NeizdanoPrijedlog).all()}
+    ZP.potvrdi(pr[0].id, k, db)
+    db.refresh(pr[0])
+    assert pr[0].provjera == "provjereno" and "Izdatnica" in pr[0].provjera_hr
+    # ✏️ polica za stavku koja je naručena za GB s nalogom → odgovor se ne slaže s podacima
+    p2 = _primka(db, k, date.today(), [_st("Brtva", 1, 5.0, sifra=300, za=[{"gb": "438", "skladiste": False, "kolicina": 1}])],
+                 broj="OT-5")
+    ZP.sinkroniziraj(db)
+    x = db.query(NeizdanoPrijedlog).filter_by(primka_id=p2.id).one()
+    assert x.vrsta == "nalog"
+    ZP.ispravi(x.id, ZP.IspravakIn(vrsta="polica"), k, db)
+    db.refresh(x)
+    assert x.provjera == "ne_slaze_se" and "GB 438" in x.provjera_hr and "GB 438" in x.provjera_en
+
+
+def test_automatika_endpoint_samo_servisni_korisnik_i_brojke():
+    from app.auth import SERVIS_KORISNIK
+    from app.models import Korisnik, Uloga
+    from app.routers import automatika_rn as AR
+    db, k, n, p = _scena()
+    ZP.sinkroniziraj(db)
+    pr = {x.idx: x for x in db.query(NeizdanoPrijedlog).all()}
+    ZP.potvrdi(pr[0].id, k, db)
+    ZP.ispravi(pr[1].id, ZP.IspravakIn(vrsta="polica"), k, db)
+    with pytest.raises(HTTPException) as e:                 # običan korisnik NE smije
+        AR.automatika(tjedana=8, zadnjih=15, korisnik=k, db=db)
+    assert e.value.status_code == 403
+    servis = Korisnik(ime="Flota", korisnicko_ime=SERVIS_KORISNIK, lozinka_hash="x", uloga=Uloga.voditelj)
+    db.add(servis)
+    db.commit()
+    d = AR.automatika(tjedana=8, zadnjih=15, korisnik=servis, db=db)
+    o = {x["korisnik"]: x for x in d["osobe"]}["akshay"]
+    assert (o["potvrde"], o["ispravci"], o["odluka"]) == (1, 1, 2) and o["tocnost_pct"] == 50.0
+    assert o["provjera"]["provjereno"] == 1 and o["provjera"]["na_provjeri"] == 1
+    assert len(o["tjedni"]) == 1 and o["tjedni"][0]["potvrde"] == 1 and len(o["zadnje"]) == 2
+    assert o["zadnje"][0]["odgovor"]["znak"] in ("✅", "✏️") and o["pravila"][0]["stanje"] == "na_provjeri"
+    assert d["sazetak"]["odluceno"] == 2 and d["sazetak"]["sama_pct"] == 0.0
+    assert "Flota" not in [x["ime"] for x in d["osobe"]]
