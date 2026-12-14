@@ -613,7 +613,8 @@ def aross_posalji_primku(p: PrimkaIn, db: Session = Depends(get_db), _: Korisnik
     lokalna = db.get(Primka, p.primka_id) if p.primka_id else None
     if lokalna is not None and lokalna.apross_broj:
         raise HTTPException(status_code=409, detail=f"Primka je već poslana u Apross (#{lokalna.apross_broj}).")
-    if any(s.kolicina < 0 for s in p.stavke) or (lokalna is not None and lokalna.je_storno):
+    # i minus CIJENA je storno (račun s +1 kom i −cijenom podiže stanje u Aprossu umjesto da ga smanji)
+    if any(s.kolicina < 0 or s.cijena < 0 for s in p.stavke) or (lokalna is not None and lokalna.je_storno):
         raise HTTPException(status_code=400, detail=(
             "Storno / odobrenje (povrat robe) Apross ne prima kao primku — upiši ga u Apross ručno "
             "kao povrat dobavljaču, pa ovdje klikni „Označi obrađeno”."))
