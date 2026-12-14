@@ -308,7 +308,8 @@ def _tekst_odgovora(poruka) -> str:
 
 def _poziv_otpremnica(client, model: str, sadrzaj: list[dict], max_tokens: int):
     """Jedan poziv modela za stranicu otpremnice (vidi `_poziv_modela`)."""
-    return _poziv_modela(client, model, max_tokens=max_tokens, system=SUSTAV_OTPREMNICA,
+    from .dobavljac_pravila import upute_za_prompt   # pravila broja otpremnice po dobavljaču (14.12.2026.)
+    return _poziv_modela(client, model, max_tokens=max_tokens, system=SUSTAV_OTPREMNICA + upute_za_prompt(),
                          messages=[{"role": "user", "content": sadrzaj}])
 
 

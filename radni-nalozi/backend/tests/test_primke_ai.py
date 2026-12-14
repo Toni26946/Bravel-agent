@@ -1,0 +1,96 @@
+"""Automatika primki, etapa A (14.12.2026.): pravila po dobavljaču + spremanje AI prijedloga i mjerenje točnosti."""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.dobavljac_pravila import primijeni, upute_za_prompt  # noqa: E402
+
+
+def test_pravila_ispravan_broj_ostaje():
+    assert primijeni("34877-06-900", "CIAK TRUCK D.O.O.") == ("34877-06-900", [])
+    assert primijeni("R26-063715/1/1", "FORCH d.o.o.") == ("R26-063715/1/1", [])
+    assert primijeni("6582-03-261", "FRENUM d.o.o.-poslovnica Vrbovec") == ("6582-03-261", [])
+    assert primijeni("3655-19-900", "C.I.A.K. AUTO d.o.o.") == ("3655-19-900", [])
+
+
+def test_forch_i_frenum_dopuna_nastavka():
+    b, u = primijeni("R26-063715", "FORCH d.o.o.")
+    assert b == "R26-063715/1/1" and u[0]["kod"] == "broj_dopunjen" and u[0]["staro"] == "R26-063715"
+    b, u = primijeni("2867", "FRENUM d.o.o.", None)
+    assert b == "2867-01-261" and u[0]["kod"] == "broj_dopunjen"
+
+
+def test_ciak_broj_racuna_samo_upozorenje():
+    # broj računa umjesto otpremnice: ne pogađamo, samo upozorimo (kod + primjer, ekran prevodi)
+    b, u = primijeni("83320-07045762-26", "CIAK TRUCK D.O.O.")
+    assert b == "83320-07045762-26" and u == [{"kod": "broj_oblik", "broj": "83320-07045762-26", "primjer": "34877-06-900"}]
+
+
+def test_nepoznat_dobavljac_bez_pravila():
+    assert primijeni("ABC 123", "NEPOZNATI d.o.o.") == ("ABC 123", [])
+    assert primijeni(None, "CIAK TRUCK") == (None, [])
+    # pravilo se nalazi i po pročitanom nazivu (kad Apross partner nije pronađen)
+    assert primijeni("R26-1", None, "Förch d.o.o.")[1][0]["kod"] == "broj_oblik"
+
+
+def test_prompt_sadrzi_primjere():
+    t = upute_za_prompt()
+    assert "34877-06-900" in t and "R26-063715/1/1" in t and "2867-01-261" in t
+
+
+def test_razlike_i_tocnost():
+    from datetime import date
+    from app.models import Primka
+    from app.primke_ai import razlike, tocnost, sigurni_prijedlog
+    prijedlog = {"dobavljac_sifra": 1050, "broj_otpremnice": "34877-06-900", "datum": "2026-12-01",
+                 "stavke": [{"artikl": "KABEL (4494290800-WAB)", "kolicina": 2, "jedinica": "kom", "cijena": 10.0},
+                            {"artikl": "SENZOR", "kolicina": 1, "jedinica": "kom", "cijena": 5}]}
+    tocna = Primka(dobavljac_sifra=1050, broj_otpremnice="34877 06 900", datum=date(2026, 12, 1), kreirao_id=1,
+                   ai_prijedlog=prijedlog,
+                   stavke=[{"artikl": "Kabel (4494290800-WAB)", "kolicina": 2.0, "jedinica": "KOM", "cijena": 10},
+                           {"artikl": "SENZOR", "kolicina": 1, "jedinica": "kom", "cijena": 5.0}])
+    r = razlike(prijedlog, tocna)
+    assert r["cijela_bez_ispravka"] and r["zaglavlje"] == [] and r["stavke"] == []
+    ispravljena = Primka(dobavljac_sifra=1050, broj_otpremnice="34877-06-900", datum=date(2026, 12, 2), kreirao_id=1,
+                         ai_prijedlog=prijedlog,
+                         stavke=[{"artikl": "KABEL (4484290800)", "kolicina": 2, "jedinica": "kom", "cijena": 7.5}])
+    r2 = razlike(prijedlog, ispravljena)
+    assert not r2["cijela_bez_ispravka"] and r2["zaglavlje"] == ["datum"]
+    assert r2["stavke"] == [{"idx": 0, "polja": ["artikl", "cijena"]}] and r2["maknuto"] == 1
+    t = tocnost([tocna, ispravljena, Primka(kreirao_id=1, stavke=[])])
+    assert t["primki_s_prijedlogom"] == 2 and t["cijela_bez_ispravka"] == 1
+    assert t["ispravljeno_zaglavlje"] == {"datum": 1} and t["ispravljeno_stavke"] == {"artikl": 1, "cijena": 1}
+    assert razlike(None, tocna) is None
+    assert sigurni_prijedlog("nije dict") is None and sigurni_prijedlog({"a": 1}) == {"a": 1}
+
+
+def test_kreiraj_sprema_prijedlog_a_azuriraj_vodi_dnevnik():
+    import os
+    os.environ.setdefault("DATABASE_URL", "sqlite://")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.database import Base
+    from app.models import Korisnik, Uloga
+    from app.routers.primke import ai_tocnost, azuriraj, kreiraj
+    from app.schemas import PrimkaCreate, PrimkaUpdate
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    db = sessionmaker(bind=eng, autoflush=False)()
+    k = Korisnik(ime="Akshay", korisnicko_ime="ak", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(k); db.commit()
+    prijedlog = {"dobavljac_sifra": None, "broj_otpremnice": "R26-063715", "datum": "2026-12-01",
+                 "stavke": [{"artikl": "NASADNI KLJUČ", "kolicina": 1, "jedinica": "kom", "cijena": 23.63}]}
+    p = kreiraj(PrimkaCreate(dobavljac="FORCH", broj_otpremnice="R26-063715/1/1", datum="2026-12-01",
+                             stavke=[{"artikl": "NASADNI KLJUČ", "kolicina": 1, "cijena": 12.76}],
+                             ai_prijedlog=prijedlog), korisnik=k, db=db)
+    assert p.ai_prijedlog == prijedlog and not p.izmjene
+    bez = kreiraj(PrimkaCreate(dobavljac="X", broj_otpremnice="1-1", stavke=[{"artikl": "Y", "kolicina": 1}]), korisnik=k, db=db)
+    assert bez.ai_prijedlog is None
+    azuriraj(p.id, PrimkaUpdate(napomena="provjereno"), korisnik=k, db=db)
+    azuriraj(p.id, PrimkaUpdate(napomena="provjereno"), korisnik=k, db=db)   # ista vrijednost — nije izmjena
+    db.refresh(p)
+    assert len(p.izmjene) == 1 and p.izmjene[0]["tko"] == "Akshay" and p.izmjene[0]["polja"] == ["napomena"]
+    t = ai_tocnost(_=k, db=db)
+    assert t["primki_s_prijedlogom"] == 1 and t["cijela_bez_ispravka"] == 0
+    assert t["ispravljeno_zaglavlje"] == {"broj_otpremnice": 1} and t["ispravljeno_stavke"] == {"cijena": 1}

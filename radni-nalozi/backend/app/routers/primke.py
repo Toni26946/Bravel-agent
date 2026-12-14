@@ -13,6 +13,8 @@ from ..ai import ai_dostupan, parsiraj_otpremnicu
 from ..auth import zahtijevaj_uloge
 from ..config import settings
 from ..database import get_db
+from ..dobavljac_pravila import primijeni as primijeni_pravila
+from .. import primke_ai
 from ..models import Izdatnica, Korisnik, Primka, Uloga
 from ..schemas import (
     KorisnikOut,
@@ -129,11 +131,16 @@ def _procitano(podaci: dict) -> OtpremnicaProcitana:
     naziv, sifra = _uskladi_dobavljaca(procitano, podaci.get("dobavljac_oib"))
     if sifra is None and not _apross_povezan():
         naziv = procitano   # bez Aprossa nema popisa partnera — ostaje pročitani naziv
+    # Pravila po dobavljaču za broj otpremnice (CIAK …-06-900, Förch /1/1, Frenum -01-261…)
+    broj_ai = (podaci.get("broj_otpremnice") or None)
+    broj, upoz = primijeni_pravila(broj_ai, naziv, procitano)
     return OtpremnicaProcitana(
         dobavljac=naziv,
         dobavljac_sifra=sifra,
         dobavljac_procitano=procitano,
-        broj_otpremnice=(podaci.get("broj_otpremnice") or None),
+        broj_otpremnice=(broj or None),
+        broj_otpremnice_procitano=broj_ai,
+        upozorenja=upoz,
         datum=_parse_datum(podaci.get("datum")),
         stavke=_stavke(podaci.get("stavke")),
         ai=True,
@@ -233,6 +240,12 @@ def procitaj(zahtjev: OtpremnicaZahtjev, _: Korisnik = Depends(skladiste)):
     except Exception as e:  # noqa: BLE001
         raise HTTPException(status_code=502, detail=f"AI nije uspio pročitati otpremnicu: {e}")
     return _procitano(podaci)
+
+
+@router.get("/ai-tocnost")
+def ai_tocnost(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Koliko je AI prijedloga primki prošlo bez ispravka i što se ispravlja (po polju)."""
+    return primke_ai.tocnost(db.query(Primka).filter(Primka.ai_prijedlog.isnot(None)).all())
 
 
 @router.get("", response_model=list[PrimkaOut])
@@ -549,6 +562,9 @@ def kreiraj(podaci: PrimkaCreate, korisnik: Korisnik = Depends(skladiste), db: S
         stavke=stavke,
         kreirao_id=korisnik.id,
     )
+    prijedlog = primke_ai.sigurni_prijedlog(podaci.ai_prijedlog)
+    if prijedlog:
+        p.ai_prijedlog = prijedlog
     db.add(p)
     db.flush()
     from .narudzbe import uskladi_s_primkom
@@ -559,15 +575,23 @@ def kreiraj(podaci: PrimkaCreate, korisnik: Korisnik = Depends(skladiste), db: S
 
 
 @router.patch("/{primka_id}", response_model=PrimkaOut)
-def azuriraj(primka_id: int, podaci: PrimkaUpdate, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+def azuriraj(primka_id: int, podaci: PrimkaUpdate, korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     p = db.get(Primka, primka_id)
     if not p:
         raise HTTPException(status_code=404, detail="Primka ne postoji")
     izmjene = podaci.model_dump(exclude_unset=True)
     if izmjene.get("stavke") is not None:
         izmjene["stavke"] = [s for s in izmjene["stavke"] if (s.get("artikl") or "").strip()]
+    promijenjeno = sorted(k for k, v in izmjene.items() if k != "stavke" and getattr(p, k, None) != v)
+    if izmjene.get("stavke") is not None:
+        stare = [(s.get("artikl"), s.get("kolicina"), s.get("jedinica"), s.get("cijena")) for s in (p.stavke or []) if isinstance(s, dict)]
+        nove = [(s.get("artikl"), s.get("kolicina"), s.get("jedinica"), s.get("cijena")) for s in izmjene["stavke"]]
+        if stare != nove:
+            promijenjeno.append("stavke")
     for polje, vrijednost in izmjene.items():
         setattr(p, polje, vrijednost)
+    if promijenjeno:   # dnevnik ispravaka: tko je što promijenio (mjerenje točnosti AI-ja)
+        p.izmjene = [*(p.izmjene or []), primke_ai.zapis_izmjene(korisnik.ime, promijenjeno)]
     if "stavke" in izmjene:
         from .narudzbe import uskladi_s_primkom
         uskladi_s_primkom(db, p)
