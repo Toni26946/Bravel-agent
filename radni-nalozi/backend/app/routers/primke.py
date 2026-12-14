@@ -1,4 +1,5 @@
 """Primke robe — skladištar fotografira otpremnicu dobavljača (1+ stranica), AI izvuče stavke."""
+import logging
 import os
 import threading
 import time
@@ -31,6 +32,7 @@ from ..storage import spremi_sliku
 from .evidencija import _servisna_ovlast
 
 router = APIRouter(prefix="/primke", tags=["primke"])
+log = logging.getLogger(__name__)
 
 # Skladište: skladištari unose primke; voditelj/poslovođa ih vide i uređuju.
 skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
@@ -133,6 +135,24 @@ def _broj_ili_none(x) -> float | None:
         return None
 
 
+def _gb_prijedlozi(podaci: dict) -> list[dict]:
+    """GB prijedlozi po stavci (tekst na otpremnici → matični popis; otvoreni nalozi koji čekaju dijelove).
+    Indeksi odgovaraju `_stavke` (prazne stavke se preskaču). Greška ovdje nikad ne ruši čitanje."""
+    from ..database import SessionLocal
+    from ..gb_prijedlog import prijedlozi_gb
+    sirove = [s for s in (podaci.get("stavke") or []) if isinstance(s, dict) and str(s.get("artikl") or "").strip()]
+    if not sirove:
+        return []
+    db = SessionLocal()
+    try:
+        return prijedlozi_gb(db, sirove, podaci.get("vozilo"))
+    except Exception:  # noqa: BLE001
+        log.exception("Prijedlog GB za otpremnicu nije uspio")
+        return []
+    finally:
+        db.close()
+
+
 def _procitano(podaci: dict) -> OtpremnicaProcitana:
     procitano = (podaci.get("dobavljac") or None)
     naziv, sifra = _uskladi_dobavljaca(procitano, podaci.get("dobavljac_oib"))
@@ -148,6 +168,7 @@ def _procitano(podaci: dict) -> OtpremnicaProcitana:
         if z:
             upoz = [*upoz, z]
     return OtpremnicaProcitana(
+        gb_prijedlozi=_gb_prijedlozi(podaci),
         dobavljac=naziv,
         dobavljac_sifra=sifra,
         dobavljac_procitano=procitano,

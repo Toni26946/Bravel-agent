@@ -132,3 +132,52 @@ def test_slicni_artikl_zamijenjene_znamenke():
     assert slicni_artikl("Kabel (44942908WAB)", idx) is None  # točan nije „sličan"
     assert slicni_artikl("Nešto (44942901WAB)", idx) is None   # 8 → 1 nije zamjenjivo
     assert _kat_slicni("12345D7", "1234507") and _kat_slicni("1357", "1735") is False
+
+
+# --- Etapa C: prijedlog GB ----------------------------------------------------
+def _db_gb():
+    import os
+    os.environ.setdefault("DATABASE_URL", "sqlite://")
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app.database import Base
+    from app.models import Korisnik, Nalog, Operacija, RegistarVozila, StatusNaloga, Uloga, Vozilo, Zadatak
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    db = sessionmaker(bind=eng, autoflush=False)()
+    for gb, reg in (("174", "ZG1234AB"), ("201", "VT 555 CD"), ("438", None)):
+        db.add(RegistarVozila(gb=gb, registracija=reg))
+    k = Korisnik(ime="V", korisnicko_ime="v", lozinka_hash="x", uloga=Uloga.voditelj)
+    db.add(k); db.flush()
+    voz = Vozilo(gb="438", marka="MAN"); db.add(voz); db.flush()
+    n = Nalog(broj="RN-1", vozilo_id=voz.id, naslov="Zamjena", kreirao_id=k.id, status=StatusNaloga.u_radu)
+    db.add(n); db.flush()
+    op = Operacija(nalog_id=n.id, kategorija="mehanika"); db.add(op); db.flush()
+    db.add(Zadatak(operacija_id=op.id, opis="Zamjena diska kocnice 13.0460-2796.2", razlog_prekida="dijelovi"))
+    db.commit()
+    return db
+
+
+def test_gb_iz_teksta_i_registracije():
+    from app.gb_prijedlog import gb_iz_teksta, indeks_vozila
+    db = _db_gb()
+    po_gb, po_reg = indeks_vozila(db)
+    assert gb_iz_teksta("Komisija: GB 174", po_gb, po_reg) == ("174", {"kod": "otpremnica_gb"})
+    assert gb_iz_teksta("za kamion ZG-1234-AB", po_gb, po_reg) == ("174", {"kod": "otpremnica_reg"})
+    assert gb_iz_teksta("vozilo vt 555 cd", po_gb, po_reg)[0] == "201"
+    assert gb_iz_teksta("GB 999", po_gb, po_reg) is None            # ne postoji u popisu
+    assert gb_iz_teksta("ZG 9999 XX", po_gb, po_reg) is None         # nepoznata registracija
+    assert gb_iz_teksta("GB 174 i GB 201", po_gb, po_reg) is None    # dvosmisleno — ne pogađaj
+    assert gb_iz_teksta(None, po_gb, po_reg) is None
+
+
+def test_gb_iz_naloga_koji_ceka_dijelove():
+    from app.gb_prijedlog import nalozi_koji_cekaju, gb_iz_naloga, prijedlozi_gb
+    db = _db_gb()
+    cekaju = nalozi_koji_cekaju(db)
+    assert [c["gb"] for c in cekaju] == ["438"]
+    g, r = gb_iz_naloga("Disk pločice (13.0460-2796.2)", cekaju)
+    assert g == "438" and r["kod"] == "nalog_kat" and r["nalog"] == "RN-1"
+    assert gb_iz_naloga("Žarulja H7 (64210)", cekaju) is None
+    out = prijedlozi_gb(db, [{"artikl": "Disk pločice (13.0460-2796.2)"}, {"artikl": "Žarulja", "vozilo": "GB 201"}, {"artikl": "Ulje"}])
+    assert [(o["idx"], o["gb"], o["izvor"]) for o in out] == [(0, "438", "nalog"), (1, "201", "otpremnica")]
