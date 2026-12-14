@@ -47,7 +47,7 @@ export default function SkladisteNeizdano() {
   const vidljivi = svi
     .filter((r) => !dani || r.dani > dani)
     .filter((r) => !dob || (r.dobavljac || '') === dob)
-    .filter((r) => !qn || norm([r.artikl, r.sifra, r.dobavljac, r.broj_otpremnice, r.apross_primka, ...(r.za_gb || [])].join(' ')).includes(qn))
+    .filter((r) => !qn || norm([r.artikl, r.sifra, r.dobavljac, r.broj_otpremnice, r.apross_primka, r.upisao, ...(r.za_gb || [])].join(' ')).includes(qn))
     .map(sCijenom)
     .sort(RASPORED[redoslijed] || RASPORED.dani_sil)
   // Dobavljači za padajući izbornik: broj stavki unutar odabranog razdoblja (dani)
@@ -109,6 +109,7 @@ export default function SkladisteNeizdano() {
                       <div className="meta">
                         <Link to={`/skladiste/primke?primka=${r.primka_id}`} style={{ color: 'var(--plava)', fontWeight: 600 }}>📥 {r.broj_otpremnice || `#${r.primka_id}`}</Link>
                         {' · '}{hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}
+                        {r.upisao ? ` · ${t('Neizdano.upisao')}: ${r.upisao}` : ''}
                         {((r.za_gb || []).length > 0 || r.skladiste) ? ` · ${[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ')}` : ''}
                       </div>
                     </div>
@@ -127,6 +128,7 @@ export default function SkladisteNeizdano() {
                   <th className="num">{t('Neizdano.iznos')}</th>
                   <th>{t('Neizdano.dobavljac')}</th>
                   <th>{t('Neizdano.primka')}</th>
+                  <th>{t('Neizdano.upisao')}</th>
                   <th>{t('Neizdano.za')}</th>
                 </tr>
               </thead>
@@ -145,6 +147,7 @@ export default function SkladisteNeizdano() {
                       <Link to={`/skladiste/primke?primka=${r.primka_id}`}>{r.broj_otpremnice || `#${r.primka_id}`}</Link>
                       <span className="meta"> · {hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}</span>
                     </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{r.upisao || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ') || '—'}
                     </td>
