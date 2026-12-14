@@ -190,6 +190,7 @@ SUSTAV_OTPREMNICA = (
     "to su UZASTOPNE STRANICE ISTOG dokumenta (npr. 'Stranica 1/4') — obradi ih kao cjelinu. "
     "Vrati ISKLJUČIVO valjani JSON, bez teksta okolo, točno ovog oblika:\n"
     '{"dobavljac": string|null, "dobavljac_oib": string|null, "broj_otpremnice": string|null, "datum": string|null, '
+    '"ukupno_bez_pdv": number|null, "ukupno_s_pdv": number|null, '
     '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null}]}\n'
     "Pravila:\n"
     "- dobavljac: tvrtka koja ISPORUČUJE robu (pošiljatelj/dobavljač, obično uz logo na vrhu), NE primatelj/kupac. Ako ne piše → null.\n"
@@ -209,6 +210,11 @@ SUSTAV_OTPREMNICA = (
     "količine vrati kao NEGATIVNE (npr. -1). jedinica =iz stupca Mj/jedinica (kom, kg, l, m, pak, set…); zadano \"kom\".\n"
     "  cijena = JEDINIČNA cijena u EUR (po jednom komadu), iz stupca jedinične cijene (Cijena/JM, VPC ili Cijena), "
     "a NE ukupna vrijednost retka (Vrijednost). Ako su cijene u kunama (kn), preračunaj nije potrebno — uzmi stupac u EUR (€). Ako cijene nema → null.\n"
+    "  CIJENA NAKON POPUSTA: ako tablica ima stupac popusta/rabata (Rabat, Popust, %), cijena je jedinična cijena "
+    "NAKON popusta (neto — iznos koji se stvarno plaća po komadu = Vrijednost retka / količina), NE cjenikova (bruto) cijena. "
+    "Ako je cijena navedena za 100 komada (\"cijena za 100\", \"per 100\", JM 100), podijeli je sa 100 da dobiješ cijenu po komadu.\n"
+    "- ukupno_bez_pdv: ukupni iznos dokumenta BEZ PDV-a iz podnožja (Osnovica / Ukupno bez PDV / Netto). ukupno_s_pdv: "
+    "ukupni iznos S PDV-om (Za platiti / Ukupno / Gesamt). Što ne piše → null. Brojevi kao 1234.56 (točka decimalna, bez tisućica).\n"
     "- Preskoči zaglavlje, podnožje, poreze, zbrojeve i dostavne napomene — samo artikle iz tablice.\n"
     "- Reci s pozivima na druge dokumente unutar tablice (npr. \"Br. otpremnice L26-169156 od 19.11.26\", "
     "\"Br. narudžbe A26-160523\", \"Br. naloga kupca ...\") NISU dio naziva artikla — izostavi ih. "
@@ -369,6 +375,7 @@ def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
         raise rezultati[-1][1] or RuntimeError("Nijedna stranica nije pročitana")
 
     out: dict = {"dobavljac": None, "dobavljac_oib": None, "broj_otpremnice": None, "datum": None,
+                 "ukupno_bez_pdv": None, "ukupno_s_pdv": None,
                  "stavke": [], "stranica_ukupno": n, "stranice_nepotpune": [], "stranice_neprocitane": []}
     for i, (r, _) in enumerate(rezultati, 1):
         if r is None:
@@ -379,6 +386,9 @@ def parsiraj_otpremnicu(slike: list[tuple[bytes, str]]) -> dict:
             out["stranice_nepotpune"].append(i)
         for k in ("dobavljac", "dobavljac_oib", "broj_otpremnice", "datum"):
             if not out[k] and podaci.get(k):
+                out[k] = podaci.get(k)
+        for k in ("ukupno_bez_pdv", "ukupno_s_pdv"):   # podnožje je na ZADNJOJ stranici koja ga ima
+            if podaci.get(k) is not None:
                 out[k] = podaci.get(k)
         out["stavke"].extend(s for s in (podaci.get("stavke") or []) if isinstance(s, dict))
     out["stranica_procitano"] = n - len(out["stranice_neprocitane"]) - len(out["stranice_nepotpune"])

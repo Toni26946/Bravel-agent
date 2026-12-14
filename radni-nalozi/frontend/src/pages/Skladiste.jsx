@@ -1127,7 +1127,9 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
     if (!tekstovi.length) { setPredlozeno(0); return }
     api.arossPredloziArtikle(tekstovi).then((r) => {
       const pr = (r && r.prijedlozi) || []
-      setMape((m) => m.map((x, i) => (x.artikl || !pr[i] ? x : { ...x, artikl: pr[i], predlozen: true })))
+      const sl = (r && r.slicni) || []
+      setMape((m) => m.map((x, i) => (x.artikl ? x : pr[i] ? { ...x, artikl: pr[i], predlozen: true }
+        : sl[i] ? { ...x, slicni: sl[i] } : x)))
       setPredlozeno(pr.filter(Boolean).length)
     }).catch(() => setPredlozeno(0))
   }, [otv])
@@ -1180,12 +1182,16 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
     if (vecPoslana) return setGreska(t('Skladiste.vecUAprossu', { broj: primka.broj_otpremnice, apross: vecPoslana.apross_broj }))
     if (!sklId) return setGreska(t('Skladiste.odaberiSkladiste'))
     if (!dob) return setGreska(t('Skladiste.odaberiDobavljaca'))
+    // Sličan postojeći artikl (zamijenjene znamenke u kat. broju) — skladištar mora izabrati: postojeći ili novi.
+    const cekaOdluku = nepovezane.filter((i) => mape[i].slicni && !mape[i].noviOk)
+    if (cekaOdluku.length) return setGreska(t('Skladiste.slicniOdluka', { n: cekaOdluku.map((i) => i + 1).join(', ') }))
     setRadi(true)
     try {
       let m2 = mape
       if (nepovezane.length) {
         const st = primka.stavke || []
-        const r = await api.arossNoviArtikli(nepovezane.map((i) => st[i]?.artikl || ''), nepovezane.map((i) => st[i]?.jedinica || 'kom'))
+        const r = await api.arossNoviArtikli(nepovezane.map((i) => st[i]?.artikl || ''), nepovezane.map((i) => st[i]?.jedinica || 'kom'),
+          nepovezane.map((i, k) => (mape[i].noviOk ? k : -1)).filter((k) => k >= 0))
         const novi = (r && r.artikli) || []
         m2 = mape.map((x, i) => { const k = nepovezane.indexOf(i); return k >= 0 && novi[k] ? { ...x, artikl: novi[k], predlozen: false } : x })
         setMape(m2)
@@ -1253,7 +1259,16 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
                       <span className="x" style={{ cursor: 'pointer', marginLeft: 6 }} title={t('Skladiste.makniPoveziDrugi')}
                         onClick={() => postaviMapu(i, { artikl: null, predlozen: false })}>✕</span>
                     </span>
-                  ) : (
+                  ) : (<>
+                    {mape[i].slicni && !mape[i].noviOk && (
+                      <div className="meta" style={{ color: '#b45309', marginBottom: 4 }}>
+                        ⚠ {t('Skladiste.slicniArtikl', { sifra: mape[i].slicni.artikl.sifra, naziv: mape[i].slicni.artikl.naziv, kat: mape[i].slicni.artikl.kataloskiBroj || '', trazeni: mape[i].slicni.kat })}
+                        {' '}<button type="button" className="btn mali" style={{ padding: '2px 8px', minHeight: 0 }}
+                          onClick={() => postaviMapu(i, { artikl: mape[i].slicni.artikl, predlozen: true, slicni: null })}>{t('Skladiste.slicniKoristi')}</button>
+                        {' '}<button type="button" className="btn sekund mali" style={{ padding: '2px 8px', minHeight: 0 }}
+                          onClick={() => postaviMapu(i, { noviOk: true })}>{t('Skladiste.slicniNovi')}</button>
+                      </div>
+                    )}
                     <Trazilica placeholder={t('Skladiste.phTraziAprossArtikl')} pocetni={s.artikl || ''}
                       trazi={(q) => api.arossArtikliTrazi(q)}
                       opis={(x) => `${x.sifra} · ${x.naziv}${x.kataloskiBroj ? ' · ' + x.kataloskiBroj : ''}`}
@@ -1263,7 +1278,7 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
                         if (r && r.artikl) { postaviMapu(i, { artikl: r.artikl }); return r.artikl }
                         return null
                       }} />
-                  )}
+                  </>)}
                 </span>
                 <input type="number" step="any" value={mape[i].kolicina} onChange={(e) => postaviMapu(i, { kolicina: e.target.value })} />
                 <input type="number" step="any" value={mape[i].cijena} onChange={(e) => postaviMapu(i, { cijena: e.target.value })} />
@@ -1429,7 +1444,7 @@ export function SkladistePrimke() {
     try {
       const r = await api.procitajOtpremnicu(nova.fotografije)
       if (!r.ai) { setPoruka(t('skl.aiNedostupan')); return }
-      setAiPrijedlog(r); setAiUpoz(r.upozorenja || [])
+      setAiPrijedlog(r); setAiUpoz((r.upozorenja || []).filter((u) => u.kod !== 'zbroj'))
       setNova((p) => ({
         ...p,
         // Dobavljač = Apross partner koji je server pronašao za pročitani naziv; ako nije
@@ -1774,6 +1789,20 @@ export function SkladistePrimke() {
               <input type="date" value={nova.datum || ''} onChange={(e) => postaviPolje('datum', e.target.value)} />
             </div>
           </div>
+          {(() => {
+            // Zbroj stavki (kol × cijena) mora odgovarati ukupnom iznosu u podnožju otpremnice — uživo, dok se ispravlja.
+            const bez = aiPrijedlog?.ukupno_bez_pdv > 0 ? aiPrijedlog.ukupno_bez_pdv : null
+            const sPdv = aiPrijedlog?.ukupno_s_pdv > 0 ? aiPrijedlog.ukupno_s_pdv : null
+            const st = nova.stavke.filter((s) => (s.artikl || '').trim())
+            if ((bez == null && sPdv == null) || !st.length || st.some((s) => s.cijena === '' || s.cijena == null)) return null
+            const zbroj = st.reduce((a, s) => a + (parseFloat(s.kolicina) || 0) * (parseFloat(s.cijena) || 0), 0)
+            const ocekivano = bez != null ? bez : Math.round(sPdv / 1.25 * 100) / 100
+            const tol = 0.02 + 0.01 * st.length + (bez != null ? 0 : 0.02)
+            if (Math.abs(zbroj - ocekivano) <= tol) return null
+            return <p className="meta" style={{ margin: '4px 0 0', color: '#b45309' }}>
+              ⚠ {t('Skladiste.uzZbroj', { zbroj: eur(zbroj), ukupno: eur(ocekivano) })}
+            </p>
+          })()}
           {aiUpoz.map((u, i) => (
             <p key={i} className="meta" style={{ margin: '4px 0 0', color: '#b45309' }}>
               ⚠ {u.kod === 'broj_dopunjen'

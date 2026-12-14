@@ -367,7 +367,7 @@ export const api = {
   arossPosaljiPrimku: (b) => zahtjev('/integracije/aross/primka', { method: 'POST', body: b }),
   arossPonistiPrimku: (id) => zahtjev(`/integracije/aross/primka/${id}/ponisti`, { method: 'POST' }),
   arossPredloziArtikle: (stavke) => zahtjev('/integracije/aross/predlozi-artikle', { method: 'POST', body: { stavke } }),
-  arossNoviArtikli: (stavke, jmj) => zahtjev('/integracije/aross/artikli/novi', { method: 'POST', body: { stavke, jmj } }),
+  arossNoviArtikli: (stavke, jmj, novi_ipak = []) => zahtjev('/integracije/aross/artikli/novi', { method: 'POST', body: { stavke, jmj, novi_ipak } }),
   arossMjestaTroska: (q = '') => zahtjev(`/integracije/aross/mjesta-troska?q=${encodeURIComponent(q)}`),
   arossIzdatnicaPriprema: (nalogId) => zahtjev(`/integracije/aross/izdatnica/${nalogId}`),
   arossPosaljiIzdatnicu: (b) => zahtjev('/integracije/aross/izdatnica', { method: 'POST', body: b }),

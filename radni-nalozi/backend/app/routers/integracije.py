@@ -473,20 +473,48 @@ def predlozi_artikl(tekst: str, idx: dict[str, list[dict]]) -> dict | None:
     return None
 
 
+# Znakovi koje AI (i oko) zamjenjuju pri čitanju kataloškog broja: 8↔9, 3↔5, 0↔D (i O), 1↔7.
+_ZAMJENJIVI = {frozenset(p) for p in (("8", "9"), ("3", "5"), ("0", "D"), ("0", "O"), ("1", "7"))}
+
+
+def _kat_slicni(a: str, b: str) -> bool:
+    """Isti broj osim 1–2 znaka koji su međusobno zamjenjivi (8/9, 3/5, 0/D, 1/7)."""
+    if len(a) != len(b) or a == b:
+        return False
+    razl = [(x, y) for x, y in zip(a, b) if x != y]
+    return 1 <= len(razl) <= 2 and all(frozenset(p) in _ZAMJENJIVI for p in razl)
+
+
+def slicni_artikl(tekst: str, idx: dict[str, list[dict]]) -> dict | None:
+    """Artikl čiji se kataloški broj od kandidata s otpremnice razlikuje SAMO u zamjenjivim
+    znakovima (zamijenjene znamenke) — vjerojatno isti artikl, krivo pročitan broj. Služi da se
+    prije otvaranja NOVOG artikla ponudi postojeći (14.12.2026.: 7 duplikata u Aprossu).
+    Vraća {"artikl", "kat"} ili None; samo kad je pogodak jednoznačan."""
+    for k in _kandidati_kat(tekst):
+        pogodci = [a for kljuc, lista in idx.items() if _kat_slicni(k, kljuc) for a in lista]
+        if len(pogodci) == 1:
+            return {"artikl": pogodci[0], "kat": k}
+    return None
+
+
 class PrijedloziIn(BaseModel):
     stavke: list[str]
 
 
 @router.post("/aross/predlozi-artikle")
 def aross_predlozi_artikle(p: PrijedloziIn, db: Session = Depends(get_db), _: Korisnik = Depends(skladiste)):
-    """Za svaku stavku primke predloži Apross artikl po kataloškom broju (ili null)."""
+    """Za svaku stavku primke predloži Apross artikl po kataloškom broju (ili null).
+    `slicni`: za stavke BEZ točnog pogotka — artikl s gotovo istim brojem (zamijenjene znamenke)."""
     if not aross.konfigurirano(db):
-        return {"prijedlozi": [None] * len(p.stavke)}
+        return {"prijedlozi": [None] * len(p.stavke), "slicni": [None] * len(p.stavke)}
     try:
         idx = _kat_indeks(_artikli_mapa(db))
     except aross.ArossGreska as e:
         raise HTTPException(status_code=502, detail=str(e))
-    return {"prijedlozi": [predlozi_artikl(s, idx) for s in p.stavke[:500]]}
+    stavke = p.stavke[:500]
+    prijedlozi = [predlozi_artikl(s, idx) for s in stavke]
+    slicni = [None if pr else slicni_artikl(s, idx) for s, pr in zip(stavke, prijedlozi)]
+    return {"prijedlozi": prijedlozi, "slicni": slicni}
 
 
 # Šifre od 100000 naviše u Aprossu su posebni knjigovodstveni artikli („Predujam primljen
@@ -544,6 +572,7 @@ def razdvoji_naziv_kat(tekst: str) -> tuple[str, str | None]:
 class NoviArtikliIn(BaseModel):
     stavke: list[str]          # tekstovi stavki s otpremnice
     jmj: list[str] = []        # jedinica po stavci (isti redoslijed), zadano „kom"
+    novi_ipak: list[int] = []  # indeksi stavki za koje je skladištar potvrdio „otvori novi" unatoč sličnom artiklu
 
 
 @router.post("/aross/artikli/novi")
@@ -569,6 +598,9 @@ def aross_novi_artikli(p: NoviArtikliIn, db: Session = Depends(get_db), _: Koris
         naziv, kat = razdvoji_naziv_kat(tekst)
         if not naziv:
             out.append(None)
+            continue
+        if i not in p.novi_ipak and slicni_artikl(tekst, idx):
+            out.append(None)   # skoro isti kat. broj već postoji — ne otvaraj bez potvrde skladištara
             continue
         jmj = ((p.jmj[i] if i < len(p.jmj) else "") or "kom").strip()[:10] or "kom"
         try:
