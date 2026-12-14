@@ -5,6 +5,7 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import { useAuth } from '../auth'
 import { jeSamoEvidencija } from '../moduli'
+import { praznici, rasponRadnika, statusDana } from '../evidencijaBoje'
 
 const fmt = (n) => {
   const v = Number(n || 0)
@@ -95,12 +96,15 @@ export default function EvidencijaRV() {
 
   const dani = useMemo(() => {
     const n = podaci?.dana_u_mjesecu || 0
+    const praz = praznici(godina)
     return Array.from({ length: n }, (_, i) => {
       const d = i + 1
       const dow = new Date(godina, mjesec - 1, d).getDay()
-      return { d, dow, vikend: dow === 0 || dow === 6, datum: iso(godina, mjesec, d) }
+      const datum = iso(godina, mjesec, d)
+      return { d, dow, vikend: dow === 0 || dow === 6, praznik: praz.has(datum), datum }
     })
   }, [podaci, godina, mjesec])
+  const danasIso = iso(danas.getFullYear(), danas.getMonth() + 1, danas.getDate())
 
   // Mjesečni obračunski sati radnika (radiona, subota ×1,5). Samo prikaz.
   const obrSati = (r) => r2(dani.reduce((s, x) => s + danObrSati(r.dani[x.datum]), 0))
@@ -165,6 +169,13 @@ export default function EvidencijaRV() {
           tab === 'uzimanja' && !samoCitanje ? (
             <Uzimanja godina={godina} mjesec={mjesec} radnici={podaci.radnici} onGreska={setGreska} />
           ) : (
+          <>
+          <div className="ev-boje">
+            <span className="ev-boja ev-st-crveno">{t('EvidencijaRV.bojaCrveno')}</span>
+            <span className="ev-boja ev-st-zuto">{t('EvidencijaRV.bojaZuto')}</span>
+            <span className="ev-boja ev-st-zeleno">{t('EvidencijaRV.bojaZeleno')}</span>
+            <span className="ev-boje-napomena">{t('EvidencijaRV.bojeNapomena')}</span>
+          </div>
           <div className="ev-tablica-wrap">
             <table className="ev-tablica">
               <thead>
@@ -185,7 +196,9 @@ export default function EvidencijaRV() {
                 </tr>
               </thead>
               <tbody>
-                {podaci.radnici.map((r) => (
+                {podaci.radnici.map((r) => {
+                  const raspon = rasponRadnika(r.dani)
+                  return (
                   <tr key={r.korisnik_id}>
                     <td className="ev-sticky ev-ime" title={r.funkcija ? `${r.ime} — ${r.funkcija}` : r.ime}>
                       {r.ime}
@@ -202,13 +215,16 @@ export default function EvidencijaRV() {
                     {dani.map((x) => (
                       <Celija key={x.d} korisnikId={r.korisnik_id} datum={x.datum}
                         dan={r.dani[x.datum]} vikend={x.vikend} subota={x.dow === SUBOTA} samoCitanje={samoCitanje}
+                        danas={danasIso} slobodan={x.vikend || x.praznik} raspon={raspon}
                         onSpremljeno={naSpremljeno} onGreska={setGreska} />
                     ))}
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
+          </>
           )
         )
       )}
@@ -286,7 +302,7 @@ function Uzimanja({ godina, mjesec, radnici, onGreska }) {
   )
 }
 
-function Celija({ korisnikId, datum, dan, vikend, subota, samoCitanje = false, onSpremljeno, onGreska }) {
+function Celija({ korisnikId, datum, dan, vikend, subota, danas, slobodan, raspon, samoCitanje = false, onSpremljeno, onGreska }) {
   const { t } = useT()
   const [od, setOd] = useState(dan?.od || '')
   const [doo, setDoo] = useState(dan?.do || '')
@@ -322,10 +338,13 @@ function Celija({ korisnikId, datum, dan, vikend, subota, samoCitanje = false, o
   // Teren bez od/do (npr. uvoz iz Google tablice: cijeli dan = 24 h) — prikaži spremljene sate.
   const terenSati = kod === 'TER' ? (c.teren > 0 ? c.teren : (!od && !doo ? (dan?.teren || 0) : 0)) : 0
   const aktivno = vrijemeAktivno(kod)
-  const cls = 'ev-cel' + (vikend ? ' ev-vikend' : '') + (kod ? ' ev-kod ev-kod-' + kod : '') + (radi ? ' ev-radi' : '')
+  // Boja po problemu s upisom (crveno/žuto/zeleno) — računa se iz TRENUTNOG stanja ćelije.
+  const st = statusDana({ od, doo, kod, teren: dan?.teren || 0 }, c.sati,
+    { datum, danas, slobodan, pocetak: raspon?.pocetak ?? null, kraj: raspon?.kraj ?? null })
+  const cls = 'ev-cel' + (vikend ? ' ev-vikend' : '') + (kod ? ' ev-kod ev-kod-' + kod : '') + (st.boja ? ' ev-st-' + st.boja : '') + (radi ? ' ev-radi' : '')
 
   return (
-    <td className={cls}>
+    <td className={cls} title={st.razlog && st.razlog !== 'ok' ? t('EvidencijaRV.razlog_' + st.razlog) : undefined}>
       <div className="ev-red1">
         <input className="ev-in" value={aktivno ? od : ''} disabled={!aktivno} readOnly={samoCitanje} placeholder={aktivno ? t('EvidencijaRV.od') : kod}
           onChange={(e) => { if (!samoCitanje) setOd(e.target.value) }} onBlur={(e) => { if (!samoCitanje) blurVrijeme('od', e.target.value) }} />
