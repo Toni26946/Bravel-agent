@@ -12,7 +12,8 @@
       (function () {
         try {
           var t = localStorage.getItem('tema');
-          var tamno = t === 'tamna' || ((t !== 'svijetla') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          /* zadano je SVIJETLA; tamna samo ako je korisnik odabrao Tamna ili Automatski (uz tamni sustav) */
+          var tamno = t === 'tamna' || (t === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
           document.documentElement.setAttribute('data-tema', tamno ? 'tamna' : 'svijetla');
         } catch (e) {}
       })();
