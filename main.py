@@ -2488,7 +2488,7 @@ def handle_wa_send(message):
 
 # Dolazna WhatsApp poruka (iz web_api webhooka).
 #  - ovlašteni zaposlenik (WHATSAPP_ALLOWED) -> obrada računa/primki na WhatsApp
-#  - ostali -> obavijest vlasnicima na Telegram (kao dosad)
+#  - ostali -> od 14.12.2026. NIŠTA na Telegram (osim ako WA_TELEGRAM_PROSLIJEDI=1)
 #  Prije svega: tekst o kvaru/izmjeni aplikacije od Tonijevih ljudi preuzme mozak
 #  (whatsapp_mozak.py; bez MOZAK_WA_KLJUC isključeno). Ne dira vozača usred slanja računa.
 def wa_dolazna_poruka(frm, ime, msg):
@@ -2517,8 +2517,18 @@ def wa_dolazna_poruka(frm, ime, msg):
             return
     except Exception as e:
         monitoring.error("WhatsApp dispatch nije uspio", source="main", exc=e)
+    # Prosljeđivanje ostalih dolaznih poruka Toniju na Telegram je UGAŠENO (Toni 14.12.2026.:
+    # „kaj me ovo maltretira"). Poruke se i dalje obrađuju gore (mozak, prikolice, računi);
+    # ponovno uključenje: env WA_TELEGRAM_PROSLIJEDI=1. Ne-tekst ([unsupported], reakcije,
+    # stickeri…) se nikad ne šalje.
+    if os.environ.get("WA_TELEGRAM_PROSLIJEDI", "0").strip().lower() not in ("1", "true", "da", "on"):
+        return
     tip = msg.get("type")
-    tekst = (msg.get("text") or {}).get("body", "") if tip == "text" else f"[{tip}]"
+    if tip != "text":
+        return
+    tekst = ((msg.get("text") or {}).get("body") or "").strip()
+    if not tekst:
+        return
     poruka = (f"📱 WhatsApp poruka\n"
               f"od: {ime}" + (f" ({frm})" if ime != frm else "") + "\n\n"
               f"{tekst}")
