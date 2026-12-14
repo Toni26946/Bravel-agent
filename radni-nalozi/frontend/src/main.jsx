@@ -6,6 +6,9 @@ import { AuthProvider } from './auth'
 import { JezikProvider } from './i18n'
 import { PonistiProvider } from './ponisti'
 import './styles.css'
+import { pokreniTemu } from './tema'
+
+pokreniTemu()   // svijetla / tamna / automatski — prije prvog iscrtavanja
 
 // Valjci su ZASEBNA aplikacija (svoja ikona na mobitelu): na /valjci vlastiti manifest i naslov.
 if (window.location.pathname.startsWith('/valjci')) {

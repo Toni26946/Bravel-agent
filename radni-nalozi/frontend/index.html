@@ -7,6 +7,16 @@
     <link rel="icon" type="image/svg+xml" href="/icons/icon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <title>Bravel Radni Nalozi</title>
+    <script>
+      /* Tema (svijetla/tamna/auto) prije iscrtavanja — bez bljeska; ista logika kao src/tema.js */
+      (function () {
+        try {
+          var t = localStorage.getItem('tema');
+          var tamno = t === 'tamna' || ((t !== 'svijetla') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.setAttribute('data-tema', tamno ? 'tamna' : 'svijetla');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
