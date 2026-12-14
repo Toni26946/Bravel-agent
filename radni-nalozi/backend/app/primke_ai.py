@@ -11,6 +11,7 @@ from datetime import datetime
 
 MAX_PRIJEDLOG = 300_000   # znakova JSON-a; veće se ne sprema
 
+PDV = 1.25   # opća stopa; dijelovi su gotovo uvijek 25 %
 POLJA_STAVKE = ("artikl", "kolicina", "jedinica", "cijena")
 
 
@@ -90,6 +91,33 @@ def tocnost(primke) -> dict:
     return {"primki_s_prijedlogom": ukupno, "cijela_bez_ispravka": bez,
             "ispravljeno_zaglavlje": dict(zag), "stavki_usporedeno": st_uk,
             "ispravljeno_stavke": dict(st_polje), "stavki_dodano": st_dodano, "stavki_maknuto": st_maknuto}
+
+
+def provjeri_zbroj(stavke, ukupno_bez_pdv, ukupno_s_pdv) -> dict | None:
+    """Zbroj stavki (količina × cijena, neto) mora odgovarati ukupnom iznosu u podnožju dokumenta:
+    bez PDV-a, ili — kad njega nema — s PDV-om (25 %). Vrati {"kod":"zbroj","zbroj","ukupno"} ili None.
+    Ne provjerava kad fali ukupno ili cijena na nekoj stavci (nema se s čim usporediti)."""
+    bez, s_pdv = _f(ukupno_bez_pdv), _f(ukupno_s_pdv)
+    bez = bez if bez and bez > 0 else None
+    s_pdv = s_pdv if s_pdv and s_pdv > 0 else None
+    st = [s for s in (stavke or []) if isinstance(s, dict)]
+    if (bez is None and s_pdv is None) or not st:
+        return None
+    zbroj = 0.0
+    for s in st:
+        k, c = _f(s.get("kolicina")), _f(s.get("cijena"))
+        if k is None or c is None:
+            return None
+        zbroj += k * c
+    tol = 0.02 + 0.01 * len(st)   # zaokruživanje po retku
+    if bez is not None:
+        ocekivano = bez
+    else:
+        ocekivano = round(s_pdv / PDV, 2)
+        tol += 0.02
+    if abs(zbroj - ocekivano) <= tol:
+        return None
+    return {"kod": "zbroj", "zbroj": round(zbroj, 2), "ukupno": round(ocekivano, 2)}
 
 
 def zapis_izmjene(tko: str, polja: list[str]) -> dict:

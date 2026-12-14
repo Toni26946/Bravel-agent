@@ -770,6 +770,8 @@ class OtpremnicaProcitana(BaseModel):
     # Upozorenja po pravilima dobavljača (KODOVI, ekran ih prevodi): [{kod:"broj_dopunjen"|"broj_oblik",…}]
     upozorenja: list[dict] = []
     broj_otpremnice_procitano: str | None = None   # broj kako ga je AI pročitao (prije pravila dobavljača)
+    ukupno_bez_pdv: float | None = None     # iznos iz podnožja dokumenta (za provjeru zbroja stavki)
+    ukupno_s_pdv: float | None = None
 
 
 class PrimkaCreate(BaseModel):

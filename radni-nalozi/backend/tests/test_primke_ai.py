@@ -94,3 +94,41 @@ def test_kreiraj_sprema_prijedlog_a_azuriraj_vodi_dnevnik():
     t = ai_tocnost(_=k, db=db)
     assert t["primki_s_prijedlogom"] == 1 and t["cijela_bez_ispravka"] == 0
     assert t["ispravljeno_zaglavlje"] == {"broj_otpremnice": 1} and t["ispravljeno_stavke"] == {"cijena": 1}
+
+
+def test_zbroj_stavki_vs_ukupno():
+    from app.primke_ai import provjeri_zbroj
+    st = [{"kolicina": 2, "cijena": 10.0}, {"kolicina": 1, "cijena": 5.5}]
+    assert provjeri_zbroj(st, 25.5, None) is None                 # bez PDV
+    assert provjeri_zbroj(st, None, 31.88) is None                # s PDV 25 %
+    assert provjeri_zbroj(st, 25.51, None) is None                # zaokruživanje
+    z = provjeri_zbroj(st, 40.0, 50.0)                            # cijene prije popusta
+    assert z == {"kod": "zbroj", "zbroj": 25.5, "ukupno": 40.0}
+    assert provjeri_zbroj(st, None, None) is None                 # nema ukupnog iznosa
+    assert provjeri_zbroj([{"kolicina": 1, "cijena": None}], 10, None) is None   # fali cijena
+    assert provjeri_zbroj([], 10, None) is None
+
+
+def test_procitano_dodaje_upozorenje_zbroja(monkeypatch):
+    from app.routers import primke as r
+    monkeypatch.setattr(r, "_uskladi_dobavljaca", lambda *a, **k: ("FORCH d.o.o.", 7))
+    podaci = {"dobavljac": "Forch", "broj_otpremnice": "R26-063715/1/1", "datum": "01.12.2026.",
+              "ukupno_bez_pdv": 100.0, "ukupno_s_pdv": 125.0, "stranica_ukupno": 1, "stranica_procitano": 1,
+              "stavke": [{"artikl": "A", "kolicina": 2, "jedinica": "kom", "cijena": 40.0}]}
+    o = r._procitano(podaci)
+    assert o.ukupno_bez_pdv == 100.0 and o.upozorenja[0]["kod"] == "zbroj"
+    podaci["stavke"][0]["cijena"] = 50.0
+    assert r._procitano(podaci).upozorenja == []
+
+
+def test_slicni_artikl_zamijenjene_znamenke():
+    from app.routers.integracije import slicni_artikl, _kat_indeks, _kat_slicni
+    assert _kat_slicni("4494290800", "4494290900") is True    # 8 ↔ 9
+    mapa = {1: {"sifra": 1, "naziv": "KABEL", "kataloskiBroj": "44942908WAB"},
+            2: {"sifra": 2, "naziv": "FILTER", "kataloskiBroj": "1234567"}}
+    idx = _kat_indeks(mapa)
+    s = slicni_artikl("Kabel (44942909WAB)", idx)          # 8 → 9
+    assert s and s["artikl"]["sifra"] == 1
+    assert slicni_artikl("Kabel (44942908WAB)", idx) is None  # točan nije „sličan"
+    assert slicni_artikl("Nešto (44942901WAB)", idx) is None   # 8 → 1 nije zamjenjivo
+    assert _kat_slicni("12345D7", "1234507") and _kat_slicni("1357", "1735") is False

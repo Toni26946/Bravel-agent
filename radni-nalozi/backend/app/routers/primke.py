@@ -126,6 +126,13 @@ def _uskladi_dobavljaca(procitano: str | None, oib: str | None = None) -> tuple[
     return (p.get("naziv") or "").strip() or None, p.get("sifra")
 
 
+def _broj_ili_none(x) -> float | None:
+    try:
+        return float(x) if x not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _procitano(podaci: dict) -> OtpremnicaProcitana:
     procitano = (podaci.get("dobavljac") or None)
     naziv, sifra = _uskladi_dobavljaca(procitano, podaci.get("dobavljac_oib"))
@@ -134,6 +141,12 @@ def _procitano(podaci: dict) -> OtpremnicaProcitana:
     # Pravila po dobavljaču za broj otpremnice (CIAK …-06-900, Förch /1/1, Frenum -01-261…)
     broj_ai = (podaci.get("broj_otpremnice") or None)
     broj, upoz = primijeni_pravila(broj_ai, naziv, procitano)
+    stavke = _stavke(podaci.get("stavke"))
+    upoz_stranica = _upozorenje_stranica(podaci)
+    if not upoz_stranica:   # zbroj stavki vs. ukupno u podnožju (ako fali stranica, zbroj sigurno ne štima)
+        z = primke_ai.provjeri_zbroj([s.model_dump() for s in stavke], podaci.get("ukupno_bez_pdv"), podaci.get("ukupno_s_pdv"))
+        if z:
+            upoz = [*upoz, z]
     return OtpremnicaProcitana(
         dobavljac=naziv,
         dobavljac_sifra=sifra,
@@ -142,11 +155,13 @@ def _procitano(podaci: dict) -> OtpremnicaProcitana:
         broj_otpremnice_procitano=broj_ai,
         upozorenja=upoz,
         datum=_parse_datum(podaci.get("datum")),
-        stavke=_stavke(podaci.get("stavke")),
+        stavke=stavke,
+        ukupno_bez_pdv=_broj_ili_none(podaci.get("ukupno_bez_pdv")),
+        ukupno_s_pdv=_broj_ili_none(podaci.get("ukupno_s_pdv")),
         ai=True,
         stranica_ukupno=podaci.get("stranica_ukupno"),
         stranica_procitano=podaci.get("stranica_procitano"),
-        upozorenje=_upozorenje_stranica(podaci),
+        upozorenje=upoz_stranica,
     )
 
 
