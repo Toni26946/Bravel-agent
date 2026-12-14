@@ -51,6 +51,7 @@ from .seed import (
     osiguraj_mihaela_i_zvonimira,
     osiguraj_pristup_zvonimir,
     ukloni_duplikat_mihael,
+    jednokratno_sakrij_duplikat_primke,
     uvezi_evidenciju_iz_gs,
     uvezi_evidenciju_novo_gs,
     uvezi_sifre_iz_gs,
@@ -127,6 +128,7 @@ async def lifespan(app: FastAPI):
         osiguraj_mihaela_i_zvonimira(db)
         osiguraj_pristup_zvonimir(db)
         ukloni_duplikat_mihael(db)
+        jednokratno_sakrij_duplikat_primke(db)
         uvezi_evidenciju_novo_gs(db)
         spoji_azinovica(db)
         subote_bez_15(db)

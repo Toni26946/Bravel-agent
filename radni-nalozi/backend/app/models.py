@@ -543,6 +543,9 @@ class Primka(Base):
     # količinom, pa skladištar povrat upiše u Apross ručno i ovdje označi da je obrađeno (08.12.2026.).
     storno_obradjen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     storno_obradio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Duplikat druge primke (isti dokument upisan dvaput): id izvorne primke. Ne briše se,
+    # samo se ne broji u „Ušlo, nije izašlo" (14.12.2026.).
+    duplikat_od_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
