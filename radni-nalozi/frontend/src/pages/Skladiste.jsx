@@ -1370,8 +1370,8 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
-  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null) }
-  const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null) }
+  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]) }
+  const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null); setAiPrijedlog(null); setAiUpoz([]) }
 
   // Jedna ili više stranica (kamera = 1, galerija = više odjednom, redom kako su odabrane).
   const dodajStranicu = async (e) => {
@@ -1403,6 +1403,10 @@ export function SkladistePrimke() {
   // Prijedlog spajanja otpremnice s narudžbama (null = nema). Potvrda upiše raspored
   // „za" (GB/skladište + narudžba) na stavke; status narudžbe se mijenja tek spremanjem primke.
   const [spajanje, setSpajanje] = useState(null)
+  // Izvorni AI prijedlog (cijeli rezultat čitanja) ide uz primku pri spremanju — da se točnost može
+  // mjeriti — i upozorenja po pravilima dobavljača (kodovi, prevode se ovdje).
+  const [aiPrijedlog, setAiPrijedlog] = useState(null)
+  const [aiUpoz, setAiUpoz] = useState([])
   const potvrdiSpajanje = () => {
     const odabrani = (spajanje || []).filter((x) => x.da)
     setNova((p) => {
@@ -1425,6 +1429,7 @@ export function SkladistePrimke() {
     try {
       const r = await api.procitajOtpremnicu(nova.fotografije)
       if (!r.ai) { setPoruka(t('skl.aiNedostupan')); return }
+      setAiPrijedlog(r); setAiUpoz(r.upozorenja || [])
       setNova((p) => ({
         ...p,
         // Dobavljač = Apross partner koji je server pronašao za pročitani naziv; ako nije
@@ -1502,6 +1507,7 @@ export function SkladistePrimke() {
       fotografije: nova.fotografije,
       stavke,
     }
+    if (aiPrijedlog) telo.ai_prijedlog = aiPrijedlog
     if (!telo.dobavljac && !telo.broj_otpremnice && !stavke.length && !nova.fotografije.length) {
       setGreska(t('skl.prazno')); return
     }
@@ -1517,7 +1523,7 @@ export function SkladistePrimke() {
     setSpremam(true)
     try {
       const p = await api.kreirajPrimku(telo)
-      setNova(null); setPoruka(t('skl.spremljeno')); ucitaj()
+      setNova(null); setAiPrijedlog(null); setAiUpoz([]); setPoruka(t('skl.spremljeno')); ucitaj()
       if (iUApross === true && p && p.id) { setUredjujeZa(null); setOtvoriApross(true); setDetalj(p) }
     } catch (err) {
       setGreska(err.message)
@@ -1768,6 +1774,13 @@ export function SkladistePrimke() {
               <input type="date" value={nova.datum || ''} onChange={(e) => postaviPolje('datum', e.target.value)} />
             </div>
           </div>
+          {aiUpoz.map((u, i) => (
+            <p key={i} className="meta" style={{ margin: '4px 0 0', color: '#b45309' }}>
+              ⚠ {u.kod === 'broj_dopunjen'
+                ? t('Skladiste.uzBrojDopunjen', { staro: u.staro, novo: u.novo })
+                : t('Skladiste.uzBrojOblik', { broj: u.broj, primjer: u.primjer })}
+            </p>
+          ))}
 
           <label>{t('skl.narucioZadano')}</label>
           <select value={nova.narucio_id || ''} onChange={(e) => postaviPolje('narucio_id', e.target.value)}>

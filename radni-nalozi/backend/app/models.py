@@ -543,6 +543,10 @@ class Primka(Base):
     # količinom, pa skladištar povrat upiše u Apross ručno i ovdje označi da je obrađeno (08.12.2026.).
     storno_obradjen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     storno_obradio_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Automatika primki (14.12.2026.): izvorni AI prijedlog (OtpremnicaProcitana kako ga je ekran dobio)
+    # i dnevnik ispravaka [{kad, tko, polja}] — da se točnost može MJERITI (primke_ai.py).
+    ai_prijedlog: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    izmjene: Mapped[list | None] = mapped_column(JSON, nullable=True)
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 

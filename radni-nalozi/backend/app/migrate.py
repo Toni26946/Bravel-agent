@@ -70,6 +70,8 @@ _STUPCI = [
     ("primke", "dobavljac_sifra", "INTEGER"),
     ("primke", "storno_obradjen", "TIMESTAMP"),
     ("primke", "storno_obradio_id", "INTEGER"),
+    ("primke", "ai_prijedlog", "JSON"),
+    ("primke", "izmjene", "JSON"),
     ("izdatnice", "cijena_izvor", "VARCHAR(20)"),
     ("narudzbe_dijelovi", "zadatak_id", "INTEGER"),
     ("klik_rucno", "voditelj_id", "INTEGER"),

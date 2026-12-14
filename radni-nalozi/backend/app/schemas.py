@@ -767,6 +767,9 @@ class OtpremnicaProcitana(BaseModel):
     stranica_ukupno: int | None = None      # koliko je stranica poslano na čitanje
     stranica_procitano: int | None = None   # koliko ih je pročitano CIJELO
     upozorenje: str | None = None           # „Pročitano X od Y stranica…" kad nešto fali
+    # Upozorenja po pravilima dobavljača (KODOVI, ekran ih prevodi): [{kod:"broj_dopunjen"|"broj_oblik",…}]
+    upozorenja: list[dict] = []
+    broj_otpremnice_procitano: str | None = None   # broj kako ga je AI pročitao (prije pravila dobavljača)
 
 
 class PrimkaCreate(BaseModel):
@@ -779,6 +782,7 @@ class PrimkaCreate(BaseModel):
     fotografije: list[str] = []           # sve stranice otpremnice
     stavke: list[PrimkaStavka] = []
     dupli: bool = False                   # svjesno spremi otpremnicu s brojem koji već postoji
+    ai_prijedlog: dict | None = None      # izvorni AI prijedlog (rezultat čitanja) — za mjerenje točnosti
 
 
 class PrimkaUpdate(BaseModel):
