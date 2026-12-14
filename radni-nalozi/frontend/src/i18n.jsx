@@ -335,6 +335,7 @@ const HR = {
   // profil
   'profil.title': 'Profil', 'profil.korime': 'Korisničko ime', 'profil.uloga': 'Uloga', 'profil.telefon': 'Telefon',
   'profil.jezik': 'Jezik aplikacije',
+  'profil.tema': 'Tema', 'tema.svijetla': 'Svijetla', 'tema.tamna': 'Tamna', 'tema.auto': 'Automatski (po sustavu)',
   'profil.push': '🔔 Uključi push obavijesti', 'profil.pushOn': 'Obavijesti su uključene ✅',
   'profil.pushNo': 'Obavijesti nisu dopuštene u pregledniku.',
   'profil.testPush': '📨 Pošalji testnu obavijest', 'profil.testPoslano': 'Testna obavijest poslana — provjeri uređaj. 📲',
@@ -761,6 +762,7 @@ const EN = {
   'dio.phKm': 'e.g. 250000',
   'profil.title': 'Profile', 'profil.korime': 'Username', 'profil.uloga': 'Role', 'profil.telefon': 'Phone',
   'profil.jezik': 'App language',
+  'profil.tema': 'Theme', 'tema.svijetla': 'Light', 'tema.tamna': 'Dark', 'tema.auto': 'Automatic (follow system)',
   'profil.push': '🔔 Enable push notifications', 'profil.pushOn': 'Notifications enabled ✅',
   'profil.pushNo': 'Notifications are not allowed in the browser.',
   'profil.testPush': '📨 Send a test notification', 'profil.testPoslano': 'Test notification sent — check your device. 📲',

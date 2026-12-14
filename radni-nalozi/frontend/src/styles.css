@@ -911,11 +911,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .sdr-chip { font-size: 11.5px; background: var(--svijetla, #eef2f7); border-radius: 12px; padding: 1px 4px 1px 8px; display: inline-flex; align-items: center; gap: 2px; }
 .sdr-chip-x { border: none; background: transparent; cursor: pointer; color: var(--meta, #6b7280); font-size: 13px; line-height: 1; padding: 0 2px; }
 .sdr-narchip { padding: 1px 8px; color: var(--plava, #0d47a1); font-weight: 600; background: var(--svijetla, #eef2f7); }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .skl-dio-red.gotov { background: rgba(22,163,74,.12); }
-  :root:not([data-theme="light"]) .skl-dio-red.kasni { background: rgba(220,38,38,.12); }
-  :root:not([data-theme="light"]) .sdr-chip { background: rgba(255,255,255,.08); }
-}
 
 /* Štete — fotografije (evidencija) */
 .steta-fotke { margin-top: 12px; }
@@ -1191,9 +1186,6 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .sp-red:first-of-type { border-top: 0; }
 .sp-red input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: 0 0 auto; }
 .sp-red .sp-strelica { color: #7c3aed; font-weight: 800; }
-@media (prefers-color-scheme: dark) {
-  .sp-panel { background: #241a3a; border-color: #8b5cf6; } .sp-panel h4 { color: #c4b5fd; } .sp-red { border-color: #3b2d5c; }
-}
 
 /* Skladište → Inventura: 3D prikaz skladišta + brojanje po polici (04.12.2026.) */
 .skl3d { position: relative; height: min(58vh, 560px); min-height: 300px; border-radius: 12px; overflow: hidden;
@@ -1503,3 +1495,40 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .pr-red.klik { cursor: pointer; }
 .pr-red.klik:hover { background: rgba(37, 99, 235, .06); }
 .pr-red .pr-nalog { display: inline-block; margin-left: 8px; font-size: 12px; font-weight: 700; color: #2563eb; white-space: nowrap; }
+
+/* === Tamna tema (14.12.2026.) — prekidač: Profil → Tema (Svijetla / Tamna / Automatski), src/tema.js ===
+   Crta se filtrom cijele stranice: invert + hue-rotate(180°) okrene svijetle plohe u tamne i tekst u svijetli,
+   a tonovi boja (crveno/žuto/zeleno/plavo) ostaju — pa su i statusi, tablice i dijalozi čitljivi bez
+   prepisivanja svake boje. Slike, video, 3D platna i karta se filtrom vraćaju natrag (ostaju prirodne).
+   Ispis (print) ostaje svijetao: sve je unutar @media screen. Varijable su „predinvertirane". */
+@media screen {
+  html[data-tema="tamna"] {
+    filter: invert(1) hue-rotate(180deg);
+    background: #fff;
+    --pozadina: #e9e9e9;   /* nakon filtra ≈ #161616 */
+    --karta: #d8d8d8;      /* ≈ #272727 */
+    --rub: #b8b8b8;        /* ≈ #474747 */
+  }
+  html[data-tema="tamna"] img,
+  html[data-tema="tamna"] video,
+  html[data-tema="tamna"] canvas,
+  html[data-tema="tamna"] iframe,
+  html[data-tema="tamna"] .leaflet-container {
+    filter: invert(1) hue-rotate(180deg);
+  }
+  /* Gornja traka: nakon filtra tamnoplava (#12335e) s bijelim tekstom i logom (vrijednosti su predinvertirane). */
+  html[data-tema="tamna"] .topbar { background: #b3d4ff; color: #000; }
+  html[data-tema="tamna"] .topbar-logo { filter: brightness(0); }
+  html[data-tema="tamna"] .login-logo-img { filter: none; }   /* crni wordmark → nakon filtra bijeli */
+  html[data-tema="tamna"] .topbar .nazad { color: #000; background: rgba(0,0,0,.18); border-color: rgba(0,0,0,.4); }
+  html[data-tema="tamna"] .topbar .nazad:hover { background: rgba(0,0,0,.32); }
+  html[data-tema="tamna"] .nav-toggle, html[data-tema="tamna"] .topbar-profil { color: #000; }
+  html[data-tema="tamna"] .topbar .uloga, html[data-tema="tamna"] .topbar-profil { background: rgba(0,0,0,.16); }
+  html[data-tema="tamna"] .topbar-profil:hover, html[data-tema="tamna"] .topbar-profil.akt { background: rgba(0,0,0,.3); }
+}
+
+/* Prekidač teme (Profil) */
+.tema-izbor { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.tema-gumb { flex: 1 1 auto; min-width: 0; padding: 9px 12px; border: 1px solid var(--rub); border-radius: 10px;
+  background: var(--karta); color: var(--tekst); font: inherit; font-size: 14px; cursor: pointer; }
+.tema-gumb.aktivno { border-color: var(--plava-svijetla); background: var(--plava-svijetla); color: #fff; font-weight: 700; }

@@ -5,11 +5,13 @@ import { useAuth } from '../auth'
 import { JEZICI, useT } from '../i18n'
 import { omoguciPush } from '../push'
 import { jeSamoEvidencija } from '../moduli'
+import { TEME, useTema } from '../tema'
 
 export default function Profil() {
   const { korisnik, odjava } = useAuth()
   const { t, jezik, postaviJezik } = useT()
   const [poruka, setPoruka] = useState('')
+  const [tema, postaviTemu] = useTema()
 
   const PORUKE = {
     ok: 'profil.pushOn', server: 'profil.pushServer', odbijeno: 'profil.pushNo',
@@ -48,6 +50,15 @@ export default function Profil() {
         <select value={jezik} onChange={(e) => postaviJezik(e.target.value)}>
           {JEZICI.map((j) => <option key={j.code} value={j.code}>{j.naziv}</option>)}
         </select>
+        <label>🌓 {t('profil.tema')}</label>
+        <div className="tema-izbor" role="radiogroup" aria-label={t('profil.tema')}>
+          {TEME.map((x) => (
+            <button key={x} type="button" role="radio" aria-checked={tema === x}
+              className={'tema-gumb' + (tema === x ? ' aktivno' : '')} onClick={() => postaviTemu(x)}>
+              {t('tema.' + x)}
+            </button>
+          ))}
+        </div>
       </div>
 
       {poruka && <div className="uspjeh">{poruka}</div>}

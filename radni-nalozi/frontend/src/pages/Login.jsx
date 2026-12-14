@@ -2,10 +2,12 @@ import { useState } from 'react'
 import { useAuth } from '../auth'
 import { useT, JEZICI } from '../i18n'
 import { omoguciPush } from '../push'
+import { TEME, useTema } from '../tema'
 
 export default function Login() {
   const { t, jezik, postaviJezik } = useT()
   const { prijava } = useAuth()
+  const [tema, postaviTemu] = useTema()
   const [ime, setIme] = useState('')
   const [lozinka, setLozinka] = useState('')
   const [greska, setGreska] = useState('')
@@ -30,6 +32,9 @@ export default function Login() {
       <div className="login-lang">
         🌐 <select value={jezik} onChange={(e) => postaviJezik(e.target.value)} aria-label={t('profil.jezik')}>
           {JEZICI.map((j) => <option key={j.code} value={j.code}>{j.naziv}</option>)}
+        </select>
+        {' '}🌓 <select value={tema} onChange={(e) => postaviTemu(e.target.value)} aria-label={t('profil.tema')}>
+          {TEME.map((x) => <option key={x} value={x}>{t('tema.' + x)}</option>)}
         </select>
       </div>
       <div className="login-logo">
