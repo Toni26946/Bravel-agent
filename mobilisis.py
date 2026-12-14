@@ -309,6 +309,61 @@ def gb_iz_naziva(*izvori):
     return None
 
 
+# ==================== PRIJAVLJENI VOZAČ (Toni 14.12.2026., #765/#791) ====================
+# Mobilisis na poziciji javlja i vozača koji je prijavljen (kartica/tahograf), ali naziv
+# polja nije u swaggeru. Zato ga tražimo po NAZIVU ključa (driver/vozac/cardholder…) u
+# poziciji i uređaju; vrijednost može biti tekst ili objekt s imenom i prezimenom.
+_VOZAC_KLJUC = re.compile(r"driver|vozac|vozač|cardholder|card_holder|holder", re.I)
+_PRAZNO_VOZAC = {"", "-", "—", "none", "null", "unknown", "nepoznat", "nepoznato",
+                 "no driver", "bez vozaca", "bez vozača", "n/a"}
+
+
+def _ime_iz_vrijednosti(v, dubina=0):
+    """Ime vozača iz vrijednosti polja: tekst ili {FirstName, LastName} / {Name} / lista."""
+    if dubina > 2 or v is None or isinstance(v, (bool, int, float)):
+        return None
+    if isinstance(v, str):
+        t = " ".join(v.split())
+        # Samo broj/šifra kartice (npr. „HR0000123456") nije ime.
+        if t.lower() in _PRAZNO_VOZAC or not re.search(r"[A-Za-zÀ-ž]{2}", t) or re.fullmatch(r"[A-Z]{0,3}\d{4,}", t):
+            return None
+        return t
+    if isinstance(v, list):
+        for x in v:
+            ime = _ime_iz_vrijednosti(x, dubina + 1)
+            if ime:
+                return ime
+        return None
+    if isinstance(v, dict):
+        mali = {str(k).lower(): x for k, x in v.items()}
+        ime = _txt(mali.get("firstname") or mali.get("first_name") or mali.get("ime"))
+        prezime = _txt(mali.get("lastname") or mali.get("last_name") or mali.get("surname") or mali.get("prezime"))
+        if ime or prezime:
+            return _ime_iz_vrijednosti(f"{ime} {prezime}".strip(), dubina + 1)
+        for k in ("fullname", "full_name", "name", "naziv", "displayname", "description"):
+            if k in mali:
+                rez = _ime_iz_vrijednosti(mali[k], dubina + 1)
+                if rez:
+                    return rez
+    return None
+
+
+def vozac_iz_pozicije(*izvori):
+    """Prijavljeni vozač iz sirove pozicije (pa uređaja) ili None.
+    Ključevi koji završavaju na 'id' (DriverId) se preskaču — to je šifra, ne ime."""
+    for raw in izvori:
+        if not isinstance(raw, dict):
+            continue
+        for k, v in raw.items():
+            kl = str(k).lower()
+            if not _VOZAC_KLJUC.search(kl) or kl.endswith("id") or kl.endswith("ids"):
+                continue
+            ime = _ime_iz_vrijednosti(v)
+            if ime:
+                return ime
+    return None
+
+
 def _parse_position(p):
     coord = p.get("coordinate") or p.get("Coordinate") or {}
     if not isinstance(coord, dict):
@@ -675,7 +730,7 @@ def all_positions():
 
     Vraca listu dictova (JSON-spremnih):
       {gb, registracija, lat, lon, brzina, smjer, motor(bool),
-       vrijeme(ISO8601 UTC ili None), odometar}
+       vrijeme(ISO8601 UTC ili None), odometar, vozac(prijavljeni u Mobilisisu ili None)}
     lat/lon/brzina/smjer/odometar su brojevi (ili None). Vozila bez GB
     mapiranja dobiju gb=None. Baca MobilisisError na gresku (login/API/mapiranje)."""
     global _kljucevi_zapisani
@@ -688,7 +743,7 @@ def all_positions():
     import gps_uredaji
 
     out = []
-    po_vezi = naucenih = bez = 0
+    po_vezi = naucenih = bez = s_vozacem = 0
     for p in positions:
         did = str(p.get("deviceId"))
         reg_display = _txt(id2name.get(did, ""))
@@ -707,6 +762,9 @@ def all_positions():
             else:
                 bez += 1
         dt = parse_utc(p.get("dateTime"))
+        vozac = vozac_iz_pozicije(p.get("raw"), id2raw.get(did))
+        if vozac:
+            s_vozacem += 1
         out.append({
             "gb": gb or None,
             "uredaj_id": did,
@@ -718,10 +776,16 @@ def all_positions():
             "motor": ignition_on(p.get("ignition")),
             "vrijeme": dt.astimezone(timezone.utc).isoformat() if dt else None,
             "odometar": p.get("odometer"),
+            # Vozač prijavljen u Mobilisisu (None = nitko / Mobilisis ga ne javlja).
+            "vozac": vozac,
         })
     if naucenih or not _kljucevi_zapisani:
         _kljucevi_zapisani = True
         _log(f"GPS→GB: {po_vezi} po zapamćenoj vezi, {naucenih} novo povezano, {bez} bez GB-a")
+        # Samo NAZIVI polja (bez vrijednosti — imena vozača ne idu u log), da se vidi
+        # kako Mobilisis zove polje vozača ako ga gornje traženje ne prepozna.
+        kljucevi = sorted({str(k) for p in positions if isinstance(p.get("raw"), dict) for k in p["raw"]})
+        _log(f"vozač prijavljen na {s_vozacem}/{len(out)} vozila; polja pozicije: {', '.join(kljucevi)}")
     return out
 
 

@@ -69,3 +69,26 @@ class TestVezaUredajGb(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestVozacIzPozicije(unittest.TestCase):
+    """Prijavljeni vozač iz Mobilisisove pozicije (Toni 14.12.2026., #791)."""
+
+    def test_tekst(self):
+        self.assertEqual(m.vozac_iz_pozicije({"deviceId": 1, "driverName": "Ivan  Horvat"}), "Ivan Horvat")
+        self.assertEqual(m.vozac_iz_pozicije({"Driver": "Gopal Prasad Koirala"}), "Gopal Prasad Koirala")
+
+    def test_objekt(self):
+        p = {"driver": {"Id": 7, "FirstName": "Marko", "LastName": "Marić"}}
+        self.assertEqual(m.vozac_iz_pozicije(p), "Marko Marić")
+        self.assertEqual(m.vozac_iz_pozicije({"Driver": {"Name": "Ana Anić"}}), "Ana Anić")
+
+    def test_nema_vozaca(self):
+        for p in ({"driverId": 123}, {"driverName": ""}, {"driverName": None},
+                  {"driver": "Unknown"}, {"driverCard": "HR0000123456"},
+                  {"deviceId": 5, "speed": 40}, {}):
+            self.assertIsNone(m.vozac_iz_pozicije(p), p)
+
+    def test_pozicija_prije_uredaja(self):
+        self.assertEqual(m.vozac_iz_pozicije({"driverName": "Pero"}, {"driverName": "Stari"}), "Pero")
+        self.assertEqual(m.vozac_iz_pozicije({}, {"driverName": "Stari Vozač"}), "Stari Vozač")
