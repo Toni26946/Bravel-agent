@@ -118,3 +118,17 @@ def automatika(tjedana: int = Query(default=8, ge=1, le=52), zadnjih: int = Quer
         },
         "osobe": osobe,
     }
+
+
+@router.get("/primke-greske")
+def primke_greske(dana: int = Query(default=60, ge=1, le=365),
+                  korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
+    """Brojač grešaka u unosu primki po osobi koja je primku upisala (Flota OS → Automatika, vidi samo Toni).
+    SAMO ČITANJE; ništa se ne mijenja i ništa se nikome ne šalje. Servisni ključ kao /automatika."""
+    if korisnik.korisnicko_ime != SERVIS_KORISNIK:
+        raise HTTPException(status_code=403, detail="Nemate ovlasti")
+    from ..primke_greske import slucajevi
+    return {"dana": dana, "slucajevi": slucajevi(db, dana),
+            "pravila": ["jedinica: količina × cijena nemoguća (npr. ulje u komadima umjesto litara)",
+                        "dvaput: isti artikl nedavno već kupljen za vozila u cijeloj količini",
+                        "cijena: jedinična cijena odskače ≥ 10× od uobičajene za istu šifru"]}
