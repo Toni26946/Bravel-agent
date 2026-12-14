@@ -162,6 +162,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       { do: '/skladiste/dashboard', ikona: '📊', txt: t('skl.dashboard') },
       { do: '/skladiste/inventura', ikona: '🔢', txt: t('Inventura.tab') },
       { do: '/skladiste/cijene', ikona: '💶', txt: t('Cijene.tab') },
+      { do: '/skladiste/upute', ikona: '📘', txt: t('SklUpute.tab') },
     ],
   })
   if (korisnik?.uloga === 'vozac') {
