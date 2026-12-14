@@ -31,6 +31,7 @@ import podrska
 import monitoring
 import whatsapp_dostava
 import whatsapp_pozivi
+import whatsapp_potpis
 
 # ---- Konfiguracija ----
 PORT = 8080
@@ -629,9 +630,19 @@ def _obradi_wa_event(data):
 
 async def handle_wa_webhook_event(request):
     """POST — dolazne poruke i statusi dostave. Meta očekuje brz 200 (inače
-    ponavlja isporuku), pa nikad ne vraćamo grešku prema Meti."""
+    ponavlja isporuku), pa nikad ne vraćamo grešku prema Meti — osim kad potpis
+    (X-Hub-Signature-256, WHATSAPP_APP_SECRET) ne valja: tada 403 (nije Meta)."""
     try:
-        data = await request.json()
+        tijelo = await request.read()
+    except Exception:
+        return web.Response(text="EVENT_RECEIVED", status=200)
+    ok, razlog = whatsapp_potpis.provjeri(tijelo, request.headers.get(whatsapp_potpis.ZAGLAVLJE))
+    if not ok:
+        # bez tijela, brojeva i potpisa u logu — samo razlog
+        _log(f"WhatsApp webhook ODBIJEN (403): {razlog}")
+        return web.Response(text="Forbidden", status=403)
+    try:
+        data = json.loads(tijelo.decode("utf-8"))
     except Exception:
         return web.Response(text="EVENT_RECEIVED", status=200)
     try:

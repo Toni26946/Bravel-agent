@@ -29,6 +29,10 @@ manageru vlasnika (Toni) i NIKAD u repo/chat:
 - WHATSAPP_PHONE_ID — 1270404739480944 (Phone number ID, nije osjetljivo)
 - WHATSAPP_VERIFY_TOKEN — proizvoljan niz za verifikaciju webhooka; isti
   upisan u Meta App → WhatsApp → Configuration → Callback URL
+- WHATSAPP_APP_SECRET — Meta App Secret (app „Bravel" → App settings → Basic);
+  njime se provjerava X-Hub-Signature-256 na POST /whatsapp/webhook (kriv/nema
+  potpisa → 403). Bez tajne provjera je isključena (upozorenje u logu).
+  Postavlja se dvoklikom `alati/postavi_wa_app_secret.bat` (prvo provjeri kod Mete).
 - WHATSAPP_ALLOWED — brojevi zaposlenika (385…, zarezom) koji smiju slati
   račune/primke preko WhatsAppa; prazno = nitko (samo obavijest vlasnicima)
 - WHATSAPP_DRIVERS — (opcionalno) mapa broj→ime vozača za tablicu; format
