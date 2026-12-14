@@ -401,6 +401,11 @@ export const api = {
   primke: () => zahtjev('/primke'),
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
   neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
+  // Skladište → Za potvrdu (14.12.2026.): prijedlog kamo je otišla stavka; ✅ potvrdi / ✏️ ispravi
+  zaPotvrdu: (stanje = 'ceka', vrsta = '', pouzdanost = '') =>
+    zahtjev(`/skladiste/za-potvrdu?stanje=${stanje}&vrsta=${vrsta}&pouzdanost=${pouzdanost}&limit=1000`),
+  zaPotvrduPotvrdi: (id) => zahtjev(`/skladiste/za-potvrdu/${id}/potvrdi`, { method: 'POST' }),
+  zaPotvrduIspravi: (id, b) => zahtjev(`/skladiste/za-potvrdu/${id}/ispravi`, { method: 'POST', body: b }),
   trosakPoVozilu: (od = '', do_ = '') => zahtjev(`/primke/trosak-po-vozilu?od=${od}&do=${do_}`),
   primka: (id) => zahtjev(`/primke/${id}`),
   primkaStornoObradjeno: (id, ponisti = false) => zahtjev(`/primke/${id}/storno-obradjeno${ponisti ? '?ponisti=true' : ''}`, { method: 'POST' }),

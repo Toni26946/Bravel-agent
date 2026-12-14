@@ -1451,6 +1451,50 @@ class GumeShema(Base):
     azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
 
+class NeizdanoPrijedlog(Base):
+    """Prijedlog „kamo je otišla" jedna stavka primke koja visi u „Ušlo, nije izašlo"
+    (Toni 14.12.2026.). Skladištar ga potvrdi (✅) ili ispravi (✏️). Vidi neizdano_prijedlozi.py.
+    Raspored je Text (JSON string), ne JSON — Postgres DISTINCT (vidi 12.11.)."""
+    __tablename__ = "neizdano_prijedlozi"
+    __table_args__ = (UniqueConstraint("primka_id", "idx", name="uq_neizdano_prijedlog"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    primka_id: Mapped[int] = mapped_column(Integer, index=True)
+    idx: Mapped[int] = mapped_column(Integer)
+    vrsta: Mapped[str] = mapped_column(String(20))            # nalog | polica | sumnjivo
+    pouzdanost: Mapped[str] = mapped_column(String(10))       # visoka | srednja | niska
+    razlog: Mapped[str] = mapped_column(String(40))
+    tekst: Mapped[str] = mapped_column(Text)
+    tekst_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raspored: Mapped[str | None] = mapped_column(Text, nullable=True)   # JSON [{gb, kolicina, nalog_id, nalog_broj}]
+    stanje: Mapped[str] = mapped_column(String(20), default="ceka", index=True)   # ceka | potvrdjeno | ispravljeno
+    odluka_vrsta: Mapped[str | None] = mapped_column(String(20), nullable=True)   # što je osoba odlučila
+    odluka_gb: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    odluka_napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
+    odlucio_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    odlucio_vrijeme: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Snimka stavke u trenutku odluke (nakon razduženja stavka nestaje s popisa „neizdano").
+    artikl_snimka: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    iznos_snimka: Mapped[float | None] = mapped_column(Float, nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    odlucio: Mapped["Korisnik | None"] = relationship(foreign_keys=[odlucio_id])
+
+
+class PraviloNeizdano(Base):
+    """Pravilo naučeno iz ispravka (✏️): artikl te šifre ide ovako (npr. uvijek na policu)."""
+    __tablename__ = "pravila_neizdano"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sifra: Mapped[int] = mapped_column(Integer, unique=True, index=True)
+    vrsta: Mapped[str] = mapped_column(String(20))
+    gb: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    opis_hr: Mapped[str | None] = mapped_column(Text, nullable=True)
+    opis_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    kreirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
 # Izdatnica bez cijene (nije s primke ni ručno) → cijena iz popisa / Kocke / primki,
 # na svakom spremanju, bez obzira odakle je izdatnica nastala (08.12.2026.).
 from sqlalchemy import event as _event  # noqa: E402
