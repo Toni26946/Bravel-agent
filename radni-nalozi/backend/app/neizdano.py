@@ -71,7 +71,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
         stanje = _apross_stanje(db)
     red = []
     for p in db.query(Primka).all():
-        if p.je_storno:
+        if p.je_storno or p.duplikat_od_id:
             continue
         d = p.datum or (p.kreiran.date() if p.kreiran else danas)
         for idx, s in enumerate(p.stavke or []):

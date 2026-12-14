@@ -1229,6 +1229,33 @@ def jednokratno_deaktiviraj_bivse(db: Session) -> None:
         pass
 
 
+def jednokratno_sakrij_duplikat_primke(db: Session) -> None:
+    """Jednokratno (Toni 14.12.2026.): primka #135 (Laura) je duplikat primke #7 (Toni, Apross 2627) —
+    isti dobavljač i broj otpremnice, #135 nema Apross broj. Označi je kao duplikat (`duplikat_od_id`):
+    ne broji se u „Ušlo, nije izašlo". NIŠTA se ne briše; poništenje = obrisati `duplikat_od_id`.
+    Guardano zastavicom i provjerom da su obje primke baš one koje se očekuju."""
+    zastavica = Path(settings.upload_dir).parent / ".primka135_duplikat_v1"
+    try:
+        if zastavica.exists():
+            return
+    except OSError:
+        pass
+    from .models import Primka
+    dup, orig = db.get(Primka, 135), db.get(Primka, 7)
+    if (dup and orig and dup.apross_broj is None and orig.apross_broj is not None
+            and dup.duplikat_od_id is None
+            and (dup.dobavljac or "").strip().lower() == (orig.dobavljac or "").strip().lower()
+            and (dup.broj_otpremnice or "").strip() == (orig.broj_otpremnice or "").strip() != ""):
+        dup.duplikat_od_id = orig.id
+        db.commit()
+        log.info("Primka #135 označena kao duplikat primke #7 (%s).", orig.broj_otpremnice)
+    try:
+        zastavica.parent.mkdir(parents=True, exist_ok=True)
+        zastavica.write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def osiguraj_aktivnog_voditelja(db: Session) -> None:
     """Sigurnosna mreža protiv zaključavanja portala.
 
