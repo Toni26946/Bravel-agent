@@ -1477,3 +1477,38 @@ def oznaci_narucitelje_akshay_marina(db: Session) -> None:
     except OSError:
         pass
     log.info("Naručitelji: označeno %d (Akshay, Marina Pejković).", oznaceno)
+
+
+def osiguraj_anamariju_skladiste(db: Session) -> None:
+    """Jednokratno (Toni 14.12.2026.): Anamarija mijenja Akshaya u skladištu (od 10.01.2027.; može
+    krenuti već 15.12. i raditi zajedno s njim). Račun uloge skladištar + oznaka „naručitelj".
+    Lozinka je nasumična (vidljiva vlasniku u Šifrarniku → „poveznica za lozinku"). Ako račun već
+    postoji, ne dira se lozinka; samo se osigura uloga skladištar i da je aktivan. Guardano zastavicom."""
+    zastavica = Path(settings.upload_dir).parent / ".anamarija_skladiste_v1"
+    try:
+        if zastavica.exists():
+            return
+    except OSError:
+        pass
+    svi = db.query(Korisnik).all()
+    ona = next((k for k in svi if "anamarija" in _tokeni(k.ime) and k.uloga == Uloga.skladistar), None)
+    if ona is None:
+        ona = next((k for k in svi if "anamarija" in _tokeni(k.ime)), None)
+    if ona is None:
+        zauzeta = {k.korisnicko_ime for k in svi}
+        kor = "anamarija"
+        while kor in zauzeta:
+            kor += "2"
+        ona = Korisnik(ime="Anamarija", korisnicko_ime=kor, uloga=Uloga.skladistar, aktivan=True)
+        _postavi_lozinku(ona, _pocetna_lozinka(kor))
+        db.add(ona)
+    else:
+        ona.uloga, ona.aktivan = Uloga.skladistar, True
+    ona.narucitelj = True
+    db.commit()
+    try:
+        zastavica.parent.mkdir(parents=True, exist_ok=True)
+        zastavica.write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+    log.info("Skladište: račun za Anamariju osiguran (%s).", ona.korisnicko_ime)
