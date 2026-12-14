@@ -42,6 +42,8 @@ from .routers import radiona3d as radiona3d_router
 from .routers import cijene as cijene_router
 from .routers import tko_sto_radi as tko_sto_radi_router
 from .routers import gume as gume_router
+from .routers import za_potvrdu as za_potvrdu_router
+from .routers import automatika_rn as automatika_rn_router
 from .seed import (
     backfill_povijest_gotovih,
     jednokratna_reaktivacija_roka,
@@ -391,6 +393,8 @@ app.include_router(radiona3d_router.router, prefix="/api")
 app.include_router(cijene_router.router, prefix="/api")   # 💶 Nabava → Cijene dijelova (08.12.2026.)
 app.include_router(tko_sto_radi_router.router, prefix="/api")   # 👥 Tko što radi (08.12.2026.)
 app.include_router(gume_router.router, prefix="/api")     # 🛞 Evidencija guma (08.12.2026.)
+app.include_router(za_potvrdu_router.router, prefix="/api")   # ✅ Skladište → Za potvrdu (14.12.2026.)
+app.include_router(automatika_rn_router.router, prefix="/api")   # Flota OS → Automatika: RN djelatnici (read-only, servisni ključ)
 # Login-less stranica mehaničara /z/<token> — registrirana PRIJE SPA catch-alla.
 app.include_router(dispecer.page_router)
 
