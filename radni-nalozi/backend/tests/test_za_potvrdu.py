@@ -82,10 +82,27 @@ def test_dvaput_naruceno():
     assert p["vrsta"] == "sumnjivo" and p["razlog"] == "dvaput" and "#1" in p["tekst"]
 
 
-def test_pravilo_po_sifri_pobjeduje():
-    p = _pr(_red(artikl="KAMERA", cijena=950.0, iznos=950.0), pravila={100: {"vrsta": "polica", "gb": None,
-            "opis_hr": "ova šifra ide na policu", "opis_en": "shelf"}})
+PRAVILO_POLICA = {100: {"vrsta": "polica", "gb": None, "opis_hr": "ova šifra ide na policu", "opis_en": "shelf"}}
+
+
+def test_pravilo_po_sifri_je_sigurno_samo_kad_apross_potvrdjuje_zalihu():
+    p = _pr(_red(artikl="KAMERA", cijena=950.0, iznos=950.0, izvor="apross"), pravila=PRAVILO_POLICA)
     assert (p["vrsta"], p["pouzdanost"], p["razlog"]) == ("polica", "visoka", "pravilo")
+
+
+def test_pravilo_bez_potvrde_aprossa_je_na_provjeri_i_nije_visoka():
+    p = _pr(_red(artikl="KAMERA", cijena=950.0, iznos=950.0, izvor="rn"), pravila=PRAVILO_POLICA)
+    assert (p["vrsta"], p["pouzdanost"], p["razlog"]) == ("polica", "srednja", "pravilo_na_provjeri")
+    assert "na provjeri" in p["tekst"] and "under review" in p["tekst_en"]
+
+
+def test_provjera_pravila_polica_daje_brojke():
+    from app.neizdano_prijedlozi import provjeri_polica
+    redovi = [_red(izvor="apross", neizdano=3.0, sifra=7), _red(izvor="rn", neizdano=2.0, iznos=20.0, sifra=7)]
+    st, hr, en = provjeri_polica(redovi, 7)
+    assert st == "na_provjeri" and "3 kom" in hr and "2 kom" in hr and "3 pcs" in en
+    assert provjeri_polica(redovi[:1], 7)[0] == "provjereno"
+    assert provjeri_polica(redovi, 999)[0] == "na_provjeri"
 
 
 def _scena():
@@ -127,12 +144,15 @@ def test_ispravak_polica_pravi_pravilo_i_primjenjuje_se_na_sljedecu_primku():
     db, k, n, p = _scena()
     ZP.sinkroniziraj(db)
     f = db.query(NeizdanoPrijedlog).filter_by(idx=1).one()
-    ZP.ispravi(f.id, ZP.IspravakIn(vrsta="polica"), k, db)
-    assert db.query(PraviloNeizdano).filter_by(sifra=200).count() == 1
+    izlaz = ZP.ispravi(f.id, ZP.IspravakIn(vrsta="polica"), k, db)
+    pr = db.query(PraviloNeizdano).filter_by(sifra=200).one()
+    # bez Apross potvrde zalihe pravilo NIJE provjereno → osoba dobiva brojke, prijedlog nije „sigurno"
+    assert pr.stanje == "na_provjeri" and izlaz["provjera"]["stanje"] == "na_provjeri" and pr.provjera_hr
+    assert [x["stanje"] for x in ZP.pravila(k, db)] == ["na_provjeri"]
     _primka(db, k, date.today(), [_st("Filter ulja", 1, 5.0, sifra=200)], broj="OT-9")
     ZP.sinkroniziraj(db)
     novi = db.query(NeizdanoPrijedlog).filter_by(primka_id=p.id + 1).one()
-    assert (novi.vrsta, novi.pouzdanost, novi.razlog) == ("polica", "visoka", "pravilo")
+    assert (novi.vrsta, novi.pouzdanost, novi.razlog) == ("polica", "srednja", "pravilo_na_provjeri")
 
 
 def test_ispravak_nalog_trazi_gb_i_kriva_trazi_napomenu():

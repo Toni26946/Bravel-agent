@@ -200,7 +200,8 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
         raise HTTPException(status_code=400, detail="Neispravna vrsta ispravka.")
     p = _dohvati(db, pid)
     napomena = (podaci.napomena or "").strip()[:500] or None
-    gb = (podaci.gb or "").strip().upper() or None
+    provjera = None
+    gb =(podaci.gb or "").strip().upper() or None
     if podaci.vrsta == "nalog":
         if not gb:
             raise HTTPException(status_code=400, detail="Upiši garažni broj (GB).")
@@ -217,10 +218,26 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
         except (TypeError, ValueError):
             sif = None
         if sif and not db.query(PraviloNeizdano).filter(PraviloNeizdano.sifra == sif).first():
+            # Odgovor osobe NIJE pravilo naslijepo: prvo provjera na stvarnim podacima (Apross zaliha).
+            from ..neizdano import neizdani_dijelovi
+            from ..neizdano_prijedlozi import provjeri_polica
+            st, hr, en = provjeri_polica(neizdani_dijelovi(db)["redovi"], sif)
             db.add(PraviloNeizdano(sifra=sif, vrsta="polica", kreirao_id=korisnik.id,
                                    opis_hr="ova šifra ide na policu (zaliha)",
-                                   opis_en="this item code goes on the shelf (stock)"))
+                                   opis_en="this item code goes on the shelf (stock)",
+                                   stanje=st, provjera_hr=hr, provjera_en=en))
+            provjera = {"stanje": st, "tekst": hr, "tekst_en": en}
     p.stanje, p.odluka_vrsta, p.odluka_gb, p.odluka_napomena = "ispravljeno", podaci.vrsta, gb, napomena
     p.odlucio_id, p.odlucio_vrijeme = korisnik.id, _now()
     db.commit()
-    return {"ok": True, "stanje": p.stanje}
+    return {"ok": True, "stanje": p.stanje, "provjera": provjera}
+
+
+@router.get("/pravila")
+def pravila(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Naučena pravila iz ispravaka i je li svako provjereno na podacima (provjereno | na_provjeri)."""
+    return [{"sifra": r.sifra, "vrsta": r.vrsta, "opis": r.opis_hr, "stanje": r.stanje,
+             "provjera": r.provjera_hr, "provjera_en": r.provjera_en,
+             "kreirao": r.kreirao.ime if getattr(r, "kreirao", None) else None,
+             "kreiran": r.kreiran.isoformat() if r.kreiran else None}
+            for r in db.query(PraviloNeizdano).order_by(PraviloNeizdano.id).all()]

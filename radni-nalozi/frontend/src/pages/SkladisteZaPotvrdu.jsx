@@ -29,7 +29,7 @@ function Kartica({ s, onGotovo, t, jezik }) {
 
   const posalji = async (poziv) => {
     setRadi(true); setGreska('')
-    try { await poziv(); onGotovo() } catch (e) { setGreska(e.message); setRadi(false) }
+    try { onGotovo(await poziv()) } catch (e) { setGreska(e.message); setRadi(false) }
   }
   return (
     <div className="karta" style={{ padding: '10px 12px', marginBottom: 8, borderLeft: `4px solid ${BOJA[s.pouzdanost] || '#999'}` }}>
@@ -89,7 +89,9 @@ export default function SkladisteZaPotvrdu() {
   const [data, setData] = useState(null)
   const [greska, setGreska] = useState('')
   const [koliko, setKoliko] = useState(KORAK)
-  const ucitaj = () => api.zaPotvrdu(stanje, vrsta, pouz).then(setData).catch((e) => setGreska(e.message))
+  const [bilj, setBilj] = useState(null)   // rezultat provjere pravila nakon ✏️ „na policu"
+  const nakonOdluke = (rez) => { setBilj(rez?.provjera || null); ucitaj() }
+  const ucitaj =() => api.zaPotvrdu(stanje, vrsta, pouz).then(setData).catch((e) => setGreska(e.message))
   useEffect(() => { setData(null); setKoliko(KORAK); ucitaj() }, [stanje, vrsta, pouz]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const saz = data?.sazetak
@@ -121,11 +123,17 @@ export default function SkladisteZaPotvrdu() {
           ))}
         </select>
       </div>
+      {bilj && (
+        <div className="karta" role="status" style={{ padding: '8px 12px', marginBottom: 8, borderLeft: `4px solid ${bilj.stanje === 'provjereno' ? '#16a34a' : '#d97706'}` }}>
+          {t(bilj.stanje === 'provjereno' ? 'ZaPotvrdu.praviloOk' : 'ZaPotvrdu.praviloProvjera',
+            { tekst: jezik === 'hr' ? bilj.tekst : (bilj.tekst_en || bilj.tekst) })}
+        </div>
+      )}
       {data === null && !greska ? <Spinner /> : stavke.length === 0 ? <p className="meta">{t('ZaPotvrdu.nema')}</p> : (
         <>
           {stavke.slice(0, koliko).map((s) => (
             stanje === 'ceka'
-              ? <Kartica key={s.id} s={s} t={t} jezik={jezik} onGotovo={ucitaj} />
+              ? <Kartica key={s.id} s={s} t={t} jezik={jezik} onGotovo={nakonOdluke} />
               : (
                 <div key={s.id} className="karta" style={{ padding: '8px 12px', marginBottom: 6 }}>
                   <b>{s.artikl}</b> <span className="meta">· {eur(s.iznos)}</span>

@@ -82,9 +82,18 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
         # 0) Naučeno pravilo po šifri (ispravak skladištara)
         pr = pravila.get(sif) if sif else None
         if pr:
+            # Pravilo vrijedi „sigurno" samo ako ga podaci potvrđuju i za OVU stavku: zalihu „na polici"
+            # potvrđuje Apross (izvor = apross). Inače je samo „vjerojatno" i kaže zašto.
+            if pr["vrsta"] == "polica" and r.get("izvor") != "apross":
+                dodaj("polica", "srednja", "pravilo_na_provjeri",
+                      f"Po tvom ranijem ispravku ({pr['opis_hr'] or 'ista šifra ide ovako'}), ali Apross za ovu stavku "
+                      f"ne potvrđuje zalihu ({kol:g} {r.get('jedinica') or 'kom'}) — pravilo je na provjeri.",
+                      f"Based on your earlier correction ({pr['opis_en'] or 'same item goes the same way'}), but Apross "
+                      f"does not confirm stock for this line ({kol:g} {r.get('jedinica') or 'pcs'}) — the rule is under review.")
+                continue
             dodaj(pr["vrsta"], "visoka", "pravilo",
-                  f"Po tvom ranijem ispravku: {pr['opis_hr'] or 'ista šifra ide ovako'}.",
-                  f"Based on your earlier correction: {pr['opis_en'] or 'same item goes the same way'}.",
+                  f"Po tvom ranijem ispravku: {pr['opis_hr'] or 'ista šifra ide ovako'} (Apross to potvrđuje).",
+                  f"Based on your earlier correction: {pr['opis_en'] or 'same item goes the same way'} (Apross confirms).",
                   gb=pr.get("gb"))
             continue
 
@@ -195,6 +204,29 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
 def izgradi(db, danas: date | None = None, stanje=True) -> list[dict]:
     """Prijedlozi za sve stavke koje trenutno vise (živa baza)."""
     return izgradi_s_redovima(db, danas, stanje)[0]
+
+
+def provjeri_polica(redovi: list[dict], sifra: int) -> tuple[str, str, str]:
+    """Provjera pravila „ova šifra ide na policu" na stvarnim podacima: Apross zaliha (izvor „apross")
+    mora pokrivati stavke te šifre. Vrati (stanje, tekst HR, tekst EN) s konkretnim brojkama."""
+    moje = [r for r in redovi if r.get("sifra") == sifra]
+    apr = [r for r in moje if r.get("izvor") == "apross"]
+    bez = [r for r in moje if r.get("izvor") != "apross"]
+    k_apr, k_bez = sum(_kol(r.get("neizdano")) for r in apr), sum(_kol(r.get("neizdano")) for r in bez)
+    e_bez = sum((r.get("iznos") or 0.0) for r in bez)
+    if moje and not bez:
+        return ("provjereno",
+                f"Apross potvrđuje zalihu: {k_apr:g} kom na {len(apr)} stavki.",
+                f"Apross confirms the stock: {k_apr:g} pcs on {len(apr)} lines.")
+    if not moje:
+        return ("na_provjeri",
+                "Nema otvorenih stavki te šifre u popisu — nema podataka za provjeru.",
+                "No open lines for this item code — nothing to check against.")
+    return ("na_provjeri",
+            f"Apross potvrđuje zalihu samo za {k_apr:g} kom ({len(apr)} stavki); za {k_bez:g} kom "
+            f"({len(bez)} stavki, {_eur(e_bez)} €) nema potvrde — ostaje na provjeri.",
+            f"Apross confirms stock only for {k_apr:g} pcs ({len(apr)} lines); for {k_bez:g} pcs "
+            f"({len(bez)} lines, €{_eur(e_bez)}) there is no confirmation — stays under review.")
 
 
 def izgradi_s_redovima(db, danas: date | None = None, stanje=True) -> tuple[list[dict], list[dict]]:

@@ -1491,8 +1491,14 @@ class PraviloNeizdano(Base):
     gb: Mapped[str | None] = mapped_column(String(40), nullable=True)
     opis_hr: Mapped[str | None] = mapped_column(Text, nullable=True)
     opis_en: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Pravilo se NE primjenjuje naslijepo (Toni 14.12.2026.): „provjereno" = podaci (Apross zaliha)
+    # potvrđuju odgovor osobe, „na_provjeri" = ne potvrđuju → prijedlog je samo „vjerojatno" s brojkama.
+    stanje: Mapped[str] = mapped_column(String(20), default="na_provjeri")
+    provjera_hr: Mapped[str | None] = mapped_column(Text, nullable=True)
+    provjera_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     kreirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    kreirao: Mapped["Korisnik | None"] = relationship(foreign_keys=[kreirao_id])
 
 
 # Izdatnica bez cijene (nije s primke ni ručno) → cijena iz popisa / Kocke / primki,
