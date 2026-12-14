@@ -1,7 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Layout from '../Layout'
 import { useT } from '../i18n'
+import { temaZaOkvir } from '../tema'
 
 // Stranice na koje gumbi iz plave trake Plana smiju voditi (poruka iz iframea).
 const DOPUSTENE_STRANICE = ['/izbornik']
@@ -12,6 +13,8 @@ const NOVI_NALOG_ZA_PRIO = /^\/nalozi\/novi\?gb=[A-Za-z0-9%._-]+&prioritet=1$/
 export default function Plan() {
   const nav = useNavigate()
   const { t, jezik } = useT()
+  const makniTemu = useRef(null)
+  useEffect(() => () => { if (makniTemu.current) makniTemu.current() }, [])
 
   // Klik na garažni broj u iframeu → poruka iz plan-demo.html → otvori cijeli nalog.
   useEffect(() => {
@@ -50,6 +53,7 @@ export default function Plan() {
           key={jezik}
           src={`/plan-demo.html?jezik=${encodeURIComponent(jezik)}`}
           title={t('Plan.naslov')}
+          onLoad={(e) => { if (makniTemu.current) makniTemu.current(); makniTemu.current = temaZaOkvir(e.currentTarget) }}
           style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#fff' }}
         />
       </div>

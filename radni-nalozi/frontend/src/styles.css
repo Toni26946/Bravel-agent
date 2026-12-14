@@ -1524,7 +1524,6 @@ body:has(.kr-wrap) .fab-novi { display: none; }
   html[data-tema="tamna"] img,
   html[data-tema="tamna"] video,
   html[data-tema="tamna"] canvas,
-  html[data-tema="tamna"] iframe,
   html[data-tema="tamna"] .leaflet-container {
     filter: invert(1) hue-rotate(180deg);
   }

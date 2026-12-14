@@ -9,8 +9,8 @@ export const TEME = ['svijetla', 'tamna', 'auto']
 export function dohvatiTemu() {
   try {
     const t = localStorage.getItem(KLJUC)
-    return TEME.includes(t) ? t : 'auto'
-  } catch { return 'auto' }
+    return TEME.includes(t) ? t : 'svijetla'   // zadano SVIJETLA — tamna samo kad je korisnik sam odabere
+  } catch { return 'svijetla' }
 }
 
 function sustavTamno() {
@@ -27,6 +27,26 @@ export function primijeniTemu(tema) {
   // boja trake preglednika (mobitel): tamnoplava u tamnoj temi
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta && !window.location.pathname.startsWith('/valjci')) meta.setAttribute('content', tamno ? '#0b1f3f' : '#0d47a1')
+  try { window.dispatchEvent(new Event('tema-promjena')) } catch { /* ništa */ }
+}
+
+// Okviri (iframe: Plan radione, 3D radiona) su zasebni dokumenti, ali isti origin. Filter cijele stranice
+// ih okreće zajedno s ostatkom (dosljedna tema); unutra se samo slike/video/platna vraćaju natrag.
+export function temaZaOkvir(okvir) {
+  const ugradi = () => {
+    try {
+      const doc = okvir && okvir.contentDocument
+      if (!doc || !doc.head) return
+      let st = doc.getElementById('tema-okvir')
+      if (!jeTamno(dohvatiTemu())) { if (st) st.remove(); return }
+      if (!st) { st = doc.createElement('style'); st.id = 'tema-okvir'; doc.head.appendChild(st) }
+      // nav.tabs = plava traka Plana radione: predinvertirana boja → nakon filtra tamnoplava kao gornja traka
+      st.textContent = '@media screen{img,video,canvas{filter:invert(1) hue-rotate(180deg)}nav.tabs{background:#b3d4ff}}'
+    } catch { /* tuđi origin — ništa */ }
+  }
+  ugradi()
+  window.addEventListener('tema-promjena', ugradi)
+  return () => window.removeEventListener('tema-promjena', ugradi)
 }
 
 export function postaviTemu(tema) {

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Layout from '../Layout'
 import { api } from '../api'
 import { useT } from '../i18n'
 import { Spinner } from '../ui'
+import { temaZaOkvir } from '../tema'
 
 // „3D radiona" — živi 3D prikaz hale iz kamera (Toni 07.12.2026.), radi i na mobitelu.
 // Stranica (HTML) se dohvaća uz prijavu i stavlja u okvir (srcDoc → isti origin, pa sama
@@ -12,6 +13,8 @@ export default function Radiona3D() {
   const { t } = useT()
   const [html, setHtml] = useState(null)
   const [greska, setGreska] = useState('')
+  const makniTemu = useRef(null)
+  useEffect(() => () => { if (makniTemu.current) makniTemu.current() }, [])
 
   useEffect(() => {
     let ziv = true
@@ -41,6 +44,7 @@ export default function Radiona3D() {
             srcDoc={html}
             title={t('tab.radiona3d')}
             allow="fullscreen"
+            onLoad={(e) => { if (makniTemu.current) makniTemu.current(); makniTemu.current = temaZaOkvir(e.currentTarget) }}
             style={{ width: '100%', height: '100%', border: 0, display: 'block', background: '#e9e7e1' }}
           />
         ) : greska ? (
