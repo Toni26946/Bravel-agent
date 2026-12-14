@@ -32,6 +32,7 @@ import whatsapp_podsjetnici  # automatski tjedni podsjetnici vozačima (predloš
 import whatsapp_paljenje  # potvrda vozača na paljenje kamiona (živa evidencija; iza flaga)
 import whatsapp_odlazak  # odlazak s baze → vozač upiše koju prikolicu vuče (iza flaga)
 import whatsapp_stajanje  # stajanje > 10 min → vozaču uputa da provjeri prikolicu (iza flaga)
+import whatsapp_cjenik  # cjenik kupca s WhatsAppa → Flota OS (opis „cjenik <kupac>")
 import whatsapp_mozak  # prijave kvarova aplikacija → moj-mozak → agent u oblaku (iza MOZAK_WA_KLJUC)
 import whatsapp_dostava  # noqa: F401  statusi isporuke WhatsApp poruka (131047 → sam ponovi predloškom)
 import dolasci    # obavijest vlasnicima kad kamion stigne na istovar (iza flaga DOLASCI_ON)
@@ -2492,6 +2493,12 @@ def handle_wa_send(message):
 #  Prije svega: tekst o kvaru/izmjeni aplikacije od Tonijevih ljudi preuzme mozak
 #  (whatsapp_mozak.py; bez MOZAK_WA_KLJUC isključeno). Ne dira vozača usred slanja računa.
 def wa_dolazna_poruka(frm, ime, msg):
+    # Cjenik kupca (privitak s opisom „cjenik <kupac>") → Flota OS; vidi whatsapp_cjenik.py
+    try:
+        if whatsapp_cjenik.obradi(frm, ime, msg):
+            return
+    except Exception as e:
+        monitoring.error("WhatsApp → cjenik nije uspio", source="main", exc=e)
     # Odgovor na provjeru prikolice pri izlasku (whatsapp_odlazak) — za SVAKI broj kojem smo
     # poslali upit: vozači se od 08.12.2026. traže u Flotinom imeniku, pa ne moraju biti u
     # WHATSAPP_ALLOWED. Upit hvata samo poruke nalik odgovoru (gumb, GB, „bez prikolice”).
