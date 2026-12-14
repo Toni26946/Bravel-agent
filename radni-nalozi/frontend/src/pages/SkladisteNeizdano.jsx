@@ -40,6 +40,7 @@ export default function SkladisteNeizdano() {
   const [q, setQ] = useState('')
   const [redoslijed, setRedoslijed] = useState('dani_sil')
   const [dob, setDob] = useState('')
+  const [osoba, setOsoba] = useState('')   // filtar po tome tko je upisao primku (Toni 14.12.2026.)
   useEffect(() => { api.neizdano(0).then(setData).catch((e) => setGreska(e.message)) }, [])
 
   const svi = data?.redovi || []
@@ -47,12 +48,16 @@ export default function SkladisteNeizdano() {
   const vidljivi = svi
     .filter((r) => !dani || r.dani > dani)
     .filter((r) => !dob || (r.dobavljac || '') === dob)
-    .filter((r) => !qn || norm([r.artikl, r.sifra, r.dobavljac, r.broj_otpremnice, r.apross_primka, ...(r.za_gb || [])].join(' ')).includes(qn))
+    .filter((r) => !osoba || (r.upisao || '') === osoba)
+    .filter((r) => !qn || norm([r.artikl, r.sifra, r.dobavljac, r.broj_otpremnice, r.apross_primka, r.upisao, ...(r.za_gb || [])].join(' ')).includes(qn))
     .map(sCijenom)
     .sort(RASPORED[redoslijed] || RASPORED.dani_sil)
   // Dobavljači za padajući izbornik: broj stavki unutar odabranog razdoblja (dani)
   const dobavljaci = Object.entries(svi.filter((r) => !dani || r.dani > dani)
     .reduce((m, r) => { const k = r.dobavljac || ''; m[k] = (m[k] || 0) + 1; return m }, {}))
+    .sort((a, b) => usp(a[0], b[0]))
+  const osobe = Object.entries(svi.filter((r) => !dani || r.dani > dani)
+    .reduce((m, r) => { const k = r.upisao || ''; m[k] = (m[k] || 0) + 1; return m }, {}))
     .sort((a, b) => usp(a[0], b[0]))
   const iznos = vidljivi.reduce((s, r) => s + (r.iznos || 0), 0)
   const brojZa = (g) => svi.filter((r) => !g || r.dani > g).length
@@ -62,8 +67,8 @@ export default function SkladisteNeizdano() {
       {greska && <div className="greska">{greska}</div>}
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
       {data && !data.apross && <p className="meta" style={{ color: '#b45309' }}>{t('Neizdano.bezAprossa')}</p>}
-      <MobFilteri aktivno={dani !== 7 || !!dob || redoslijed !== 'dani_sil'}
-        sazetak={[dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) }), dob].filter(Boolean).join(' · ')}>
+      <MobFilteri aktivno={dani !== 7 || !!dob || !!osoba || redoslijed !== 'dani_sil'}
+        sazetak={[dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) }), dob, osoba].filter(Boolean).join(' · ')}>
       <div className="btn-red" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
         {FILTRI.map((g) => (
           <button key={g} className={'btn mali' + (dani === g ? '' : ' sekund')} onClick={() => setDani(g)}>
@@ -84,6 +89,14 @@ export default function SkladisteNeizdano() {
             <option value="">{t('Neizdano.sviDobavljaci')}</option>
             {dob && !dobavljaci.some(([d]) => d === dob) && <option value={dob}>{dob} (0)</option>}
             {dobavljaci.filter(([d]) => d).map(([d, n]) => <option key={d} value={d}>{d} ({n})</option>)}
+          </select>
+        </label>
+        <label className="meta" style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px' }}>
+          {t('Neizdano.upisao')}:
+          <select value={osoba} onChange={(e) => setOsoba(e.target.value)} style={{ flex: 1, minWidth: 0 }}>
+            <option value="">{t('Neizdano.sveOsobe')}</option>
+            {osoba && !osobe.some(([o]) => o === osoba) && <option value={osoba}>{osoba} (0)</option>}
+            {osobe.filter(([o]) => o).map(([o, n]) => <option key={o} value={o}>{o} ({n})</option>)}
           </select>
         </label>
       </div>
@@ -109,6 +122,7 @@ export default function SkladisteNeizdano() {
                       <div className="meta">
                         <Link to={`/skladiste/primke?primka=${r.primka_id}`} style={{ color: 'var(--plava)', fontWeight: 600 }}>📥 {r.broj_otpremnice || `#${r.primka_id}`}</Link>
                         {' · '}{hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}
+                        {r.upisao ? ` · ${t('Neizdano.upisao')}: ${r.upisao}` : ''}
                         {((r.za_gb || []).length > 0 || r.skladiste) ? ` · ${[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ')}` : ''}
                       </div>
                     </div>
@@ -127,6 +141,7 @@ export default function SkladisteNeizdano() {
                   <th className="num">{t('Neizdano.iznos')}</th>
                   <th>{t('Neizdano.dobavljac')}</th>
                   <th>{t('Neizdano.primka')}</th>
+                  <th>{t('Neizdano.upisao')}</th>
                   <th>{t('Neizdano.za')}</th>
                 </tr>
               </thead>
@@ -145,6 +160,7 @@ export default function SkladisteNeizdano() {
                       <Link to={`/skladiste/primke?primka=${r.primka_id}`}>{r.broj_otpremnice || `#${r.primka_id}`}</Link>
                       <span className="meta"> · {hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}</span>
                     </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{r.upisao || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
                       {[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ') || '—'}
                     </td>

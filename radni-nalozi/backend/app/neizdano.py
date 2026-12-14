@@ -125,6 +125,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
             "primka_id": p.id, "idx": r["idx"], "datum": r["d"].isoformat(),
             "dani": (danas - r["d"]).days, "dobavljac": p.dobavljac,
             "broj_otpremnice": p.broj_otpremnice, "apross_primka": p.apross_broj,
+            "upisao": p.kreirao.ime if p.kreirao else None,
             "artikl": s.get("artikl"), "sifra": r["sif"], "jedinica": s.get("jedinica") or "kom",
             "primljeno": r["kol"], "neizdano": r["ost"], "cijena": cij,
             "iznos": round(r["ost"] * cij, 2) if cij is not None else None,
