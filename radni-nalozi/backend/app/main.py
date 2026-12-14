@@ -34,6 +34,7 @@ from .routers import slobodni_vozaci as slobodni_vozaci_router
 from .routers import video as video_router
 from .routers import alat_radnika as alat_radnika_router
 from .routers import inventura as inventura_router
+from .routers import neizdano_brojanje as neizdano_brojanje_router
 from .routers import poveznica_lozinke as poveznica_lozinke_router
 from .routers import nocni_test as nocni_test_router
 from .routers import specijalni_alat as specijalni_alat_router
@@ -379,6 +380,7 @@ app.include_router(slobodni_vozaci_router.router, prefix="/api")
 app.include_router(video_router.router, prefix="/api")
 app.include_router(alat_radnika_router.router, prefix="/api")
 app.include_router(inventura_router.router, prefix="/api")
+app.include_router(neizdano_brojanje_router.router, prefix="/api")
 app.include_router(poveznica_lozinke_router.router, prefix="/api")
 app.include_router(nocni_test_router.router, prefix="/api")
 app.include_router(specijalni_alat_router.router, prefix="/api")

@@ -1296,6 +1296,22 @@ class InventuraStavka(Base):
     regal: Mapped["SkladisteRegal"] = relationship()
 
 
+class NeizdanoBrojanje(Base):
+    """Inventura NEIZDANIH dijelova (14.12.2026., Toni): za artikl (Apross šifra) koji je primljen,
+    a nije izdan — koliko je skladištar STVARNO našao na polici, ili da ga nema (ugrađen na vozilo GB).
+    Samo bilježi brojanje; NIŠTA se ne knjiži u Apross ni razdužuje (razlike gleda vlasnik)."""
+    __tablename__ = "neizdano_brojanje"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    sifra: Mapped[int] = mapped_column(Integer, unique=True, index=True)   # Apross šifra artikla
+    naziv: Mapped[str] = mapped_column(String(300))
+    ocekivano: Mapped[float] = mapped_column(Float)                        # neizdano u trenutku brojanja
+    stvarno: Mapped[float] = mapped_column(Float)                          # prebrojano na polici
+    gb: Mapped[str | None] = mapped_column(String(40), nullable=True)      # „nema — ugrađeno na vozilo (GB)"
+    upisao: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    upisano: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
 # ---------------------------------------------------------------------------
 # Specijalni alat — privremeno zaduživanje (WhatsApp prijava Veljka #539, 04.12.2026.)
 # ---------------------------------------------------------------------------

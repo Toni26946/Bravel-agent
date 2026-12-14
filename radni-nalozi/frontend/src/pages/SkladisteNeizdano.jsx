@@ -61,6 +61,7 @@ export default function SkladisteNeizdano() {
     <Layout naslov={t('Neizdano.naslov')}>
       {greska && <div className="greska">{greska}</div>}
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
+      <Link className="btn mali" to="/skladiste/neizdano/brojanje" style={{ display: 'inline-block', marginBottom: 8 }}>{t('NeizdanoBr.gumb')}</Link>
       {data && !data.apross && <p className="meta" style={{ color: '#b45309' }}>{t('Neizdano.bezAprossa')}</p>}
       <MobFilteri aktivno={dani !== 7 || !!dob || redoslijed !== 'dani_sil'}
         sazetak={[dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) }), dob].filter(Boolean).join(' · ')}>

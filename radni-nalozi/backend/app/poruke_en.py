@@ -62,6 +62,7 @@ EN: dict[str, str] = {
     "GB mora biti broj": "GB must be a number",
     "Apross nije povezan — šifra se ne može provjeriti.": "Apross is not connected — the code cannot be checked.",
     "Regal ne postoji.": "The shelf does not exist.",
+    "Artikl nije na popisu neizdanih dijelova.": "The item is not on the list of unissued parts.",
     "Stavka ne postoji.": "The item does not exist.",
     "Strana mora biti E, W, N ili S.": "The side must be E, W, N or S.",
     "Korisničko ime već postoji": "The username already exists",
