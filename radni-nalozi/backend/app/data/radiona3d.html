@@ -380,6 +380,9 @@ var MJESTA=[
   {id:"D1",x:30.5,y:21.2,w:7.5,h:5.5,kam:["CH10"],uzduz:true,vozilo:"dizalicar"},   // 03.12.: DVC vidi na D1 dugi kamion s dizalicom straga (nos prema stražnjem zidu, rep viri prema vratima)
   {id:"D2",x:34.5,y:9.5,w:5.3,h:7.5,kam:[]}   // 30.11.2026.: CH07 je sad kamera „Ulaz jug" – D2 ne vidi nijedna kamera
 ];
+// Crta „stani ovdje“ (Toni 14.12.2026.): jedna žuta poprečna crta u svakoj traci T1–T4, CRTA_STANI m od stražnjeg zida –
+// vozilo stane tablicom na crtu da je kamera pročita. Mjesta, granice i imena ostaju po Tonijevom crtežu (ne dijeliti trake).
+var CRTA_STANI=5.0;
 // vrata po nacrtu: dva para sekcijskih vrata (≈4 m), između parova stup na x=20
 var VRATA=[{br:4,x:11.15,w:4,stanje:0},{br:3,x:15.25,w:4,stanje:1},{br:2,x:21.3,w:4,stanje:.45},{br:1,x:25.5,w:4,stanje:1}]; // 1 = otvorena
 // servisni kanali (grabe): T3 točno po nacrtu (1,2 m širok, od 4,5 m do 23 m od vrata, bočne stube prema stupu u sredini);
@@ -629,6 +632,9 @@ function slikajPod(){
     if(m.traka){ [m.x,m.x+m.w].forEach(function(x){ g.beginPath(); g.moveTo(x*s,1*s); g.lineTo(x*s,(HD-.35)*s); g.stroke(); }); }
     else g.strokeRect(m.x*s,m.y*s,m.w*s,m.h*s);
   });
+  // crta „stani ovdje“ (Toni 14.12.2026.): jedna poprečna žuta crta u svakoj traci, 5 m od stražnjeg zida
+  g.fillStyle="rgba(216,168,14,.96)";
+  MJESTA.forEach(function(m){ if(m.traka) g.fillRect((m.x+.06)*s,(CRTA_STANI-.09)*s,(m.w-.12)*s,.18*s); });
   // šrafura oko graba
   GRABE.forEach(function(q){ grabaOtvori(q).forEach(function(o){ var mg=.3, x0=(o.x0-mg)*s, y0=(o.y0-mg)*s, w=(o.x1-o.x0+2*mg)*s, h=(o.y1-o.y0+2*mg)*s;
     g.save(); g.beginPath(); g.rect(x0,y0,w,h); g.rect((o.x0-.03)*s,(o.y0-.03)*s,(o.x1-o.x0+.06)*s,(o.y1-o.y0+.06)*s); g.clip("evenodd");
