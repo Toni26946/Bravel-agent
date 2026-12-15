@@ -214,3 +214,19 @@ class TestSluzbeneCijene(unittest.TestCase):
     def test_slovenija_nema_izvor(self):
         import cijene_postaja as cp
         self.assertIsNone(cp.cijena_iz_kesa({"lat": 46.0, "lon": 14.5, "zemlja": "SI"}))
+
+
+class TestSnimkaPostaja(unittest.TestCase):
+    def test_snimka_ima_strane_postaje_i_ne_dira_hr(self):
+        s = b._ucitaj_snimku()
+        self.assertTrue(len(s.get("shell", [])) > 100)                 # Shell AT/SI… (Overpass često pada)
+        self.assertTrue(all(t.get("zemlja") != "HR" for l in s.values() for t in l))   # HR dolazi iz službenog izvora
+
+    def test_postaje_cache_dodaje_snimku_bez_duplikata(self):
+        b._postaje_cache.update(ts=0.0, data={"shell": [{"lat": 1.0, "lon": 1.0, "naziv": "x", "grad": ""}]})
+        try:
+            p = b.postaje_cache()
+            self.assertTrue(any(t.get("zemlja") == "AT" for t in p["shell"]))
+            self.assertEqual(sum(1 for t in p["shell"] if t["lat"] == 1.0), 1)
+        finally:
+            b._postaje_cache.update(ts=0.0, data=None)
