@@ -35,6 +35,13 @@ def _raspored(p: NeizdanoPrijedlog) -> list[dict]:
         return []
 
 
+def _kandidati(p: NeizdanoPrijedlog) -> list[dict]:
+    try:
+        return json.loads(p.kandidati) if p.kandidati else []
+    except ValueError:
+        return []
+
+
 def sinkroniziraj(db: Session) -> tuple[dict, int]:
     """Stvori prijedlog za svaku stavku koja visi, osvježi one koji još čekaju i makni one
     čije stavke više ne vise (čekaju = nitko ništa nije odlučio). Vrati ({ključ: red}, novih)."""
@@ -47,14 +54,15 @@ def sinkroniziraj(db: Session) -> tuple[dict, int]:
         k = (x["primka_id"], x["idx"])
         p = postoji.get(k)
         sirov = json.dumps(x.get("raspored") or [], ensure_ascii=False) if x.get("raspored") else None
+        kand = json.dumps(x.get("kandidati") or [], ensure_ascii=False) if x.get("kandidati") else None
         if p is None:
             db.add(NeizdanoPrijedlog(primka_id=x["primka_id"], idx=x["idx"], vrsta=x["vrsta"],
                                      pouzdanost=x["pouzdanost"], razlog=x["razlog"], tekst=x["tekst"],
-                                     tekst_en=x.get("tekst_en"), raspored=sirov))
+                                     tekst_en=x.get("tekst_en"), raspored=sirov, kandidati=kand))
             novih += 1
         elif p.stanje == "ceka":
             p.vrsta, p.pouzdanost, p.razlog = x["vrsta"], x["pouzdanost"], x["razlog"]
-            p.tekst, p.tekst_en, p.raspored = x["tekst"], x.get("tekst_en"), sirov
+            p.tekst, p.tekst_en, p.raspored, p.kandidati = x["tekst"], x.get("tekst_en"), sirov, kand
     for k, p in postoji.items():
         if p.stanje == "ceka" and k not in rd:
             db.delete(p)
@@ -67,7 +75,7 @@ def _stavka_out(p: NeizdanoPrijedlog, r: dict | None) -> dict:
         "id": p.id, "primka_id": p.primka_id, "idx": p.idx, "vrsta": p.vrsta,
         "pouzdanost": p.pouzdanost, "razlog": p.razlog, "tekst": p.tekst, "tekst_en": p.tekst_en,
         "greska_unosa": p.vrsta == "sumnjivo" and p.razlog in ("jedinica", "dvaput"),
-        "raspored": _raspored(p), "stanje": p.stanje,
+        "raspored": _raspored(p), "kandidati": _kandidati(p), "stanje": p.stanje,
         "odluka_vrsta": p.odluka_vrsta, "odluka_gb": p.odluka_gb, "odluka_napomena": p.odluka_napomena,
         "odlucio": (p.odlucio.ime if p.odlucio else None),
         "odlucio_vrijeme": p.odlucio_vrijeme.isoformat() if p.odlucio_vrijeme else None,
@@ -151,7 +159,8 @@ def _snimi(db: Session, p: NeizdanoPrijedlog) -> None:
         p.artikl_snimka, p.iznos_snimka = (r.get("artikl") or "")[:300], r.get("iznos")
 
 
-def _razduzi(db: Session, p: NeizdanoPrijedlog, dijelovi: list[tuple[str, float]], korisnik: Korisnik) -> None:
+def _razduzi(db: Session, p: NeizdanoPrijedlog, dijelovi: list[tuple], korisnik: Korisnik) -> None:
+    """`dijelovi`: [(gb, količina)] ili [(gb, količina, nalog_id)] — s nalog_id ide na TAJ nalog."""
     from ..izdatnice_auto import razduzi_na_nalog
     prim = db.get(Primka, p.primka_id)
     if not prim:
@@ -160,12 +169,14 @@ def _razduzi(db: Session, p: NeizdanoPrijedlog, dijelovi: list[tuple[str, float]
     if ostalo <= 0:
         raise HTTPException(status_code=409, detail="Ta stavka više ne visi — osvježi popis.")
     _snimi(db, p)
-    for gb, kol in dijelovi:
+    for dio in dijelovi:
+        gb, kol = dio[0], dio[1]
+        nalog_id = dio[2] if len(dio) > 2 else None
         kol = min(kol, ostalo)
         if kol <= 0:
             continue
         try:
-            razduzi_na_nalog(db, prim, p.idx, gb, kol, korisnik)
+            razduzi_na_nalog(db, prim, p.idx, gb, kol, korisnik, nalog_id)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         ostalo -= kol
@@ -220,7 +231,7 @@ def potvrdi(pid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Dep
     p = _dohvati(db, pid)
     red = _red(db, p)
     if p.vrsta == "nalog":
-        dijelovi = [(x["gb"], float(x.get("kolicina") or 0)) for x in _raspored(p) if x.get("nalog_id")]
+        dijelovi = [(x["gb"], float(x.get("kolicina") or 0), x["nalog_id"]) for x in _raspored(p) if x.get("nalog_id")]
         if not dijelovi or any(not x.get("nalog_id") for x in _raspored(p)):
             raise HTTPException(status_code=400, detail="Za neki GB nema radnog naloga — ispravi (✏️).")
         _razduzi(db, p, dijelovi, korisnik)
@@ -237,6 +248,7 @@ def potvrdi(pid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Dep
 class IspravakIn(BaseModel):
     vrsta: str                    # nalog | polica | kriva
     gb: str | None = None         # za „nalog"
+    nalog_id: int | None = None   # za „nalog": točno taj nalog (kandidat „na koje je vozilo otišlo")
     napomena: str | None = None
 
 
@@ -255,7 +267,7 @@ def ispravi(pid: int, podaci: IspravakIn, korisnik: Korisnik = Depends(skladiste
     if podaci.vrsta == "nalog":
         if not gb:
             raise HTTPException(status_code=400, detail="Upiši garažni broj (GB).")
-        _razduzi(db, p, [(gb, _ostalo(db, p))], korisnik)
+        _razduzi(db, p, [(gb, _ostalo(db, p), podaci.nalog_id)], korisnik)
     else:
         if podaci.vrsta == "kriva" and not napomena:
             raise HTTPException(status_code=400, detail="Napiši što je krivo upisano.")

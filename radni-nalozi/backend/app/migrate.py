@@ -71,6 +71,7 @@ _STUPCI = [
     ("primke", "storno_obradjen", "TIMESTAMP"),
     ("primke", "storno_obradio_id", "INTEGER"),
     ("primke", "duplikat_od_id", "INTEGER"),
+    ("neizdano_prijedlozi", "kandidati", "TEXT"),
     ("izdatnice", "cijena_izvor", "VARCHAR(20)"),
     ("narudzbe_dijelovi", "zadatak_id", "INTEGER"),
     ("klik_rucno", "voditelj_id", "INTEGER"),

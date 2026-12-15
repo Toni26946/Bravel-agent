@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from .izdatnice_auto import gb_kljuc
 
@@ -70,9 +70,15 @@ def _eur(x: float) -> str:
 
 
 def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str, list[dict]],
-             pravila: dict[int, dict] | None = None, parametri: Parametri | None = None) -> list[dict]:
+             pravila: dict[int, dict] | None = None, parametri: Parametri | None = None,
+             vozilo: dict | None = None) -> list[dict]:
     """Za svaki red iz `neizdani_dijelovi` vrati prijedlog (dict s ključevima primka_id, idx,
-    vrsta, pouzdanost, gb, nalog_id, tekst, tekst_en, razlog)."""
+    vrsta, pouzdanost, gb, nalog_id, tekst, tekst_en, razlog).
+
+    `vozilo` = {"nalozi": [...], "danas": date} (neizdano_vozilo.ucitaj): kad je zadano, stavke bez GB-a i
+    bez oznake skladišta dobiju kandidate „na koje je vozilo / nalog otišao" (15.12.2026.). Probni račun
+    samoučenja ga ne zadaje, pa njegova poklapanja ostaju usporediva."""
+    from . import neizdano_vozilo as nv
     pravila = pravila or {}
     pr_ = parametri or ZADANI
     # Prethodne kupnje iste šifre: [(datum, primka_id, ukupno_za_vozila, kolicina)]
@@ -103,6 +109,10 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
         base = {"primka_id": r["primka_id"], "idx": r["idx"], "gb": None, "nalog_id": None}
 
         def dodaj(vrsta, pouz, razlog, hr, en, gb=None, nalog=None):
+            kand = base.get("kandidati")
+            if kand and vrsta != "nalog":      # naznaka, prijedlog ostaje isti
+                hr += " Mogući nalog: " + ", ".join(f"GB {k['gb']} ({k['nalog_broj']})" for k in kand) + "."
+                en += " Possible order: " + ", ".join(f"GB {k['gb']} ({k['nalog_broj']})" for k in kand) + "."
             out.append({**base, "vrsta": vrsta, "pouzdanost": pouz, "razlog": razlog,
                         "tekst": hr, "tekst_en": en, "gb": gb,
                         "nalog_id": nalog["id"] if nalog else None})
@@ -206,6 +216,14 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
                   "The receipt is marked “warehouse” — stays on the shelf as stock.")
             continue
 
+        # 4b) Na koje je vozilo / nalog je dio MOGAO otići (isto razdoblje, vozilo u radioni, vrsta dijela).
+        # Samo naznaka: provjera na živim podacima (15.12.2026.) pogađa pravi nalog u ~10–40 % slučajeva,
+        # pa ovo NIKAD ne postaje „nalog" prijedlog koji ✅ potvrdi naslijepo — skladištar bira vozilo sam.
+        if vozilo and vozilo.get("nalozi"):
+            kand = nv.kandidati(r, vozilo["nalozi"], vozilo["danas"])
+            if kand:
+                base["kandidati"] = kand
+
         # 5) Skupo, a bez ikakve namjene
         if iznos >= pr_.skupo_min:
             dodaj("sumnjivo", "srednja", "skupo_bez_namjene",
@@ -303,5 +321,13 @@ def izgradi_s_redovima(db, danas: date | None = None, stanje=True) -> tuple[list
                  "kreiran": n.kreiran.date().isoformat() if n.kreiran else ""})
     pravila = {p.sifra: {"vrsta": p.vrsta, "gb": p.gb, "opis_hr": p.opis_hr, "opis_en": p.opis_en}
                for p in db.query(PraviloNeizdano).all()}
+    from . import neizdano_vozilo
     from .samoucenje import aktivni_parametri
-    return predlozi(rez["redovi"], primke, po_gb, pravila, aktivni_parametri(db)), rez["redovi"]
+    danas_ = danas or date.today()
+    datumi = [r["datum"] for r in rez["redovi"] if r.get("datum")]
+    vozilo = None
+    if datumi:
+        # nalog je mogao biti otvoren i dugo prije dolaska dijela (vozilo već stoji u radioni)
+        od = date.fromisoformat(min(datumi)) - timedelta(days=45)
+        vozilo = {"nalozi": neizdano_vozilo.ucitaj(db, danas_, od), "danas": danas_}
+    return predlozi(rez["redovi"], primke, po_gb, pravila, aktivni_parametri(db), vozilo), rez["redovi"]
