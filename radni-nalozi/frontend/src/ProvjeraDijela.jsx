@@ -2,7 +2,8 @@ import { useT } from './i18n'
 
 // Tok dijelova (Toni 15.12.2026.): čim se u nalog upiše dio, sustav po KATALOŠKOM broju
 // provjeri skladište i odmah kaže ima li ga (količina, polica), koliko košta i treba li slika.
-// `info` = odgovor /narudzbe/stanje-dijela. Samo ured — mehaničarska stranica se ne mijenja.
+// `info` = odgovor /narudzbe/stanje-dijela. Isti prikaz za mehaničara i ured; nabavnu cijenu
+// server šalje samo uredu.
 
 const broj = (x) => (x == null ? '—' : String(Math.round(x * 100) / 100).replace('.', ','))
 const ZELENA = 'var(--zelena, #047857)'

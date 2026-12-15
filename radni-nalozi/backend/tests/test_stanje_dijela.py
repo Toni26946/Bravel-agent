@@ -48,7 +48,7 @@ def test_stanje_dijela_naruceno_rezervirano_polica():
     ])
     db.commit()
 
-    s = N.stanje_dijela(sifra=29087, kataloski="29 087", naziv="Pločice kočnice", nalog_id=ovaj.id, _=k, db=db)
+    s = N.stanje_dijela(sifra=29087, kataloski="29 087", naziv="Pločice kočnice", nalog_id=ovaj.id, kolicina=None, gb=None, korisnik=k, db=db)
     assert s["apross"] is False and s["stanje"] is None          # Apross nije spojen u testu
     assert s["police"] == [{"regal": "R3", "polica": 2, "kolicina": 4, "upisano": s["police"][0]["upisano"]}]
     assert [x["nalog_broj"] for x in s["naruceno"]] == ["RN-1"] and s["naruceno"][0]["ovaj_nalog"] is True

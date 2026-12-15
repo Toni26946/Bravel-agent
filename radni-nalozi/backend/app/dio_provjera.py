@@ -7,7 +7,8 @@
 2. SKLADIŠTE PRVO: prije narudžbe se po kataloškom broju gleda ima li dijela na stanju
    (vidi `routers/narudzbe.py: provjera_dijela`); na popis za narudžbu ide samo ono čega nema.
 
-Vrijedi za ured (voditelj, poslovođa, skladištar). Mehaničarski unos se NE mijenja.
+Vrijedi za SVE koji upisuju dio u nalog — mehaničar, skladištar, poslovođa, voditelj
+(Toni 15.12.2026.: „dio u nalog može unijeti mehaničar ili skladištar, isti unos, isto pravilo slike").
 """
 from __future__ import annotations
 

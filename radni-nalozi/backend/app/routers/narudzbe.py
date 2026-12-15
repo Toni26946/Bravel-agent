@@ -274,8 +274,9 @@ def popis_naloga(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
 def dodaj(nalog_id: int, p: NarudzbaIn, korisnik: Korisnik = Depends(trenutni_korisnik),
           db: Session = Depends(get_db)):
     nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
-    # Ured: skladište prvo + obavezna slika skupog dijela. Mehaničar upisuje kao i dosad.
-    return _kreiraj(db, nalog, p, korisnik, tok=korisnik.uloga in _URED)
+    # Isti unos za sve (Toni 15.12.2026.: dio u nalog unosi mehaničar ILI skladištar):
+    # skladište prvo + obavezna slika skupog dijela.
+    return _kreiraj(db, nalog, p, korisnik, tok=True)
 
 
 class NovaNarudzbaIn(NarudzbaIn):
@@ -307,12 +308,12 @@ def dodaj_s_nabave(p: NovaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
             raise HTTPException(status_code=400, detail=f"GB {gb} nema otvoren radni nalog — otvori nalog pa upiši dio.")
     if not isinstance(nalog, Nalog):
         raise HTTPException(status_code=404, detail="Nalog ne postoji.")
-    return _kreiraj(db, nalog, p, korisnik, zadatak_id)
+    return _kreiraj(db, nalog, p, korisnik, zadatak_id, tok=True)
 
 
 def _kreiraj(db: Session, nalog, p: NarudzbaIn, korisnik: Korisnik, zadatak_id: int | None = None,
              tok: bool = False) -> dict:
-    """`tok` (unos u nalog iz ureda): provjeri sliku skupog dijela i podijeli količinu na
+    """`tok` (unos dijela u nalog — mehaničar, skladištar, ured): provjeri sliku skupog dijela i podijeli količinu na
     „izdati sa skladišta" (ako je tražena i ima je na stanju) i „naručiti" (ostatak)."""
     nalog_id = nalog.id
     naziv = (p.naziv or "").strip()
@@ -1141,9 +1142,21 @@ def provjera_dijela(db: Session, sifra: int | None, kataloski: str | None, naziv
 
 @router.get("/stanje-dijela")
 def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv: str | None = None,
-                  nalog_id: int | None = None, kolicina: float | None = None,
-                  _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    return provjera_dijela(db, sifra, kataloski, naziv, kolicina, nalog_id)
+                  nalog_id: int | None = None, kolicina: float | None = None, gb: str | None = None,
+                  korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
+    """Provjera pri unosu dijela (isti unos za mehaničara i skladištara). `gb` umjesto
+    `nalog_id` kad se dio upisuje s Nabave. Nabavnu cijenu vidi samo ured — mehaničar dobiva
+    stanje, policu i pravilo slike, bez iznosa i dobavljača."""
+    if nalog_id is None and (gb or "").strip():
+        from ..izdatnice_auto import nalog_za_gb
+        n = nalog_za_gb(db, gb.strip())
+        nalog_id = n.id if n is not None else None
+    out = provjera_dijela(db, sifra, kataloski, naziv, kolicina, nalog_id)
+    if korisnik.uloga not in _URED:
+        out["cijena"] = out["cijena_izvor"] = None
+        for red in out["naruceno"] + out["rezervirano"]:
+            red["dobavljac"] = None
+    return out
 
 
 @router.post("/{nid}/izdaj")

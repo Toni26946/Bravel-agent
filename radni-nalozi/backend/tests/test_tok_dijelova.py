@@ -81,13 +81,43 @@ def test_nepoznata_cijena_trazi_sliku(monkeypatch):
     assert info["slika_obavezna"] is True and info["slika_razlog"] == "nepoznata_cijena" and info["cijena"] is None
 
 
-def test_mehanicar_upisuje_kao_i_dosad(monkeypatch):
+def test_mehanicar_ima_isti_unos_i_isto_pravilo_slike(monkeypatch):
+    """Toni 15.12.2026.: dio u nalog unosi mehaničar ILI skladištar — isti unos, isto pravilo slike."""
     db = _db()
     meh, vod, skl, n1, _ = _scena(db)
     _stanje(monkeypatch, {29087: [("Glavno", 5.0)]})
-    # skupi dio bez slike i sa „sa_skladista" → za mehaničara se ništa ne mijenja: ide na popis za narudžbu
-    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=2, sa_skladista=2), korisnik=meh, db=db)
-    assert r["status"] == "trazeno" and r["kolicina"] == 2 and len(r["redovi"]) == 1
+    # skupi dio bez slike → ne prolazi ni mehaničaru
+    with pytest.raises(HTTPException) as e:
+        N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=2), korisnik=meh, db=db)
+    assert e.value.status_code == 400 and "sliku" in e.value.detail
+    # sa slikom: što ima na stanju ide na izdavanje, ostalo na popis za narudžbu
+    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=6, sa_skladista=5,
+                                  fotografije=["/uploads/a.jpg"]), korisnik=meh, db=db)
+    assert sorted((x["status"], x["kolicina"]) for x in r["redovi"]) == [("trazeno", 1.0), ("za_izdati", 5.0)]
+    # mehaničar vidi stanje i pravilo slike, ali NE nabavnu cijenu
+    info = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=n1.id, kolicina=1,
+                           gb=None, korisnik=meh, db=db)
+    assert info["slika_obavezna"] is True and info["cijena"] is None and info["stanje"] == 5
+    ured = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=n1.id, kolicina=1,
+                           gb=None, korisnik=skl, db=db)
+    assert ured["cijena"] == 120.0
+
+
+def test_skladistar_s_nabave_ima_isti_unos(monkeypatch):
+    db = _db()
+    meh, vod, skl, n1, _ = _scena(db)
+    _stanje(monkeypatch, {29087: [("Glavno", 3.0)]})
+    gb = n1.vozilo.gb
+    with pytest.raises(HTTPException) as e:
+        N.dodaj_s_nabave(N.NovaNarudzbaIn(gb=gb, naziv="Disk pločice", sifra=29087, kolicina=5), korisnik=skl, db=db)
+    assert e.value.status_code == 400 and "sliku" in e.value.detail
+    r = N.dodaj_s_nabave(N.NovaNarudzbaIn(gb=gb, naziv="Disk pločice", sifra=29087, kolicina=5, sa_skladista=3,
+                                          fotografije=["/uploads/a.jpg"]), korisnik=skl, db=db)
+    assert sorted((x["status"], x["kolicina"]) for x in r["redovi"]) == [("trazeno", 2.0), ("za_izdati", 3.0)]
+    # provjera po GB-u (s Nabave nema id naloga): već upisano za izdati se ne nudi drugi put
+    info = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=None, kolicina=1,
+                           gb=gb, korisnik=skl, db=db)
+    assert info["slobodno"] == 0 and info["sa_skladista"] == 0
 
 
 # --- skladište prvo -----------------------------------------------------------

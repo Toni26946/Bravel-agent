@@ -9,6 +9,7 @@ import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import DijeloviPoVozilu from '../DijeloviPoVozilu'
 import PonudeDijela from '../PonudeDijela'
+import ProvjeraDijela from '../ProvjeraDijela'
 import UpitDobavljacima from '../UpitDobavljacima'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 import { MobFilteri } from '../mobilno'
@@ -189,19 +190,59 @@ function NoviDioForma({ pocetno, onSpremljeno, onOdustani }) {
   // Otvoreno s kartice niže na stranici → pomakni ekran na formu.
   useEffect(() => { if (ref.current) ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
   const post = (k, v) => setF((x) => ({ ...x, [k]: v }))
-  const spremi = async () => {
+  // Isti unos kao u nalogu (Toni 15.12.2026.): skladište prvo po kataloškom broju + slika skupog dijela.
+  const [info, setInfo] = useState(null)
+  const [provjeravam, setProvjeravam] = useState(false)
+  const [fotke, setFotke] = useState([])
+  const [slanjeSlike, setSlanjeSlike] = useState(false)
+  const fileRef = useRef(null)
+  const provjeraBr = useRef(0)
+  const kolBroj = parseFloat(String(f.kolicina).replace(',', '.'))
+  useEffect(() => {
+    const kat = f.kataloski.trim(); const nz = f.naziv.trim()
+    const br = ++provjeraBr.current
+    if (kat.length < 3 && nz.length < 3) { setInfo(null); setProvjeravam(false); return undefined }
+    setProvjeravam(true)
+    const tm = setTimeout(() => {
+      api.stanjeDijela({ kataloski: kat, naziv: nz, kolicina: kolBroj > 0 ? kolBroj : 1, gb: f.zadatak_id ? '' : f.gb.trim() })
+        .then((r) => { if (br === provjeraBr.current) setInfo(r) })
+        .catch(() => { if (br === provjeraBr.current) setInfo(null) })
+        .finally(() => { if (br === provjeraBr.current) setProvjeravam(false) })
+    }, 500)
+    return () => clearTimeout(tm)
+  }, [f.kataloski, f.naziv, f.kolicina, f.gb, f.zadatak_id])
+  const dodajSliku = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (fileRef.current) fileRef.current.value = ''
+    if (!files.length) return
+    setSlanjeSlike(true)
+    try {
+      for (const fajl of files) {
+        const fd = new FormData(); fd.append('slika', fajl)
+        const r = await api.narudzbaFoto(fd)
+        if (r && r.foto) setFotke((p) => [...p, r.foto])
+      }
+    } catch (err) { setGreska(err.message) }
+    setSlanjeSlike(false)
+  }
+  // saSkl = koliko komada izdati sa skladišta (ima ga na stanju); ostatak ide na popis za narudžbu.
+  const spremi = async (saSkl = 0) => {
     setGreska('')
-    const kol = parseFloat(String(f.kolicina).replace(',', '.'))
+    const kol = kolBroj
     if (!f.zadatak_id && !f.gb.trim()) return setGreska(t('Skladiste.ndUpisiGb'))
-    if (!(f.naziv.trim() || f.kataloski.trim() || f.napomena.trim())) return setGreska(t('Skladiste.ndUpisiDio'))
+    if (!(f.naziv.trim() || f.kataloski.trim() || f.napomena.trim() || fotke.length)) return setGreska(t('Skladiste.ndUpisiDio'))
     if (!(kol > 0)) return setGreska(t('Skladiste.ndKolicina'))
+    if (info && info.slika_obavezna && fotke.length === 0) return setGreska(t('Tok.dodajSliku'))
     setRadi(true)
     try {
       await api.novaNarudzba({ gb: f.zadatak_id ? null : f.gb.trim(), zadatak_id: f.zadatak_id || null, naziv: f.naziv.trim() || null,
-        kataloski: f.kataloski.trim() || null, kolicina: kol, jmj: f.jmj.trim() || 'kom', napomena: f.napomena.trim() || null })
+        kataloski: f.kataloski.trim() || null, kolicina: kol, jmj: f.jmj.trim() || 'kom', napomena: f.napomena.trim() || null,
+        fotografije: fotke, sifra: (info && info.sifra) || null, sa_skladista: saSkl > 0 ? Math.min(saSkl, kol) : null })
       onSpremljeno()
     } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
+  const mozeSaSkladista = info && info.sa_skladista > 0 && !provjeravam
+  const brTxt = (x) => String(Math.round(x * 100) / 100).replace('.', ',')
   return (
     <div ref={ref} className="karta" style={{ marginBottom: 10, borderLeft: `4px solid ${NAR_ST.trazeno.c}` }}>
       <h3 style={{ margin: '0 0 6px' }}>{f.zadatak_id ? t('Skladiste.ndNaslovPosao', { gb: f.gb }) : t('Skladiste.ndNaslov')}</h3>
@@ -233,8 +274,29 @@ function NoviDioForma({ pocetno, onSpremljeno, onOdustani }) {
       </div>
       <label>{t('Skladiste.ndNapomena')}</label>
       <input value={f.napomena} onChange={(e) => post('napomena', e.target.value)} />
+      {provjeravam && !info && <div className="meta" style={{ marginTop: 8 }}>{t('Tok.provjeravam')}</div>}
+      {info && <ProvjeraDijela info={info} jmj={f.jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={f.kataloski} />}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+        <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
+        <button className="btn sekund mali" type="button" disabled={slanjeSlike} onClick={() => fileRef.current && fileRef.current.click()}>{slanjeSlike ? t('common.ucitavam') : t('NalogDetalj.poslikajDio')}</button>
+        {fotke.map((fo, i) => (
+          <span key={i} style={{ position: 'relative', display: 'inline-block' }}>
+            <img src={medijUrl(fo)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line, #ddd)' }} />
+            <span onClick={() => setFotke((p) => p.filter((_, j) => j !== i))} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 18, height: 18, fontSize: 12, lineHeight: '18px', textAlign: 'center', cursor: 'pointer' }}>×</span>
+          </span>
+        ))}
+      </div>
       <div className="btn-red" style={{ marginTop: 8 }}>
-        <button className="btn" onClick={spremi} disabled={radi}>{radi ? '…' : t('Skladiste.ndSpremi')}</button>
+        {mozeSaSkladista ? (
+          <>
+            <button className="btn" onClick={() => spremi(info.sa_skladista)} disabled={radi}>
+              {radi ? '…' : info.naruciti > 0 ? t('Tok.btnIzdajNaruci', { a: brTxt(info.sa_skladista), b: brTxt(info.naruciti) }) : t('Tok.btnIzdaj', { n: brTxt(info.sa_skladista) })}
+            </button>
+            <button className="btn sekund" onClick={() => spremi(0)} disabled={radi}>{t('Tok.btnIpakNaruci')}</button>
+          </>
+        ) : (
+          <button className="btn" onClick={() => spremi(0)} disabled={radi}>{radi ? '…' : t('Skladiste.ndSpremi')}</button>
+        )}
         <button className="btn sekund" onClick={onOdustani} disabled={radi}>{t('common.odustani')}</button>
       </div>
     </div>

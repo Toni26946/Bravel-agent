@@ -35,7 +35,7 @@ def test_dio_po_gb_ide_na_otvoreni_nalog():
     assert e.value.status_code == 400
     novi = Nalog(broj="RN-2", vozilo_id=v.id, naslov="novo", kreirao_id=k.id)
     db.add(novi); db.commit()
-    r = dodaj_s_nabave(NovaNarudzbaIn(gb=" 438 ", naziv="Senzor vode", kolicina=2), korisnik=k, db=db)
+    r = dodaj_s_nabave(NovaNarudzbaIn(gb=" 438 ", naziv="Senzor vode", kolicina=2, fotografije=["/uploads/x.jpg"]), korisnik=k, db=db)
     assert r["nalog_id"] == novi.id and r["vozilo_gb"] == "438" and r["status"] == "trazeno" and r["kolicina"] == 2
     assert r["zadatak_id"] is None and r["zadatak_ceka"] is False
 
@@ -52,7 +52,7 @@ def test_dio_s_posla_koji_ceka():
     db.add(op); db.commit()
     z = Zadatak(operacija_id=op.id, opis="skidanje ručke [naručen dio: Nemam dijelova]", razlog_prekida="dijelovi")
     db.add(z); db.commit()
-    r = dodaj_s_nabave(NovaNarudzbaIn(zadatak_id=z.id, naziv="Ručka komande"), korisnik=k, db=db)
+    r = dodaj_s_nabave(NovaNarudzbaIn(zadatak_id=z.id, naziv="Ručka komande", fotografije=["/uploads/x.jpg"]), korisnik=k, db=db)
     assert r["nalog_id"] == n.id and r["vozilo_gb"] == "503" and r["zadatak_id"] == z.id
     assert r["zadatak_ceka"] is True and r["zadatak_opis"] == "HIDRAULIKA — skidanje ručke"
     with pytest.raises(HTTPException):

@@ -222,7 +222,7 @@ export default function NalogDetalj() {
       <SlikeVozilaBlok nalog={n} korisnik={korisnik} ucitaj={ucitaj} naGresku={setGreska} />
 
       {/* Dijelovi za naručiti → kartica „Narudžbe" (skladištar) */}
-      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured={jeUrednik} />
+      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured />
 
       {/* Utrošeni dijelovi (izdatnice) → vozilo / trošak po vozilu */}
       <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
@@ -986,7 +986,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const [slanjeSlike, setSlanjeSlike] = useState(false)
   const [editorRed, setEditorRed] = useState([])   // poslikane fotke koje čekaju označavanje
   const fileRef = useRef(null)
-  const [info, setInfo] = useState(null)            // provjera skladišta/cijene/slike (samo ured)
+  const [info, setInfo] = useState(null)            // provjera skladišta/slike — isti unos za mehaničara i ured (Toni 15.12.2026.)
   const [provjeravam, setProvjeravam] = useState(false)
   const [poruka, setPoruka] = useState('')
   const provjeraBr = useRef(0)
