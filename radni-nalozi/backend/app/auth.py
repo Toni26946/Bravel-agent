@@ -102,8 +102,33 @@ def trenutni_korisnik(
         raise HTTPException(status_code=401, detail="Korisnik ne postoji ili je deaktiviran")
     if (podaci.get("ro") or korisnik.korisnicko_ime == NOCNI_KORISNIK) and request.method not in SIGURNE_METODE:
         raise HTTPException(status_code=403, detail="Noćni test smije samo čitati")
+    if podaci.get("kao"):
+        korisnik = _pogled_kao(db, korisnik, podaci)
     if je_samo_evidencija(korisnik) and not _samo_evidencija_dopusteno(request):
         raise HTTPException(status_code=403, detail="Imate pristup samo evidenciji radnog vremena")
+    return korisnik
+
+
+# --- Pogled „kao mehaničar" za živu provjeru (15.12.2026.) --------------------------------
+# Pravilo: ništa ne ide djelatnicima dok se ne provjeri ono što ON vidi. Račun žive provjere
+# (nocni-test, SAMO ČITA) zato može dobiti token s oznakom „kao": "radnik" — isti račun i ista
+# zabrana pisanja, ali za trajanja zahtjeva ima ulogu mehaničara, pa i poslužitelj i sučelje
+# vraćaju točno ono što vidi mehaničar. U bazi se NIŠTA ne mijenja i ne nastaje novi korisnik:
+# objekt se odvoji od sesije prije promjene uloge, pa se promjena ne može spremiti.
+POGLED_KAO = (Uloga.radnik,)
+
+
+def _pogled_kao(db: Session, korisnik: Korisnik, podaci: dict) -> Korisnik:
+    from sqlalchemy.orm import make_transient
+    try:
+        uloga = Uloga(podaci.get("kao"))
+    except ValueError:
+        uloga = None
+    if not podaci.get("ro") or korisnik.korisnicko_ime != NOCNI_KORISNIK or uloga not in POGLED_KAO:
+        raise HTTPException(status_code=401, detail="Nevažeći ili istekli token")
+    db.expunge(korisnik)
+    make_transient(korisnik)          # više nije vezan za bazu → promjena uloge ostaje samo u ovom zahtjevu
+    korisnik.uloga, korisnik.moduli = uloga, None
     return korisnik
 
 

@@ -116,12 +116,24 @@ def _provjeri_claude_izjavu(token: str, javni: str | None = None) -> dict:
     return c
 
 
+class ClaudePrijavaIn(PrijavaIn):
+    # „radnik" = pogled mehaničara (auth._pogled_kao): isti račun, isto SAMO ČITANJE, u bazi se ništa
+    # ne mijenja. Služi da se prije objave vidi točno ono što vidi mehaničar (15.12.2026.).
+    kao: str | None = Field(default=None, max_length=20)
+
+
 @router.post("/auth/claude-provjera")
-def prijava_claude(p: PrijavaIn, db: Session = Depends(get_db)):
+def prijava_claude(p: ClaudePrijavaIn, db: Session = Depends(get_db)):
+    from ..auth import POGLED_KAO
     _provjeri_claude_izjavu(p.token)
+    kao = (p.kao or "").strip() or None
+    if kao and kao not in [u.value for u in POGLED_KAO]:
+        raise HTTPException(status_code=400, detail="Nepoznat pogled")
     k = osiguraj_korisnika(db)
     sad = datetime.now(timezone.utc)
-    tok = jwt.encode({"sub": str(k.id), "uloga": k.uloga.value, "ime": k.ime, "ro": True,
-                      "run": "claude", "iat": sad, "exp": sad + CLAUDE_TRAJANJE},
-                     jwt_secret(), algorithm=settings.jwt_algorithm)
+    tijelo = {"sub": str(k.id), "uloga": kao or k.uloga.value, "ime": k.ime, "ro": True,
+              "run": "claude", "iat": sad, "exp": sad + CLAUDE_TRAJANJE}
+    if kao:
+        tijelo["kao"] = kao
+    tok = jwt.encode(tijelo, jwt_secret(), algorithm=settings.jwt_algorithm)
     return {"access_token": tok, "token_type": "bearer", "korisnik_id": k.id}
