@@ -1102,7 +1102,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
                   </td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{i.kolicina} {i.jmj}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', verticalAlign: 'top' }} />
-                  <td style={{ padding: '4px 6px', textAlign: 'right' }}>{i.status === 'trazeno' || i.status === 'za_izdati' ? <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span> : null}</td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right' }}>{i.status === 'trazeno' || i.status === 'za_izdati' || i.status === 'sa_skladista' ? <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span> : null}</td>
                 </tr>
               ))}
             </tbody>

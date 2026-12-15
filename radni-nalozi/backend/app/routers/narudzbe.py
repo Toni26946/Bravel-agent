@@ -269,13 +269,14 @@ def popis_naloga(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
     reg = _reg_mapa(db)
     out = [_out(x, reg) for x in red]
     if korisnik.uloga not in _URED:
-        # Mehaničar ne vidi ništa o skladištu (Toni 15.12.2026.): dio koji čeka izdavanje sa
-        # skladišta njemu je i dalje samo „traženo".
+        # Mehaničar ne vidi stanje skladišta, policu ni cijenu (Toni 15.12.2026.). Za dio koji mu
+        # skladištar izdaje sa skladišta vidi samo oznaku „Sa skladišta" (umjesto „Traženo"),
+        # ostatak koji se naručuje ostaje „Traženo".
         for x in out:
             if x.get("status") == "za_izdati":
-                x["status"] = "trazeno"
+                x["status"] = "sa_skladista"
                 if "faza" in x:
-                    x["faza"] = "trazeno"
+                    x["faza"] = "sa_skladista"
     return out
 
 

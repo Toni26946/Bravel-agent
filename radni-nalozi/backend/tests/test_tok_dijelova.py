@@ -117,8 +117,9 @@ def test_mehanicar_samo_upisuje_dio_i_ne_vidi_nista_o_skladistu(monkeypatch):
     assert sorted((x["status"], x["kolicina"]) for x in red) == [("trazeno", 1.0), ("za_izdati", 5.0)]
     izd = next(x for x in red if x["status"] == "za_izdati")
     assert izd["fotografije"] == ["/uploads/a.jpg"] and izd["trazio"] == "Meh" and izd["sifra"] == 29087
-    # mehaničar na nalogu i dalje vidi samo „traženo"; poslovođa vidi da dio čeka izdavanje
-    assert {x["status"] for x in N.popis_naloga(n1.id, korisnik=meh, db=db)} == {"trazeno"}
+    # mehaničar na nalogu: što se izdaje sa skladišta piše „Sa skladišta", ostatak „Traženo"
+    assert sorted((x["status"], x["kolicina"]) for x in N.popis_naloga(n1.id, korisnik=meh, db=db)) == [
+        ("sa_skladista", 5.0), ("trazeno", 1.0)]
     assert {x["status"] for x in N.popis_naloga(n1.id, korisnik=vod, db=db)} == {"trazeno", "za_izdati"}
     # ostatak (1 kom) se ne može „izdati": slobodnog više nema
     ost = next(x for x in red if x["status"] == "trazeno")

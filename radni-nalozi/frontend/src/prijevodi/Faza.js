@@ -8,6 +8,7 @@ export default {
     'Faza.ugradjeno': 'Ugrađeno',
     'Faza.apross': 'U Aprossu',
     'Faza.za_izdati': 'Čeka izdavanje sa skladišta',
+    'Faza.sa_skladista': 'Sa skladišta',
     'Faza.izdano': 'Izdano sa skladišta',
   },
   en: {
@@ -18,6 +19,7 @@ export default {
     'Faza.ugradjeno': 'Fitted',
     'Faza.apross': 'In Apross',
     'Faza.za_izdati': 'Waiting to be issued from stock',
+    'Faza.sa_skladista': 'From stock',
     'Faza.izdano': 'Issued from stock',
   },
 }
