@@ -289,15 +289,16 @@ function NoviDioForma({ pocetno, onSpremljeno, onOdustani }) {
       <div className="btn-red" style={{ marginTop: 8 }}>
         {mozeSaSkladista ? (
           <>
-            <button className="btn" onClick={() => spremi(info.sa_skladista)} disabled={radi}>
+            <button className="btn" style={{ flex: '2 1 240px' }} onClick={() => spremi(info.sa_skladista)} disabled={radi}>
               {radi ? '…' : info.naruciti > 0 ? t('Tok.btnIzdajNaruci', { a: brTxt(info.sa_skladista), b: brTxt(info.naruciti) }) : t('Tok.btnIzdaj', { n: brTxt(info.sa_skladista) })}
             </button>
-            <button className="btn sekund" onClick={() => spremi(0)} disabled={radi}>{t('Tok.btnIpakNaruci')}</button>
+            <button className="btn sekund" style={{ flex: '1 1 130px' }} onClick={() => spremi(0)} disabled={radi}>{t('Tok.btnIpakNaruci')}</button>
           </>
         ) : (
           <button className="btn" onClick={() => spremi(0)} disabled={radi}>{radi ? '…' : t('Skladiste.ndSpremi')}</button>
         )}
-        <button className="btn sekund" onClick={onOdustani} disabled={radi}>{t('common.odustani')}</button>
+        {/* na mobitelu dugi gumb „Izdaj N sa skladišta + naruči M" ide u svoj red, da se tekst ne lomi u 4 retka */}
+        <button className="btn sekund" style={mozeSaSkladista ? { flex: '1 1 130px' } : undefined} onClick={onOdustani} disabled={radi}>{t('common.odustani')}</button>
       </div>
     </div>
   )
