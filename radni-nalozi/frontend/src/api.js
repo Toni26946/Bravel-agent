@@ -202,6 +202,19 @@ export const api = {
   narudzbaFoto: (fd) => zahtjev('/narudzbe/foto', { method: 'POST', form: fd }),
   narudzbe: (status) => zahtjev(`/narudzbe${status ? `?status=${status}` : ''}`),
   narudzbaStatus: (id, status) => zahtjev(`/narudzbe/${id}/status`, { method: 'POST', body: { status } }),
+  narudzbaSaSkladista: (id, kolicina) => zahtjev(`/narudzbe/${id}/sa-skladista`, { method: 'POST', body: { kolicina } }),
+  // Tok dijelova (15.12.2026.): dio koji je na stanju skladištar izdaje jednim klikom → izdatnica na nalogu
+  izdajNarudzbu: (id) => zahtjev(`/narudzbe/${id}/izdaj`, { method: 'POST' }),
+  dijeloviPoVozilu: () => zahtjev('/primke/dijelovi-po-vozilu'),   // koji dio na koje vozilo (po kataloškom broju)
+  // Ponude za dijelove „za naručiti" (15.12.2026.): najjeftinija se potvrđuje jednim klikom.
+  // Upit dobavljačima je samo tekst za kopiranje — ništa se ne šalje.
+  ponude: () => zahtjev('/ponude'),
+  dodajPonudu: (nid, p) => zahtjev(`/ponude/narudzba/${nid}`, { method: 'POST', body: p }),
+  obrisiPonudu: (pid) => zahtjev(`/ponude/${pid}`, { method: 'DELETE' }),
+  potvrdiPonudu: (pid) => zahtjev(`/ponude/${pid}/potvrdi`, { method: 'POST' }),
+  upitDobavljacima: (p = {}) => zahtjev('/ponude/upit?' + new URLSearchParams(Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && v !== ''))).toString()),
+  uvozPonudaPregled: (tekst) => zahtjev('/ponude/uvoz-pregled', { method: 'POST', body: { tekst } }),
+  uvozPonuda: (p) => zahtjev('/ponude/uvoz', { method: 'POST', body: p }),
   // Brza narudžba skladištara (07.12.2026.): dobavljač, način (tel/mail/wa/web), rok, stavke za GB/skladište
   brzaNarudzba: (b) => zahtjev('/narudzbe/brza', { method: 'POST', body: b }),
   narudzbaNaruceno: (id, b) => zahtjev(`/narudzbe/${id}/naruceno`, { method: 'POST', body: b }),
@@ -209,7 +222,8 @@ export const api = {
   // {gb, zadatak_id, operacija_id, opis} — bez posla i GB-a = najčešće za skladište
   prijedloziNarudzbe: (p = {}) => zahtjev('/narudzbe/prijedlozi?' + new URLSearchParams(
     Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
-  // Stanje predloženog dijela (08.12.2026.): {sifra, kataloski, naziv, nalog_id} → stanje, polica, naručeno, rezervirano
+  // Stanje dijela: {sifra, kataloski, naziv, nalog_id, kolicina} → stanje, polica, naručeno, rezervirano,
+  // slobodno + cijena, pravilo slike i podjela količine (sa_skladista / naruciti) — tok dijelova 15.12.2026.
   stanjeDijela: (p = {}) => zahtjev('/narudzbe/stanje-dijela?' + new URLSearchParams(
     Object.entries(p).filter(([, v]) => v !== null && v !== undefined && v !== '')).toString()),
   operacijeVozila: (gb) => zahtjev(`/narudzbe/operacije?gb=${encodeURIComponent(gb)}`),

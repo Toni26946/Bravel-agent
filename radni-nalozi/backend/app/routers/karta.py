@@ -213,7 +213,7 @@ def vozilo(gb: str, _: Korisnik = Depends(radiona), db: Session = Depends(get_db
     dijelovi = [
         {"id": d.id, "naziv": d.naziv or d.kataloski or "", "kolicina": d.kolicina, "jmj": d.jmj,
          "status": d.status, "nalog_id": d.nalog_id}
-        for d in db.query(NarudzbaDio).filter(NarudzbaDio.status != "stiglo").all()
+        for d in db.query(NarudzbaDio).filter(NarudzbaDio.status.notin_(("stiglo", "za_izdati", "izdano"))).all()
         if _norm_gb(d.vozilo_gb) == g
     ]
     servis = _servis_info(r, danas) if r is not None and r.kategorija == "kamion" else None

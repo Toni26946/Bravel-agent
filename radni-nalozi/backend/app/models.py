@@ -601,7 +601,7 @@ class Izdatnica(Base):
 # ---------------------------------------------------------------------------
 # NarudzbaDio — dio koji treba NARUČITI, upisan iz radnog naloga.
 # Skladištar ih vidi skupno u kartici „Narudžbe" i označava naručeno/stiglo.
-# status: trazeno → naruceno → stiglo
+# status: trazeno → naruceno → stiglo   (ili: za_izdati → izdano, kad dio već postoji na skladištu)
 # ---------------------------------------------------------------------------
 class NarudzbaDio(Base):
     __tablename__ = "narudzbe_dijelovi"
@@ -616,7 +616,7 @@ class NarudzbaDio(Base):
     jmj: Mapped[str] = mapped_column(String(20), default="kom")
     napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
     fotografije: Mapped[list | None] = mapped_column(JSON, nullable=True)  # slike dijela [web putanje]
-    status: Mapped[str] = mapped_column(String(20), default="trazeno", index=True)  # trazeno|naruceno|stiglo
+    status: Mapped[str] = mapped_column(String(20), default="trazeno", index=True)  # trazeno|naruceno|djelomicno|stiglo|za_izdati|izdano
     trazio_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     trazeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
     naruceno: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -636,10 +636,40 @@ class NarudzbaDio(Base):
     skladiste: Mapped[bool] = mapped_column(Boolean, default=False)               # za skladište, ne za vozilo
     kolicina_stiglo: Mapped[float | None] = mapped_column(Float, nullable=True)   # djelomično stiglo
     kasni_javljeno: Mapped[date | None] = mapped_column(Date, nullable=True)      # zadnji podsjetnik „kasni"
+    # Tok dijelova (Toni 15.12.2026.): dio koji VEĆ POSTOJI na skladištu ne ide na popis za
+    # narudžbu nego čeka izdavanje (status „za_izdati"); skladištar ga jednim klikom izda →
+    # izdatnica na nalogu (status „izdano", veza ovdje).
+    izdatnica_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     nalog: Mapped["Nalog"] = relationship()
     trazio: Mapped["Korisnik"] = relationship(foreign_keys=[trazio_id])
     obradio: Mapped["Korisnik"] = relationship(foreign_keys=[obradio_id])
+
+
+# ---------------------------------------------------------------------------
+# PonudaDio — ponuda za dio s popisa za narudžbu (Toni 15.12.2026.): od dobavljača
+# (upisana ili uvezena) ili cijena nađena u web trgovini (Allegro…, s linkom). Sustav
+# uz dio pokazuje NAJJEFTINIJU (cijena × količina + dostava); skladištar je potvrđuje
+# jednim klikom → dio postaje „naručeno" kod tog dobavljača. Upiti se NE šalju iz
+# programa i ništa se ne kupuje automatski.
+# ---------------------------------------------------------------------------
+class PonudaDio(Base):
+    __tablename__ = "ponude_dijelovi"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    narudzba_id: Mapped[int] = mapped_column(ForeignKey("narudzbe_dijelovi.id", ondelete="CASCADE"), index=True)
+    dobavljac: Mapped[str] = mapped_column(String(200))
+    cijena: Mapped[float] = mapped_column(Float)                          # jedinična, EUR bez PDV-a
+    dostava: Mapped[float | None] = mapped_column(Float, nullable=True)   # dostava ukupno (EUR)
+    rok_dana: Mapped[int | None] = mapped_column(Integer, nullable=True)  # isporuka za koliko dana
+    link: Mapped[str | None] = mapped_column(String(600), nullable=True)
+    napomena: Mapped[str | None] = mapped_column(Text, nullable=True)
+    izvor: Mapped[str] = mapped_column(String(12), default="dobavljac")   # dobavljac | web
+    odabrana: Mapped[bool] = mapped_column(Boolean, default=False)        # po njoj je naručeno
+    upisao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+    upisao: Mapped["Korisnik"] = relationship(foreign_keys=[upisao_id])
 
 
 # ---------------------------------------------------------------------------

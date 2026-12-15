@@ -242,6 +242,29 @@ EN: dict[str, str] = {
     "Upiši razlog otpisa.": "Enter the reason for scrapping.",
     "Dubina šare mora biti između 0 i 40 mm.": "Tread depth must be between 0 and 40 mm.",
     "Dodaj sliku bočnice gume.": "Add a photo of the tyre sidewall.",
+    # Tok dijelova (15.12.2026.)
+    "Dio je skuplji od 50 € — dodaj sliku dijela.": "The part costs more than €50 — add a photo of the part.",
+    "Cijena dijela nije poznata — dodaj sliku dijela.": "The part price is not known — add a photo of the part.",
+    "Na skladištu više nema toliko tog dijela — provjeri stanje ponovno.":
+        "There is no longer that much of this part in stock — check the stock again.",
+    "Dio nema šifru artikla — ne može se izdati sa skladišta.":
+        "The part has no item code — it cannot be issued from stock.",
+    "Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.":
+        "The part has already been issued from stock — delete the issue on the work order first.",
+    "Ovaj dio ne čeka izdavanje sa skladišta.": "This part is not waiting to be issued from stock.",
+    "Ovaj dio nije na popisu za naručiti za vozilo.": "This part is not on the to-order list for a vehicle.",
+    "Dio nije vezan na radni nalog.": "The part is not linked to a work order.",
+    "Ovaj dio je već izdan ili ga na primki više nema.":
+        "This part has already been issued or is no longer on the goods receipt.",
+    # Ponude za dijelove (15.12.2026.)
+    "Ponuda ne postoji": "The quote does not exist",
+    "Upiši dobavljača ili web trgovinu.": "Enter the supplier or web shop.",
+    "Cijena mora biti veća od 0.": "The price must be greater than 0.",
+    "Dostava ne može biti manja od 0.": "Shipping cannot be less than 0.",
+    "Link mora početi s http:// ili https://.": "The link must start with http:// or https://.",
+    "Dio je već naručen — ponude se upisuju dok je „za naručiti”.":
+        "The part is already ordered — quotes are entered while it is “to order”.",
+    "Dio je već naručen.": "The part is already ordered.",
 }
 
 

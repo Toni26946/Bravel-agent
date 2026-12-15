@@ -1585,6 +1585,10 @@ def izdatnica_obrisi(nalog_id: int, izd_id: int, korisnik: Korisnik = Depends(tr
         raise HTTPException(status_code=409, detail=f"Već poslano u Apross (izdatnica #{i.apross_broj}) — ne može se obrisati.")
     from ..izdatnice_auto import ukloni_razduzenje
     ukloni_razduzenje(db, i)   # dio s primke opet „čeka ugradnju"
+    # Dio izdan sa skladišta (tok dijelova) opet „čeka izdavanje".
+    from ..models import NarudzbaDio
+    for nar in db.query(NarudzbaDio).filter(NarudzbaDio.izdatnica_id == i.id).all():
+        nar.status, nar.izdatnica_id = "za_izdati", None
     db.delete(i)
     db.commit()
 

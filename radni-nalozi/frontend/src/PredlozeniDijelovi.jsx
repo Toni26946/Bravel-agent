@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { api } from './api'
+import { useRef, useState } from 'react'
+import { api, medijUrl } from './api'
 import { Spinner } from './ui'
 import { useT } from './i18n'
 import { hrDatum } from './pregledi'
@@ -8,6 +8,8 @@ import { hrDatum } from './pregledi'
 // poslovođa / skladište; mehaničarska stranica se NE mijenja. Klik na dio pokaže stanje u
 // skladištu (Apross), policu (inventura), je li već naručen i je li stigao dio rezerviran za
 // drugi nalog. Nema ga ili ga je premalo → „Naruči" (postojeći tok: dio za naručiti na nalogu).
+// Tok dijelova 15.12.2026.: ima ga na stanju → „Izdaj sa skladišta" (čeka potvrdu skladištara);
+// na popis za narudžbu ide samo razlika. Dio skuplji od 50 € traži sliku.
 
 const broj = (x) => (x == null ? '—' : Number.isInteger(x) ? String(x) : String(x).replace('.', ','))
 const dan = (s) => (s ? hrDatum(String(s).slice(0, 10)) : '')
@@ -21,6 +23,9 @@ export default function PredlozeniDijelovi({ nalog, naGresku, onNaruceno }) {
   const [st, setSt] = useState(null)
   const [radi, setRadi] = useState(false)
   const [poruka, setPoruka] = useState('')
+  const [fotke, setFotke] = useState([])
+  const [slanjeSlike, setSlanjeSlike] = useState(false)
+  const fileRef = useRef(null)
   if (!ops.length) return null
 
   const ucitaj = (id) => {
@@ -30,18 +35,35 @@ export default function PredlozeniDijelovi({ nalog, naGresku, onNaruceno }) {
       .then((l) => setLista(Array.isArray(l) ? l : []))
       .catch((e) => { setLista([]); naGresku(e.message) })
   }
-  const stanje = (d) => api.stanjeDijela({ sifra: d.sifra, kataloski: d.kataloski, naziv: d.naziv, nalog_id: nalog.id })
+  const stanje = (d) => api.stanjeDijela({ sifra: d.sifra, kataloski: d.kataloski, naziv: d.naziv, nalog_id: nalog.id, kolicina: d.kolicina || 1 })
     .then(setSt).catch((e) => naGresku(e.message))
   const otvori = (d) => {
     if (dio === d) { setDio(null); return }
-    setDio(d); setSt(null); setPoruka(''); stanje(d)
+    setDio(d); setSt(null); setPoruka(''); setFotke([]); stanje(d)
   }
-  const naruci = async () => {
+  const dodajSliku = async (e) => {
+    const files = Array.from(e.target.files || [])
+    if (fileRef.current) fileRef.current.value = ''
+    if (!files.length) return
+    setSlanjeSlike(true)
+    try {
+      for (const f of files) {
+        const fd = new FormData(); fd.append('slika', f)
+        const r = await api.narudzbaFoto(fd)
+        if (r && r.foto) setFotke((p) => [...p, r.foto])
+      }
+    } catch (err) { naGresku(err.message) }
+    setSlanjeSlike(false)
+  }
+  // saSkl = koliko izdati sa skladišta; ostatak (ako ga ima) ide na popis za narudžbu.
+  const naruci = async (saSkl = 0) => {
     setRadi(true)
     try {
       await api.dodajNarudzbu(nalog.id, { naziv: dio.naziv, kataloski: dio.kataloski || null,
-        kolicina: dio.kolicina || 1, jmj: dio.jmj || 'kom' })
-      setPoruka(t('StanjeDijela.naruceno', { n: dio.naziv }))
+        kolicina: dio.kolicina || 1, jmj: dio.jmj || 'kom', fotografije: fotke,
+        sifra: (st && st.sifra) || dio.sifra || null, sa_skladista: saSkl > 0 ? saSkl : null })
+      setPoruka(saSkl > 0 ? t('Tok.upisanoIzdati', { n: `${broj(saSkl)} ${dio.jmj || 'kom'}` }) : t('StanjeDijela.naruceno', { n: dio.naziv }))
+      setFotke([])
       onNaruceno && onNaruceno()
       await stanje(dio)
     } catch (e) { naGresku(e.message) }
@@ -49,13 +71,11 @@ export default function PredlozeniDijelovi({ nalog, naGresku, onNaruceno }) {
   }
 
   const treba = dio?.kolicina || 1
-  const rez = (st?.rezervirano || []).reduce((s, x) => s + (x.kolicina || 0), 0)
-  // Apross ne javlja stanje (nije dostupan / nema šifre) → brojka s police iz inventure
-  const naPolici = (st?.police || []).reduce((s, p) => s + (p.kolicina || 0), 0)
-  const ukupno = st?.stanje ?? (naPolici > 0 ? naPolici : null)
-  const slobodno = ukupno == null ? null : Math.max(0, ukupno - rez)
+  const ukupno = st?.ukupno ?? null
   const vecOvdje = (st?.naruceno || []).some((x) => x.ovaj_nalog)
-  const premalo = st && (slobodno == null || slobodno < treba)
+  const saSkl = st?.sa_skladista || 0          // koliko se može izdati sa skladišta
+  const zaNaruciti = st ? (st.naruciti ?? treba) : treba
+  const fotoFali = !!(st && st.slika_obavezna && fotke.length === 0)
 
   return (
     <div className="karta sd-blok no-print">
@@ -115,12 +135,36 @@ export default function PredlozeniDijelovi({ nalog, naGresku, onNaruceno }) {
                 <b>{st.rezervirano.length ? '' : t('StanjeDijela.ne')}</b>
               </div>
               {st.rezervirano.map((x) => (
-                <div key={x.id} className="meta sd-pod">{x.nalog_broj} · GB {x.gb} · {broj(x.kolicina)} {x.jmj} · {dan(x.stiglo_kad)}</div>
+                <div key={x.id} className="meta sd-pod">{x.nalog_broj} · GB {x.gb} · {broj(x.kolicina)} {x.jmj} · {dan(x.stiglo_kad || x.trazeno)}</div>
               ))}
+              {st.cijena != null && (
+                <div className="sd-red"><span>{t('Tok.cijena', { c: broj(st.cijena), jmj: dio.jmj || 'kom' })}</span><b /></div>
+              )}
               {poruka && <div className="meta" style={{ color: '#1f8a5b' }}>✓ {poruka}</div>}
-              {vecOvdje ? <div className="meta">{t('StanjeDijela.vecNaOvom')}</div> : premalo ? (
-                <button className="btn mali" disabled={radi} onClick={naruci}>🛒 {t('StanjeDijela.naruci', { n: broj(treba) })}</button>
-              ) : <div className="meta" style={{ color: '#1f8a5b' }}>✓ {t('StanjeDijela.dovoljno')}</div>}
+              {vecOvdje ? <div className="meta">{t('Tok.vecNaNalogu')}</div> : (
+                <>
+                  {saSkl > 0 && zaNaruciti <= 0 && <div className="meta" style={{ color: '#1f8a5b' }}>✓ {t('StanjeDijela.dovoljno')}</div>}
+                  {saSkl > 0 && zaNaruciti > 0 && <div className="meta">{t('Tok.samoRazlika', { n: broj(zaNaruciti), jmj: dio.jmj || 'kom' })}</div>}
+                  {st.slika_obavezna && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '6px 0' }}>
+                      <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
+                      <button className="btn sekund mali" type="button" disabled={slanjeSlike} onClick={() => fileRef.current && fileRef.current.click()}>{slanjeSlike ? '…' : t('Tok.poslikaj')}</button>
+                      {fotke.map((f, i) => <img key={i} src={medijUrl(f)} alt="" style={{ width: 40, height: 40, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line, #ddd)' }} />)}
+                      {fotoFali && <span className="meta" style={{ color: 'var(--narancasta, #b45309)', fontWeight: 700 }}>{t(st.slika_razlog === 'skupo' ? 'Tok.slikaSkupo' : 'Tok.slikaNepoznato', { p: st.slika_prag })}</span>}
+                    </div>
+                  )}
+                  <div className="btn-red" style={{ flexWrap: 'wrap' }}>
+                    {saSkl > 0 && (
+                      <button className="btn mali" disabled={radi || fotoFali} onClick={() => naruci(saSkl)}>
+                        {zaNaruciti > 0 ? t('Tok.btnIzdajNaruci', { a: broj(saSkl), b: broj(zaNaruciti) }) : t('Tok.btnIzdaj', { n: broj(saSkl) })}
+                      </button>
+                    )}
+                    {saSkl <= 0 && (
+                      <button className="btn mali" disabled={radi || fotoFali} onClick={() => naruci(0)}>🛒 {t('StanjeDijela.naruci', { n: broj(treba) })}</button>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>

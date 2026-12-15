@@ -56,8 +56,8 @@ def test_naziv_nije_obavezan_ali_treba_nesto():
     # Bez naziva, ali sa slikom → prolazi
     r = dodaj(n.id, NarudzbaIn(naziv="", fotografije=["/uploads/x.jpg"]), korisnik=meh, db=db)
     assert r["status"] == "trazeno" and r["naziv"] == "" and r["fotografije"] == ["/uploads/x.jpg"]
-    # Bez naziva, samo kataloški → prolazi
-    r2 = dodaj(n.id, NarudzbaIn(kataloski="W712"), korisnik=meh, db=db)
+    # Bez naziva, samo kataloški (cijena nepoznata → uz sliku, Toni 15.12.2026.) → prolazi
+    r2 = dodaj(n.id, NarudzbaIn(kataloski="W712", fotografije=["/uploads/x.jpg"]), korisnik=meh, db=db)
     assert r2["kataloski"] == "W712"
     # Sve prazno → 400
     try:
@@ -70,7 +70,7 @@ def test_naziv_nije_obavezan_ali_treba_nesto():
 def test_status_prelazi():
     db = _session()
     meh, skl, n = _postavi(db)
-    r = dodaj(n.id, NarudzbaIn(naziv="Remen"), korisnik=meh, db=db)
+    r = dodaj(n.id, NarudzbaIn(naziv="Remen", fotografije=["/uploads/x.jpg"]), korisnik=meh, db=db)
     nid = r["id"]
 
     r2 = postavi_status(nid, StatusIn(status="naruceno"), korisnik=skl, db=db)

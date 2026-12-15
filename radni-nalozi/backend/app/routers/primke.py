@@ -430,6 +430,89 @@ def izdatnice_sve(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db
     return list(po_nalogu.values())
 
 
+@router.get("/dijelovi-po-vozilu")
+def dijelovi_po_vozilu(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Koji je dio otišao na koje vozilo (Toni 15.12.2026.): svaka izdatnica i svako razduženje
+    primke kao jedan red, s KATALOŠKIM brojem (izdatnica → naziv u zagradi → stavka primke →
+    Apross šifrarnik). Vozilo = GB; uz njega broj šasije i model iz registra."""
+    from ..cijene import kat_iz_naziva, norm_kat
+    from ..izdatnice_auto import gb_kljuc
+    from ..models import Nalog, RegistarVozila
+    apross_kat: dict[str, str] = {}
+    try:
+        from .. import aross
+        from .integracije import _artikli_mapa
+        if aross.konfigurirano(db):
+            apross_kat = {str(a.get("sifra")): a.get("kataloskiBroj") for a in _artikli_mapa(db).values()
+                          if a.get("sifra") is not None and a.get("kataloskiBroj")}
+    except Exception:  # noqa: BLE001 — bez Aprossa: kataloški samo iz naših podataka
+        pass
+    primke = {p.id: p for p in db.query(Primka).all()}
+
+    def _kat(kataloski, naziv, sifra, primka_id=None, idx=None):
+        k = (kataloski or "").strip() or kat_iz_naziva(naziv or "")[1]
+        if not k and primka_id in primke and idx is not None:
+            st = primke[primka_id].stavke or []
+            if 0 <= idx < len(st) and isinstance(st[idx], dict):
+                k = kat_iz_naziva(str(st[idx].get("artikl") or ""))[1]
+        if not k and sifra is not None:
+            k = apross_kat.get(str(sifra))
+        return (k or "").strip() or None
+
+    redovi = []
+    izd = db.query(Izdatnica).order_by(Izdatnica.kreiran.desc(), Izdatnica.id.desc()).all()
+    nalozi = {n.id: n.broj for n in db.query(Nalog).filter(Nalog.id.in_({i.nalog_id for i in izd})).all()} if izd else {}
+    for i in izd:
+        gb = (i.vozilo_gb or "").strip()
+        if not gb:
+            continue
+        k = _kat(i.kataloski, i.artikl_naziv, i.artikl_sifra, i.primka_id, i.primka_idx)
+        redovi.append({
+            "datum": i.kreiran.date().isoformat() if i.kreiran else None, "gb": gb,
+            "nalog_id": i.nalog_id, "broj_naloga": nalozi.get(i.nalog_id),
+            "artikl": kat_iz_naziva(i.artikl_naziv or "")[0] or i.artikl_naziv, "sifra": i.artikl_sifra,
+            "kataloski": k, "kat": norm_kat(k) if k else None,
+            "kolicina": i.kolicina, "jmj": i.jmj, "cijena": i.cijena,
+            "iznos": round((i.kolicina or 0) * i.cijena, 2) if i.cijena is not None else None,
+            "apross_broj": i.apross_broj, "izvor": "izdatnica",
+        })
+    # Starija razduženja primki koja nemaju izdatnicu (da vozilo ne ostane bez tih dijelova).
+    for p in primke.values():
+        d = p.datum or (p.kreiran.date() if p.kreiran else None)
+        for s in (p.stavke or []):
+            if not isinstance(s, dict):
+                continue
+            for r in (s.get("razduzenja") or []):
+                if not isinstance(r, dict) or r.get("izdatnica_id"):
+                    continue
+                gb = str(r.get("gb") or "").strip()
+                if not gb:
+                    continue
+                try:
+                    kol = float(r.get("kolicina") or 0)
+                    cij = float(s.get("cijena")) if s.get("cijena") not in (None, "") else None
+                except (TypeError, ValueError):
+                    continue
+                art = str(s.get("artikl") or "")
+                k = _kat(None, art, s.get("sifra"))
+                redovi.append({
+                    "datum": d.isoformat() if d else None, "gb": gb, "nalog_id": r.get("nalog_id"),
+                    "broj_naloga": None, "artikl": kat_iz_naziva(art)[0] or art, "sifra": s.get("sifra"),
+                    "kataloski": k, "kat": norm_kat(k) if k else None,
+                    "kolicina": kol, "jmj": s.get("jedinica") or "kom", "cijena": cij,
+                    "iznos": round(kol * cij, 2) if cij is not None else None,
+                    "apross_broj": None, "izvor": "primka", "primka_id": p.id,
+                })
+    redovi.sort(key=lambda x: x["datum"] or "", reverse=True)
+    reg = {gb_kljuc(r.gb): r for r in db.query(RegistarVozila).all()}
+    vozila = {}
+    for gb in {x["gb"] for x in redovi}:
+        r = reg.get(gb_kljuc(gb))
+        vozila[gb] = {"sasija": (r.broj_sasije if r else None) or None,
+                      "vozilo": ((r.vozilo or r.tip) if r else None) or None}
+    return {"redovi": redovi, "vozila": vozila}
+
+
 @router.get("/servis/trosak-po-vozilu")
 def servis_trosak_po_vozilu(od: str | None = Query(default=None), do: str | None = Query(default=None),
                             _: bool = Depends(_servisna_ovlast), db: Session = Depends(get_db)):
