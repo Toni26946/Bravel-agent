@@ -706,7 +706,11 @@ class PrimkaStavka(BaseModel):
     sifra: int | None = None            # Apross šifra artikla (upiše se pri slanju u Apross ili ručno)
     kolicina: float = 1
     jedinica: str = "kom"
-    cijena: float | None = None
+    cijena: float | None = None         # jedinična cijena NAKON rabata — ona ide u skladište i Apross
+    # Rabat dobavljača (Akshay #866, Toni 15.12.2026. „može"): % popusta s otpremnice i cijena
+    # PRIJE rabata. Kad je rabat upisan, `cijena` = cijena_bez_rabata × (1 − rabat/100).
+    rabat: float | None = None
+    cijena_bez_rabata: float | None = None
     narucio_id: int | None = None       # poslovođa koji je naručio TAJ dio
     # Za koje vozilo / skladište je dio naručen, s količinom — npr. 4 akumulatora:
     # [{gb:"174",kolicina:2},{gb:"P12",kolicina:1},{skladiste:true,kolicina:1}] (01.12.2026.)
@@ -729,6 +733,29 @@ class PrimkaStavka(BaseModel):
             return int(str(v).strip())
         except ValueError:
             return None
+
+    @field_validator("rabat", "cijena_bez_rabata", mode="before")
+    @classmethod
+    def _broj_ili_none(cls, v):
+        if v in (None, ""):
+            return None
+        try:
+            return float(str(v).replace(",", "."))
+        except ValueError:
+            return None
+
+    @model_validator(mode="after")
+    def _cijena_nakon_rabata(self):
+        # Rabat izvan 0–100 % ili 0 % = nema rabata (cijena ostaje kakva je).
+        if self.rabat is None or not (0 < self.rabat < 100):
+            self.rabat = None
+            self.cijena_bez_rabata = None
+            return self
+        if self.cijena_bez_rabata is None:
+            self.cijena_bez_rabata = self.cijena   # stari/AI zapis: upisana cijena je cijena prije rabata
+        if self.cijena_bez_rabata is not None:
+            self.cijena = round(self.cijena_bez_rabata * (1 - self.rabat / 100), 4)
+        return self
 
     @model_validator(mode="after")
     def _za_iz_starog(self):

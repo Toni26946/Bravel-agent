@@ -10,7 +10,7 @@ import FazaDijela from '../FazaDijela'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 import { MobFilteri } from '../mobilno'
 
-const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', za: [] })
+const praznaStavka = () => ({ artikl: '', kolicina: 1, jedinica: 'kom', cijena: '', rabat: '', za: [] })
 
 // Raspored stavke: za koje vozilo (GB) / skladište i koliko — npr. 4 akumulatora: 2 za 174, 1 za P12, 1 skladište.
 const brojKol = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n }
@@ -1285,9 +1285,18 @@ function PosaljiUApross({ primka, onPoslano, vecPoslana, vlasnik, onPonisteno, o
   )
 }
 
-function redIznos(s) {
-  const c = parseFloat(s.cijena); const k = parseFloat(s.kolicina)
+// Jedinična cijena nakon rabata (#872). Spremljena stavka (ima cijena_bez_rabata) već nosi
+// cijenu nakon rabata; u obrascu je `cijena` cijena s otpremnice PRIJE rabata.
+function netoCijena(s) {
+  const c = parseFloat(s.cijena)
   if (isNaN(c)) return null
+  if (s.cijena_bez_rabata != null) return c
+  const r = parseFloat(String(s.rabat ?? '').replace(',', '.'))
+  return (!isNaN(r) && r > 0 && r < 100) ? c * (1 - r / 100) : c
+}
+function redIznos(s) {
+  const c = netoCijena(s); const k = parseFloat(s.kolicina)
+  if (c == null) return null
   return c * (isNaN(k) ? 1 : k)
 }
 // Zbroj svih redaka (null ako nijedan nema cijenu).
@@ -1437,7 +1446,8 @@ export function SkladistePrimke() {
         datum: r.datum || p.datum || '',
         stavke: (r.stavke && r.stavke.length ? r.stavke : p.stavke).map((s, i) => ({
           artikl: s.artikl || '', kolicina: s.kolicina ?? 1,
-          jedinica: s.jedinica || 'kom', cijena: s.cijena ?? '',
+          jedinica: s.jedinica || 'kom', cijena: s.cijena_bez_rabata ?? s.cijena ?? '',
+          rabat: s.rabat ?? '',
           za: p.stavke[i]?.za || [],
           sifra: p.stavke[i]?.sifra ?? '',
         })),
@@ -1485,6 +1495,8 @@ export function SkladistePrimke() {
         kolicina: parseFloat(s.kolicina) || 1,
         jedinica: (s.jedinica || 'kom').trim() || 'kom',
         cijena: s.cijena === '' || s.cijena == null ? null : parseFloat(s.cijena),
+        // Rabat %: server iz cijene (prije rabata) i rabata sam izračuna cijenu nakon rabata.
+        rabat: s.rabat === '' || s.rabat == null ? null : parseFloat(String(s.rabat).replace(',', '.')),
         narucio_id: narId,
         za: zaCisto(s.za),
         sifra: s.sifra ? parseInt(s.sifra, 10) : null,
@@ -1584,7 +1596,10 @@ export function SkladistePrimke() {
             <td>{s.artikl}</td>
             <td className="num">{broj(s.kolicina)}</td>
             <td>{s.jedinica}</td>
-            <td className="num">{s.cijena != null ? eur(s.cijena) : ''}</td>
+            <td className="num">{s.cijena != null ? eur(s.cijena) : ''}
+              {s.rabat != null && s.cijena_bez_rabata != null && (
+                <div className="meta" style={{ fontSize: 11 }}>{t('skl.rabatMeta', { r: broj(s.rabat), c: eur(s.cijena_bez_rabata) })}</div>
+              )}</td>
             <td className="num">{redIznos(s) != null ? eur(redIznos(s)) : ''}</td>
             <td style={{ whiteSpace: 'nowrap' }}>
               {zaOpis(s.za) || <span className="meta">—</span>}{' '}
@@ -1821,6 +1836,11 @@ export function SkladistePrimke() {
                   <label style={{ marginTop: 0 }}>{t('skl.cijena')}</label>
                   <input type="number" step="any" value={s.cijena}
                     onChange={(e) => postaviStavku(i, 'cijena', e.target.value)} />
+                </div>
+                <div style={{ flex: '1 1 56px' }}>
+                  <label style={{ marginTop: 0 }}>{t('skl.rabat')}</label>
+                  <input type="number" step="any" min="0" max="99" inputMode="decimal" value={s.rabat ?? ''}
+                    onChange={(e) => postaviStavku(i, 'rabat', e.target.value)} />
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>

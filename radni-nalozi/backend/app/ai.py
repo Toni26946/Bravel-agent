@@ -190,7 +190,7 @@ SUSTAV_OTPREMNICA = (
     "to su UZASTOPNE STRANICE ISTOG dokumenta (npr. 'Stranica 1/4') — obradi ih kao cjelinu. "
     "Vrati ISKLJUČIVO valjani JSON, bez teksta okolo, točno ovog oblika:\n"
     '{"dobavljac": string|null, "dobavljac_oib": string|null, "broj_otpremnice": string|null, "datum": string|null, '
-    '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null}]}\n'
+    '"stavke": [{"artikl": string, "kolicina": number, "jedinica": string, "cijena": number|null, "rabat": number|null}]}\n'
     "Pravila:\n"
     "- dobavljac: tvrtka koja ISPORUČUJE robu (pošiljatelj/dobavljač, obično uz logo na vrhu), NE primatelj/kupac. Ako ne piše → null.\n"
     "- dobavljac_oib: OIB (11 znamenki) ili PDV/VAT broj DOBAVLJAČA, NE kupca (Bravel d.o.o., OIB 22560308450 je kupac). Ako ga nema → null.\n"
@@ -208,7 +208,11 @@ SUSTAV_OTPREMNICA = (
     "  kolicina = iz stupca Količina (može biti >1). Ako je dokument STORNO RAČUN / ODOBRENJE / povrat robe, "
     "količine vrati kao NEGATIVNE (npr. -1). jedinica =iz stupca Mj/jedinica (kom, kg, l, m, pak, set…); zadano \"kom\".\n"
     "  cijena = JEDINIČNA cijena u EUR (po jednom komadu), iz stupca jedinične cijene (Cijena/JM, VPC ili Cijena), "
-    "a NE ukupna vrijednost retka (Vrijednost). Ako su cijene u kunama (kn), preračunaj nije potrebno — uzmi stupac u EUR (€). Ako cijene nema → null.\n"
+    "a NE ukupna vrijednost retka (Vrijednost). Ako su cijene u kunama (kn), preračunaj nije potrebno — uzmi stupac u EUR (€). Ako cijene nema → null. "
+    "Cijena je UVIJEK cijena PRIJE rabata (cjenik/VPC), i kad dokument ima i stupac cijene nakon rabata.\n"
+    "  rabat = postotak popusta za taj redak iz stupca Rabat/Popust/R%/Rab.% (npr. 25 za 25 %). "
+    "Ako je rabat naveden samo jednom za cijeli dokument, upiši ga u svaki redak. Ako rabata nema → null. "
+    "Ako je naveden samo IZNOS rabata (u EUR), a ne postotak, izračunaj postotak u odnosu na cijenu prije rabata.\n"
     "- Preskoči zaglavlje, podnožje, poreze, zbrojeve i dostavne napomene — samo artikle iz tablice.\n"
     "- Reci s pozivima na druge dokumente unutar tablice (npr. \"Br. otpremnice L26-169156 od 19.11.26\", "
     "\"Br. narudžbe A26-160523\", \"Br. naloga kupca ...\") NISU dio naziva artikla — izostavi ih. "
