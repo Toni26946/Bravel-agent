@@ -76,7 +76,31 @@ def _red_kljuc(k: Korisnik):
     return (0, 0, (k.ime or "").lower())
 
 
-def _radnici(db: Session) -> list[Korisnik]:
+def _pocetci() -> dict[str, date]:
+    """settings.evidencija_od → {oznaka: datum početka}; neispravni zapisi se preskaču."""
+    out: dict[str, date] = {}
+    for dio in (settings.evidencija_od or "").split(","):
+        if ":" not in dio:
+            continue
+        oznaka, _, dat = dio.partition(":")
+        try:
+            out[oznaka.strip().lower()] = date.fromisoformat(dat.strip())
+        except ValueError:
+            continue
+    return out
+
+
+def _pocetak(k: Korisnik, pocetci: dict[str, date]) -> date | None:
+    """Datum početka rada za korisnika (po korisničkom imenu ili tokenu imena), inače None."""
+    kor = (k.korisnicko_ime or "").strip().lower()
+    tokeni = _ord_tokeni(k.ime)
+    for oznaka, d in pocetci.items():
+        if oznaka == kor or oznaka in tokeni:
+            return d
+    return None
+
+
+def _radnici(db: Session, do_dana: date | None = None, s_upisom: set[int] | None = None) -> list[Korisnik]:
     """Ekipa radione + skladišta (svi aktivni osim vozača), Tonijevim redoslijedom.
 
     Servisni (M2M) račun „Flota OS" se izostavlja — nije osoba koja evidentira sate.
@@ -97,6 +121,16 @@ def _radnici(db: Session) -> list[Korisnik]:
         if (k.korisnicko_ime or "").strip().lower() not in bez
         and not je_samo_evidencija(k)   # tko evidenciju samo gleda (plaće) nije radnik radione
     ]
+    # Tko tek počinje raditi (settings.evidencija_od) ne prikazuje se u mjesecima koji
+    # završavaju prije njegovog početka — osim ako u tom mjesecu već ima upisane sate.
+    if do_dana is not None:
+        pocetci = _pocetci()
+        if pocetci:
+            upis = s_upisom or set()
+            lista = [
+                k for k in lista
+                if k.id in upis or (p := _pocetak(k, pocetci)) is None or p <= do_dana
+            ]
     return sorted(lista, key=_red_kljuc)
 
 
@@ -166,7 +200,7 @@ def dohvati_mjesec(
         po_radniku.setdefault(z.korisnik_id, []).append(z)
 
     radnici_out: list[EvidencijaRadnik] = []
-    for k in _radnici(db):
+    for k in _radnici(db, do_dana=zadnji, s_upisom=set(po_radniku)):
         r = EvidencijaRadnik(korisnik_id=k.id, ime=k.ime, uloga=k.uloga.value, funkcija=k.funkcija)
         for z in po_radniku.get(k.id, []):
             kljuc = z.datum.isoformat()
