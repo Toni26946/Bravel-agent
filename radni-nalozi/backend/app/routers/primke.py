@@ -75,7 +75,10 @@ def _stavke(sirove) -> list[PrimkaStavka]:
             cij = float(s.get("cijena")) if s.get("cijena") not in (None, "") else None
         except (TypeError, ValueError):
             cij = None
-        out.append(PrimkaStavka(artikl=artikl, kolicina=kol or 1, jedinica=jed, cijena=cij))
+        # Rabat s otpremnice (#872): AI vrati cijenu PRIJE rabata i % rabata → stavka sama
+        # izračuna cijenu nakon rabata (PrimkaStavka._cijena_nakon_rabata).
+        out.append(PrimkaStavka(artikl=artikl, kolicina=kol or 1, jedinica=jed, cijena=cij,
+                                rabat=s.get("rabat")))
     return out
 
 
