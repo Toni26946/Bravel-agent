@@ -328,3 +328,51 @@ def test_cijena_je_zadnja_nabavna_noviji_datum_pobjedjuje():
     assert nadjeno and nadjeno[0]["cijena"] == 88.0
     # bez ijedne kupnje → Kocka stanja (kao i dosad)
     assert procijeni(db, 29087, None, "Disk pločice") == (120.0, "kocka")
+
+
+def test_mehanicar_ne_vidi_cijene_u_utrosenim_dijelovima_niti_ih_moze_upisati():
+    """Toni 15.12.2026.: mehaničar ne vidi cijenu — ni u „Utrošenim dijelovima". Ured vidi kao dosad."""
+    from app.routers import nalozi as NL
+    db = _db()
+    meh, vod, skl, n1, _n2 = _scena(db)
+    NL.izdatnica_dodaj(n1.id, NL.IzdatnicaIn(artikl_sifra=29087, artikl_naziv="Disk pločice", kolicina=2, cijena=60.57),
+                       korisnik=vod, db=db)
+    skl.moduli = ["/nalozi"]          # skladištar s pristupom nalozima
+    db.commit()
+    # mehaničar: popis bez cijene, iznosa i izvora cijene
+    red = NL.izdatnice_popis(n1.id, korisnik=meh, db=db)
+    assert [(x["artikl_naziv"], x["kolicina"]) for x in red] == [("Disk pločice", 2.0)]
+    assert all(x["cijena"] is None and x["iznos"] is None and x["cijena_izvor"] is None for x in red)
+    # poslovođa i skladištar vide kao dosad
+    for ured in (vod, skl):
+        x = NL.izdatnice_popis(n1.id, korisnik=ured, db=db)[0]
+        assert x["cijena"] == 60.57 and x["iznos"] == 121.14
+    # mehaničar može upisati utrošeni dio, ali poslana cijena se ne sprema i ne vraća mu se
+    out = NL.izdatnica_dodaj(n1.id, NL.IzdatnicaIn(artikl_sifra=111, artikl_naziv="Osigurač igle", kolicina=4, cijena=999.0),
+                             korisnik=meh, db=db)
+    assert out["cijena"] is None and out["iznos"] is None
+    # u bazi NIJE mehaničareva cijena nego ona koju sustav sam nađe (ovdje „Kocka stanja": 3,50 €)
+    spremljeno = db.query(Izdatnica).filter(Izdatnica.artikl_sifra == 111).one()
+    assert spremljeno.cijena == 3.5 and spremljeno.cijena_izvor == "kocka"
+
+
+def test_mehanicar_ne_moze_brisati_utroseni_dio_ni_mijenjati_mu_tip():
+    """Toni 15.12.2026.: brisanje (×) i promjena tipa u „Utrošenim dijelovima" samo za ured."""
+    from app.routers import nalozi as NL
+    db = _db()
+    meh, vod, skl, n1, _n2 = _scena(db)
+    izd = NL.izdatnica_dodaj(n1.id, NL.IzdatnicaIn(artikl_sifra=29087, artikl_naziv="Disk pločice", kolicina=2),
+                             korisnik=vod, db=db)
+    with pytest.raises(HTTPException) as e:
+        NL.izdatnica_tip(n1.id, izd["id"], NL.IzdatnicaTipIn(tip="osnovno"), korisnik=meh, db=db)
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException) as e:
+        NL.izdatnica_obrisi(n1.id, izd["id"], korisnik=meh, db=db)
+    assert e.value.status_code == 403
+    assert db.get(Izdatnica, izd["id"]).tip == "dijelovi"
+    # poslovođa i skladištar (s pristupom nalozima) rade kao dosad
+    skl.moduli = ["/nalozi"]
+    db.commit()
+    assert NL.izdatnica_tip(n1.id, izd["id"], NL.IzdatnicaTipIn(tip="osnovno"), korisnik=skl, db=db)["tip"] == "osnovno"
+    NL.izdatnica_obrisi(n1.id, izd["id"], korisnik=vod, db=db)
+    assert db.get(Izdatnica, izd["id"]) is None

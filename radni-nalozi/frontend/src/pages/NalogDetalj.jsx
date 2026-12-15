@@ -225,7 +225,7 @@ export default function NalogDetalj() {
       <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured />
 
       {/* Utrošeni dijelovi (izdatnice) → vozilo / trošak po vozilu */}
-      <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
+      <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} korisnik={korisnik} />
 
       {/* Testovi kočnica s Cartec valjaka vezani uz ovaj nalog */}
       <TestoviKocnicaBlok nalogId={n.id} />
@@ -1113,8 +1113,12 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   )
 }
 
-function IzdatniceBlok({ nalogId, gb, naGresku }) {
+function IzdatniceBlok({ nalogId, gb, naGresku, korisnik }) {
   const { t } = useT()
+  // Cijene dijelova vide voditelj, poslovođa i skladištar; mehaničar NE (Toni 15.12.2026.) — ni polje ni iznose.
+  // Isto za brisanje (×), promjenu tipa i ručno slanje u Apross: mehaničar ih nema (poslužitelj ih i odbija).
+  const vidiCijene = ['voditelj', 'poslovodja', 'skladistar'].includes(korisnik?.uloga)
+  const ured = vidiCijene
   const [lista, setLista] = useState(null)
   const [artikl, setArtikl] = useState(null)
   const [q, setQ] = useState('')
@@ -1166,7 +1170,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
     const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     setRadi(true)
     try {
-      await api.dodajIzdatnicu(nalogId, { artikl_sifra: artikl.sifra, artikl_naziv: artikl.naziv, kataloski: artikl.kataloskiBroj || null, jmj: artikl.jmj || 'kom', kolicina: k, cijena: cijena === '' ? null : Number(cijena) })
+      await api.dodajIzdatnicu(nalogId, { artikl_sifra: artikl.sifra, artikl_naziv: artikl.naziv, kataloski: artikl.kataloskiBroj || null, jmj: artikl.jmj || 'kom', kolicina: k, cijena: !vidiCijene || cijena === '' ? null : Number(cijena) })
       setArtikl(null); setQ(''); setRez([]); setKol('1'); setCijena(''); ucitaj()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
@@ -1272,7 +1276,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
         {artikl && <div className="meta" style={{ color: 'var(--zelena, green)', marginTop: 4 }}>✓ {t('NalogDetalj.artiklOdabran', { naziv: artikl.naziv, sifra: artikl.sifra })}</div>}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.kolicina')}</label><input type="number" step="any" value={kol} onChange={(e) => setKol(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
-          <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.cijenaEur')}</label><input type="number" step="any" value={cijena} onChange={(e) => setCijena(e.target.value)} placeholder={t('NalogDetalj.opcijski')} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
+          {vidiCijene && <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.cijenaEur')}</label><input type="number" step="any" value={cijena} onChange={(e) => setCijena(e.target.value)} placeholder={t('NalogDetalj.opcijski')} style={{ width: '100%', boxSizing: 'border-box' }} /></div>}
           <div style={{ alignSelf: 'flex-end' }}><button className="btn mali" disabled={radi || !artikl} onClick={dodaj}>➕ {t('NalogDetalj.dodaj')}</button></div>
         </div>
         {!gb && <p className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.nemaVozila')}</p>}
@@ -1284,7 +1288,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                 <tr key={i.id} style={{ borderTop: '1px solid var(--line, #eee)' }}>
                   <td style={{ padding: '4px 6px' }}>{i.artikl_naziv}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
                     {i.apross_greska && !i.apross_broj && <div className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.greskaApross', { g: i.apross_greska })}</div>}
-                    <div>
+                    {ured && <div>
                       {i.apross_broj
                         ? <span className="meta">{t('NalogDetalj.tip_' + (i.tip === 'osnovno' ? 'osnovno' : 'dijelovi'))}</span>
                         : <select value={i.tip === 'osnovno' ? 'osnovno' : 'dijelovi'} aria-label={t('NalogDetalj.tipIzdatnice')} title={t('NalogDetalj.tipIzdatnice')}
@@ -1293,25 +1297,25 @@ function IzdatniceBlok({ nalogId, gb, naGresku }) {
                             <option value="dijelovi">{t('NalogDetalj.tip_dijelovi')}</option>
                             <option value="osnovno">{t('NalogDetalj.tip_osnovno')}</option>
                           </select>}
-                    </div>
+                    </div>}
                   </td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}
-                    {i.cijena_izvor && <div className="meta" style={{ fontSize: 11 }}>{t('Skladiste.izvorCijene.' + i.cijena_izvor)}</div>}</td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{vidiCijene && i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}
+                    {vidiCijene && i.cijena_izvor && <div className="meta" style={{ fontSize: 11 }}>{t('Skladiste.izvorCijene.' + i.cijena_izvor)}</div>}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {i.apross_broj
                       ? <span className="meta" style={{ color: 'var(--zelena, green)' }} title={t('NalogDetalj.poslanoUApross')}>✓ #{i.apross_broj}</span>
-                      : <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span>}
+                      : ured && <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span>}
                   </td>
                 </tr>
               ))}
-              <tr><td style={{ padding: '6px', fontWeight: 700 }}>{t('NalogDetalj.ukupno')}</td><td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{eur(ukupno)}</td><td /></tr>
+              {vidiCijene && <tr><td style={{ padding: '6px', fontWeight: 700 }}>{t('NalogDetalj.ukupno')}</td><td style={{ padding: '6px', textAlign: 'right', fontWeight: 700 }}>{eur(ukupno)}</td><td /></tr>}
             </tbody>
           </table>
         )}
         {vidljivo && vidljivo.some((i) => !i.apross_broj) && (
           <>
             <p className="meta" style={{ margin: '8px 0 0' }}>{t('NalogDetalj.autoApross', { n: lista.filter((i) => !i.apross_broj).length })}</p>
-            <IzdatnicaApross nalogId={nalogId} brojNeposlanih={lista.filter((i) => !i.apross_broj).length} onPoslano={ucitaj} naGresku={naGresku} />
+            {ured && <IzdatnicaApross nalogId={nalogId} brojNeposlanih={lista.filter((i) => !i.apross_broj).length} onPoslano={ucitaj} naGresku={naGresku} />}
           </>
         )}
       </div>
