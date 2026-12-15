@@ -110,9 +110,9 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
 
         def dodaj(vrsta, pouz, razlog, hr, en, gb=None, nalog=None):
             kand = base.get("kandidati")
-            if kand and vrsta != "nalog":      # naznaka, prijedlog ostaje isti
-                hr += " Mogući nalog: " + ", ".join(f"GB {k['gb']} ({k['nalog_broj']})" for k in kand) + "."
-                en += " Possible order: " + ", ".join(f"GB {k['gb']} ({k['nalog_broj']})" for k in kand) + "."
+            if kand and vrsta != "nalog":      # naznaka (najviše JEDNO vozilo), prijedlog ostaje isti
+                hr += f" Mogući nalog: GB {kand[0]['gb']} ({kand[0]['nalog_broj']})."
+                en += f" Possible order: GB {kand[0]['gb']} ({kand[0]['nalog_broj']})."
             out.append({**base, "vrsta": vrsta, "pouzdanost": pouz, "razlog": razlog,
                         "tekst": hr, "tekst_en": en, "gb": gb,
                         "nalog_id": nalog["id"] if nalog else None})
@@ -217,8 +217,9 @@ def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str
             continue
 
         # 4b) Na koje je vozilo / nalog je dio MOGAO otići (isto razdoblje, vozilo u radioni, vrsta dijela).
-        # Samo naznaka: provjera na živim podacima (15.12.2026.) pogađa pravi nalog u ~10–40 % slučajeva,
-        # pa ovo NIKAD ne postaje „nalog" prijedlog koji ✅ potvrdi naslijepo — skladištar bira vozilo sam.
+        # Najviše JEDNO vozilo, iste marke kao dio, i samo kad je jednoznačno najbolje (neizdano_vozilo.kandidati).
+        # I dalje samo naznaka: na povijesnim primkama s poznatim vozilom točnost se ne da potvrditi, pa ovo
+        # NIKAD ne postaje „nalog" prijedlog koji ✅ potvrdi naslijepo — skladištar vozilo potvrđuje sam.
         if vozilo and vozilo.get("nalozi"):
             kand = nv.kandidati(r, vozilo["nalozi"], vozilo["danas"])
             if kand:

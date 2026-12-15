@@ -1,7 +1,8 @@
 """Na koje je vozilo / nalog dio vjerojatno otišao (15.12.2026.): kandidati uz stavke bez GB-a.
 
-Kandidati su SAMO naznaka (provjera na živim podacima: pravi nalog pogođen u ~10–40 % slučajeva),
-pa nikad ne postaju ✅ „nalog" prijedlog; skladištar vozilo bira sam, a razduženje ide na TOČNO taj nalog."""
+Kandidat je SAMO naznaka i nikad ne postaje ✅ „nalog" prijedlog; skladištar vozilo potvrđuje sam, a
+razduženje ide na TOČNO taj nalog. Stroga pravila (15.12.2026.): marka dijela = marka vozila, najviše JEDNO
+vozilo i samo kad je jednoznačno najbolje — bolje bez prijedloga nego krivo vozilo."""
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -27,8 +28,8 @@ def _bez_aprossa(monkeypatch):
     monkeypatch.setattr(NZ, "_apross_stanje", lambda db: None)
 
 
-def _nalog(id_, gb, kreiran, kraj=None, tekst=("kocnice",), dijelovi=(), izdano=None, narudzbe=()):
-    return {"id": id_, "broj": f"RN-{id_}", "gb": gb, "status": "u_radu", "kreiran": kreiran, "kraj": kraj,
+def _nalog(id_, gb, kreiran, kraj=None, tekst=("kocnice", "zamjena celjusti"), dijelovi=(), izdano=None, narudzbe=(), marka=None):
+    return {"id": id_, "broj": f"RN-{id_}", "gb": gb, "status": "u_radu", "kreiran": kreiran, "kraj": kraj, "marka": marka,
             "kategorije": NV.kategorije(" ".join(tekst)), "tokeni": NV.tokeni(" ".join(tekst)),
             "dijelovi_tokeni": NV.tokeni(" ".join(dijelovi)), "narudzbe": list(narudzbe), "izdano": izdano or {}}
 
@@ -69,18 +70,59 @@ def test_nalog_zavrsen_prije_primke_ili_otvoren_puno_kasnije_ne_dolazi_u_obzir()
 
 
 def test_ista_sifra_vec_izdana_na_nalogu_smanjuje_bodove():
-    bez = _nalog(5, "10", date(2026, 12, 8), None, tekst=("kocnice",))
-    s_izd = _nalog(6, "11", date(2026, 12, 8), None, tekst=("kocnice",), izdano={100: 1.0})
+    bez = _nalog(5, "10", date(2026, 12, 8), None)
+    s_izd = _nalog(6, "11", date(2026, 12, 8), None, izdano={100: 1.0})
     k = NV.kandidati(_red(), [bez, s_izd], DANAS)
     assert [x["gb"] for x in k] == ["10"]       # drugi pada ispod praga
 
 
-def test_isto_vozilo_samo_jednom_i_najvise_tri():
-    nal = [_nalog(10, "7", date(2026, 12, 8), None, tekst=("kocnice", "celjust knorr")),
-           _nalog(11, "7", date(2026, 12, 9), None, tekst=("kocnice",))]
-    nal += [_nalog(20 + i, str(50 + i), date(2026, 12, 8), None, tekst=("kocnice",)) for i in range(5)]
+def test_samo_spominjanje_naziva_bez_vrste_posla_nije_dovoljno():
+    # „vozilo u radioni + naziv se spominje" (4 boda) je na povijesti pogodilo 1 od 9 → ne nudi se
+    n = _nalog(7, "20", date(2026, 12, 8), None, tekst=("celjust knorr",))
+    assert NV.kategorije("celjust knorr") == {"kocnice"}      # „čeljust" je i vrsta posla → ovdje ima kandidata
+    n2 = _nalog(8, "21", date(2026, 12, 8), None, tekst=("knorr",))
+    assert NV.kandidati(_red(), [n2], DANAS) == []
+    assert len(NV.kandidati(_red(), [n], DANAS)) == 1
+
+
+def test_najvise_jedan_kandidat_i_isto_vozilo_samo_jednom():
+    nal = [_nalog(10, "7", date(2026, 12, 8), None, tekst=("kocnice", "celjust knorr"), narudzbe=[{"sifra": 100, "tokeni": set()}]),
+           _nalog(11, "7", date(2026, 12, 9), None, tekst=("kocnice", "celjust"))]
+    nal += [_nalog(20 + i, str(50 + i), date(2026, 12, 8), None, tekst=("kocnice", "celjust")) for i in range(5)]
     k = NV.kandidati(_red(), nal, DANAS)
-    assert len(k) == 3 and [x["gb"] for x in k].count("7") <= 1 and k[0]["gb"] == "7"
+    assert len(k) == 1 and k[0]["gb"] == "7" and k[0]["nalog_id"] == 10 and k[0]["razmak"] >= 1
+
+
+def test_izjednacena_vozila_ne_daju_nijedan_prijedlog():
+    nal = [_nalog(40, "60", date(2026, 12, 8), None), _nalog(41, "61", date(2026, 12, 8), None)]
+    assert NV.kandidati(_red(), nal, DANAS) == []       # bolje ništa nego krivo vozilo
+    assert len(NV.kandidati(_red(), nal[:1], DANAS)) == 1
+
+
+def test_marka_dijela_iz_naziva_i_kataloskog_broja():
+    assert NV.marke_dijela("TURBINA MOTORA MAN (D2066/D2866)") == {"MAN"}
+    assert NV.marke_dijela("KAMERA (8163730693-OEMAN)") == {"MAN"}
+    assert NV.marke_dijela("REMEN KANALNI (A4719935896-OEMER)") == {"MERCEDES"}
+    assert NV.marke_dijela("ULJE VOLVO (VOL0004-OEVOL)") == {"VOLVO"}
+    assert NV.marke_dijela("VENTIL PODEŠAVANJA VOLANA MB") == {"MERCEDES"}
+    assert NV.marke_dijela("FILTER ULJA MANN (W 962)") == set()         # MANN nije MAN
+    assert NV.marke_dijela("KOČNA ČELJUST KNORR (AHKBSN7203RC)") == set()
+    assert NV.marka_vozila("MAN TGS 26.440 6X4 BL") == "MAN"
+    assert NV.marka_vozila("ACTROS MERCEDES ACTROS 963") == "MERCEDES"
+    assert NV.marka_vozila("IVECO-ŠUMAR STRALIS AS 26") == "IVECO"
+    assert NV.marka_vozila("SEMITRAILER KRONE") is None and NV.marka_vozila("") is None
+
+
+def test_dio_s_markom_ne_ide_na_vozilo_druge_ili_nepoznate_marke():
+    red = _red(artikl="KOČNA ČELJUST MAN (81508046635-OEMAN)")
+    daf = _nalog(50, "403", date(2026, 12, 8), None, marka="DAF")
+    prikolica = _nalog(51, "225", date(2026, 12, 8), None, marka=None)
+    man = _nalog(52, "364", date(2026, 12, 8), None, marka="MAN")
+    assert NV.kandidati(red, [daf, prikolica], DANAS) == []
+    k = NV.kandidati(red, [daf, prikolica, man], DANAS)
+    assert [x["gb"] for x in k] == ["364"] and "MAN" in k[0]["razlog_hr"] and "MAN" in k[0]["razlog_en"]
+    # dio bez marke nije ograničen markom vozila
+    assert [x["gb"] for x in NV.kandidati(_red(), [daf], DANAS)] == ["403"]
 
 
 def test_narudzba_i_ugradjeni_dio_podizu_bodove():

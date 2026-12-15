@@ -4,6 +4,11 @@ Za stavke primki koje stoje „na stanju u Aprossu" bez GB-a i bez naloga: uz sv
 naloge (vozila) na koje je dio najvjerojatnije ugrađen — isto razdoblje, vozilo u radioni kad je dio
 stigao, vrsta dijela se uklapa u posao na nalogu, već upisan ugrađeni dio, neraspoređena narudžba.
 
+Dva stroga pravila (Toni/dispečer 15.12.2026., nakon pregleda na stvarnim podacima — djelatnik ne smije
+dobiti krivo vozilo): (1) ako naziv ili kataloški broj dijela nosi MARKU (MAN, Volvo, „-OEMAN"…), vozilo
+druge ili nepoznate marke nije kandidat; (2) nudi se NAJVIŠE JEDNO vozilo i samo kad je jednoznačno
+najbolje — kad su dva izjednačena, ne nudi se ništa.
+
 Ništa se ne mijenja samo od sebe: prijedlog ide u „Za potvrdu" (✅ / ✏️ / „na polici je"), a
 razduženje i izdatnica (→ Apross) nastaju tek kad skladištar potvrdi. Čista funkcija `kandidati()`
 radi nad rječnicima (testira se bez baze); `ucitaj()` ih puni iz baze.
@@ -60,8 +65,40 @@ def _kol(x) -> float:
         return 0.0
 
 
+# Marka: riječ u nazivu (dijela ili vozila) → marka. Modeli koji jednoznačno znače marku idu uz nju.
+_MARKA_RIJEC = {
+    "MAN": "MAN", "TGX": "MAN", "TGS": "MAN", "TGA": "MAN",
+    "VOLVO": "VOLVO", "DAF": "DAF", "SCANIA": "SCANIA", "RENAULT": "RENAULT",
+    "MERCEDES": "MERCEDES", "MB": "MERCEDES", "ACTROS": "MERCEDES", "AROCS": "MERCEDES",
+    "ATEGO": "MERCEDES", "AXOR": "MERCEDES",
+    "IVECO": "IVECO", "STRALIS": "IVECO", "TRAKKER": "IVECO",
+}
+_MARKA_RX = re.compile(r"(?<![A-Z])(" + "|".join(sorted(_MARKA_RIJEC, key=len, reverse=True)) + r")(?![A-Z])")
+# Kataloški broj originalnog dijela iz Aprossa završava oznakom proizvođača vozila: „(8163730693-OEMAN)".
+_MARKA_OE = {"MAN": "MAN", "MER": "MERCEDES", "MB": "MERCEDES", "VOL": "VOLVO", "DAF": "DAF",
+             "IVE": "IVECO", "SCA": "SCANIA", "REN": "RENAULT"}
+_OE_RX = re.compile(r"-OE(" + "|".join(sorted(_MARKA_OE, key=len, reverse=True)) + r")(?![A-Z])")
+
+MARKA_NAZIV = {"MAN": "MAN", "VOLVO": "Volvo", "DAF": "DAF", "SCANIA": "Scania", "RENAULT": "Renault",
+               "MERCEDES": "Mercedes", "IVECO": "Iveco"}
+
+
+def marke_dijela(naziv: str) -> set[str]:
+    """Marke vozila koje dio nosi u nazivu ili kataloškom broju (prazno = dio nije vezan uz marku)."""
+    t = _bez_dijakritika(naziv).upper()
+    return {_MARKA_RIJEC[m] for m in _MARKA_RX.findall(t)} | {_MARKA_OE[m] for m in _OE_RX.findall(t)}
+
+
+def marka_vozila(tekst: str) -> str | None:
+    """Marka vozila iz opisa („MAN TGS 26.440", „ACTROS MERCEDES ACTROS 963"); prikolice i nepoznato → None."""
+    m = _MARKA_RX.search(_bez_dijakritika(tekst).upper())
+    return _MARKA_RIJEC[m.group(1)] if m else None
+
+
 # Pragovi bodova (sve je na dispečerovom „vjerojatno", ne „sigurno"): ispod MIN nema kandidata.
-MIN_KANDIDAT = 4
+# MIN je 6 (ne 4): „vozilo u radioni + naziv se spominje na nalogu" (4 boda) je na povijesnim primkama s
+# poznatim vozilom (15.12.2026., 71 stavka) kao jedini prijedlog pogodio pravo vozilo 1 od 9 puta.
+MIN_KANDIDAT = 6
 MIN_NALOG = 6      # srednja: prijedlog postaje „nalog" (✅ razdužuje)
 MIN_VISOKA = 9
 
@@ -74,6 +111,10 @@ def ocijeni(red: dict, n: dict, danas: date) -> tuple[int, list[str], list[str]]
         return None
     kreiran, kraj = n["kreiran"], n.get("kraj") or danas
     if kreiran > d + timedelta(days=21) or kraj < d - timedelta(days=2):
+        return None
+    # Dio vezan uz marku (naziv ili „-OEMAN" u kataloškom broju) ne ide na vozilo druge ili nepoznate marke.
+    marke = marke_dijela(red.get("artikl") or "")
+    if marke and n.get("marka") not in marke:
         return None
     bod, hr, en = 0, [], []
     if kreiran <= d + timedelta(days=2) and kraj >= d - timedelta(days=2):
@@ -112,11 +153,17 @@ def ocijeni(red: dict, n: dict, danas: date) -> tuple[int, list[str], list[str]]
         bod -= 3
         hr.append("ista šifra je na nalogu već izdana")
         en.append("the same item code was already issued on this order")
+    if marke:
+        ime = MARKA_NAZIV.get(n["marka"], n["marka"])
+        hr.append(f"dio je za marku vozila ({ime})")
+        en.append(f"the part is for this vehicle make ({ime})")
     return bod, hr, en
 
 
-def kandidati(red: dict, nalozi: list[dict], danas: date, najvise: int = 3) -> list[dict]:
-    """Najbolji nalozi za stavku, od najvjerojatnijeg: [{gb, nalog_id, nalog_broj, bodovi, razlog_hr, razlog_en}]."""
+def kandidati(red: dict, nalozi: list[dict], danas: date) -> list[dict]:
+    """NAJVIŠE JEDAN nalog za stavku — [{gb, nalog_id, nalog_broj, bodovi, razmak, razlog_hr, razlog_en}] — i samo
+    kad je to vozilo jednoznačno najbolje (strogo više bodova od idućeg vozila). Kad su dva vozila
+    izjednačena, ne nudi se ništa: bolje bez prijedloga nego krivo vozilo."""
     ocjene = []
     for n in nalozi:
         o = ocijeni(red, n, danas)
@@ -128,24 +175,27 @@ def kandidati(red: dict, nalozi: list[dict], danas: date, najvise: int = 3) -> l
             ocjene.append((bod, n["id"], n, hr, en))
     ocjene.sort(key=lambda x: (-x[0], -x[1]))
     # Isto vozilo samo jednom (najbolji nalog tog GB-a).
-    viden, out = set(), []
-    for bod, _id, n, hr, en in ocjene:
-        if n["gb"] in viden:
+    viden, po_vozilu = set(), []
+    for o in ocjene:
+        if o[2]["gb"] in viden:
             continue
-        viden.add(n["gb"])
-        out.append({"gb": n["gb"], "nalog_id": n["id"], "nalog_broj": n["broj"], "bodovi": bod,
-                    "razlog_hr": "; ".join(hr), "razlog_en": "; ".join(en)})
-        if len(out) >= najvise:
-            break
-    return out
+        viden.add(o[2]["gb"])
+        po_vozilu.append(o)
+    if not po_vozilu:
+        return []
+    bod, _id, n, hr, en = po_vozilu[0]
+    drugi = po_vozilu[1][0] if len(po_vozilu) > 1 else 0
+    if len(po_vozilu) > 1 and drugi >= bod:
+        return []
+    return [{"gb": n["gb"], "nalog_id": n["id"], "nalog_broj": n["broj"], "bodovi": bod, "razmak": bod - drugi,
+             "razlog_hr": "; ".join(hr), "razlog_en": "; ".join(en)}]
 
 
 def pouzdanost(kand: list[dict]) -> str | None:
-    """visoka | srednja | niska | None — ovisi o bodovima prvog i razmaku prema drugom kandidatu."""
+    """visoka | srednja | niska | None — ovisi o bodovima kandidata i razmaku prema idućem vozilu."""
     if not kand:
         return None
-    b = kand[0]["bodovi"]
-    razmak = b - (kand[1]["bodovi"] if len(kand) > 1 else 0)
+    b, razmak = kand[0]["bodovi"], kand[0].get("razmak", kand[0]["bodovi"])
     if b >= MIN_VISOKA and razmak >= 3:
         return "visoka"
     if b >= MIN_NALOG and razmak >= 1:
@@ -158,7 +208,7 @@ def ucitaj(db, danas: date, od: date) -> list[dict]:
     from collections import defaultdict
 
     from .izdatnice_auto import gb_kljuc
-    from .models import Dio, Izdatnica, NarudzbaDio, Nalog, Operacija, StatusNaloga, Zadatak
+    from .models import Dio, Izdatnica, NarudzbaDio, Nalog, Operacija, RegistarVozila, StatusNaloga, Zadatak
 
     nalozi = (db.query(Nalog).filter(Nalog.kreiran >= od.isoformat()).all())
     ids = [n.id for n in nalozi]
@@ -180,15 +230,19 @@ def ucitaj(db, danas: date, od: date) -> list[dict]:
                           .filter(Izdatnica.nalog_id.in_(ids), Izdatnica.artikl_sifra.isnot(None)).all()):
         izdano[nid][int(sif)] += _kol(kol)
 
+    registar = {gb_kljuc(gb): (opis or "") for gb, opis in db.query(RegistarVozila.gb, RegistarVozila.vozilo).all() if gb}
+
     out = []
     for n in nalozi:
         if not (n.vozilo and n.vozilo.gb) or not n.kreiran:
             continue
+        marka = (marka_vozila(" ".join(x for x in (n.vozilo.marka, n.vozilo.model) if x))
+                 or marka_vozila(registar.get(gb_kljuc(n.vozilo.gb), "")))
         zavrsen = n.status in (StatusNaloga.gotov, StatusNaloga.zatvoren)
         kraj = (n.zatvoren or n.azuriran).date() if zavrsen and (n.zatvoren or n.azuriran) else danas
         sav = " ".join([n.naslov or "", n.opis or ""] + tekst.get(n.id, []))
         out.append({"id": n.id, "broj": n.broj, "gb": n.vozilo.gb, "gb_kljuc": gb_kljuc(n.vozilo.gb),
-                    "status": getattr(n.status, "value", str(n.status)),
+                    "status": getattr(n.status, "value", str(n.status)), "marka": marka,
                     "kreiran": n.kreiran.date(), "kraj": kraj,
                     "kategorije": kategorije(sav), "tokeni": tokeni(sav),
                     "dijelovi_tokeni": tokeni(" ".join(dio_naziv.get(n.id, []))),
