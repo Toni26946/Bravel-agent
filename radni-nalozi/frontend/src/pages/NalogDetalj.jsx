@@ -1251,6 +1251,8 @@ function IzdatniceBlok({ nalogId, gb, naGresku, korisnik }) {
             )}
           </div>
         )}
+        {/* Dodavanje utrošenog dijela radi samo ured (traženje artikla u Aprossu); mehaničar dio upisuje gore u „Dijelovi" (Toni 15.12.2026.) */}
+        {ured && <>
         <div style={{ position: 'relative' }}>
           <input value={q} placeholder={t('NalogDetalj.phArtikl')} onChange={(e) => run(e.target.value)} onFocus={() => setOpen(true)}
             onKeyDown={(e) => {
@@ -1279,13 +1281,14 @@ function IzdatniceBlok({ nalogId, gb, naGresku, korisnik }) {
           {vidiCijene && <div style={{ flex: 1 }}><label className="meta">{t('NalogDetalj.cijenaEur')}</label><input type="number" step="any" value={cijena} onChange={(e) => setCijena(e.target.value)} placeholder={t('NalogDetalj.opcijski')} style={{ width: '100%', boxSizing: 'border-box' }} /></div>}
           <div style={{ alignSelf: 'flex-end' }}><button className="btn mali" disabled={radi || !artikl} onClick={dodaj}>➕ {t('NalogDetalj.dodaj')}</button></div>
         </div>
+        </>}
         {!gb && <p className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.nemaVozila')}</p>}
 
-        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaUtrosenih')}</p> : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 10 }}>
+        {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: ured ? 10 : 0 }}>{t('NalogDetalj.nemaUtrosenih')}</p> : (
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: ured ? 10 : 0 }}>
             <tbody>
-              {vidljivo.map((i) => (
-                <tr key={i.id} style={{ borderTop: '1px solid var(--line, #eee)' }}>
+              {vidljivo.map((i, br) => (
+                <tr key={i.id} style={{ borderTop: !ured && br === 0 ? 'none' : '1px solid var(--line, #eee)' }}>
                   <td style={{ padding: '4px 6px' }}>{i.artikl_naziv}{i.kataloski ? <span className="meta"> · {i.kataloski}</span> : ''}
                     {i.apross_greska && !i.apross_broj && <div className="meta" style={{ color: 'var(--crvena)' }}>{t('NalogDetalj.greskaApross', { g: i.apross_greska })}</div>}
                     {ured && <div>
