@@ -379,10 +379,12 @@ class TestOdlazak(unittest.TestCase):
         self.assertFalse(wo._ukljuceno())
         wo.postavi("ukljuceno", "1")
         wo.postavi("zone", "Apital=45.95,16.45,200")
-        self.assertTrue(wo._ukljuceno())
+        self.assertFalse(wo._ukljuceno())   # Toni 15.12.2026.: postavka u bazi više ne uključuje
         self.assertEqual(wo.zona_za(45.9501, 16.4501), "Apital")
+        with mock.patch.dict(os.environ, {"WHATSAPP_ODLAZAK_ON": "1"}):
+            self.assertTrue(wo._ukljuceno())            # samo izričiti env uključuje
         with mock.patch.dict(os.environ, {"WHATSAPP_ODLAZAK_ON": "0"}):
-            self.assertFalse(wo._ukljuceno())           # env ima prednost
+            self.assertFalse(wo._ukljuceno())
         wo.postavi("ukljuceno", "0")
         wo.postavi("zone", "")
 

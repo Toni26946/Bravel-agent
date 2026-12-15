@@ -118,10 +118,9 @@ def postavi(kljuc, vrijednost):
 
 
 def _ukljuceno():
-    env = os.getenv("WHATSAPP_ODLAZAK_ON", "").strip()
-    if env:
-        return env == "1"
-    return str(postavke().get("ukljuceno") or "").strip() == "1"
+    """Toni 15.12.2026.: provjera prikolice pri izlasku UGAŠENA — postavka „ukljuceno" u bazi
+    se više ne gleda; uključuje se SAMO izričito env WHATSAPP_ODLAZAK_ON=1."""
+    return os.getenv("WHATSAPP_ODLAZAK_ON", "").strip() == "1"
 
 
 def _poziv_ukljucen():
