@@ -175,7 +175,20 @@ def _scena():
     return db, k, stari, novi, p
 
 
-def test_sinkronizacija_sprema_kandidate_i_popis_ih_vraca():
+def test_pogadjanje_vozila_se_ne_pokazuje_skladistarima():
+    """Toni 15.12.2026.: prijedlog „moguće je ugrađeno na GB…" je ugašen — ni kandidata ni teksta."""
+    db, k, stari, novi, p = _scena()
+    ZP.sinkroniziraj(db)
+    pr = db.query(NeizdanoPrijedlog).one()
+    assert pr.vrsta != "nalog" and not pr.kandidati
+    assert "Mogući nalog" not in pr.tekst and "Possible order" not in (pr.tekst_en or "")
+    izlaz = ZP.popis(stanje="ceka", vrsta="", pouzdanost="", limit=50, _=k, db=db)["stavke"][0]
+    assert izlaz["kandidati"] == []
+
+
+def test_sinkronizacija_sprema_kandidate_kad_je_pogadjanje_ukljuceno(monkeypatch):
+    from app import neizdano_prijedlozi
+    monkeypatch.setattr(neizdano_prijedlozi, "PRIJEDLOG_VOZILA", True)
     db, k, stari, novi, p = _scena()
     ZP.sinkroniziraj(db)
     pr = db.query(NeizdanoPrijedlog).one()

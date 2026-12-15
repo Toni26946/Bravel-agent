@@ -25,9 +25,7 @@ function Kartica({ s, onGotovo, t, jezik }) {
   const [napomena, setNapomena] = useState('')
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
-  const [odabran, setOdabran] = useState(null)   // kandidat „na koje je vozilo otišlo" čeka potvrdu
   const tekst = jezik === 'hr' ? s.tekst : (s.tekst_en || s.tekst)
-  const kandidati = s.vrsta === 'nalog' ? [] : (s.kandidati || [])
 
   const posalji = async (poziv) => {
     setRadi(true); setGreska('')
@@ -51,35 +49,6 @@ function Kartica({ s, onGotovo, t, jezik }) {
         <div>{tekst}</div>
       </div>
       {greska && <div className="greska" style={{ marginBottom: 6 }}>{greska}</div>}
-      {kandidati.length > 0 && !uredi && (
-        <div style={{ margin: '4px 0 8px' }}>
-          <div className="meta">{t('ZaPotvrdu.mozdaVozilo')}</div>
-          <div className="btn-red" style={{ gap: 6, flexWrap: 'wrap' }}>
-            {kandidati.map((k) => (
-              <button key={k.nalog_id} className={'btn mali' + (odabran?.nalog_id === k.nalog_id ? '' : ' sekund')} disabled={radi}
-                title={jezik === 'hr' ? k.razlog_hr : (k.razlog_en || k.razlog_hr)}
-                onClick={() => setOdabran(odabran?.nalog_id === k.nalog_id ? null : k)}>
-                🔧 GB {k.gb} · {k.nalog_broj}
-              </button>
-            ))}
-          </div>
-          {odabran && (
-            <div className="karta" role="status" style={{ padding: '8px 10px', margin: '6px 0 0' }}>
-              <div className="meta">{jezik === 'hr' ? odabran.razlog_hr : (odabran.razlog_en || odabran.razlog_hr)}</div>
-              <div style={{ fontWeight: 600, margin: '4px 0' }}>
-                {t('ZaPotvrdu.razduziPitanje', { kol: broj(s.neizdano), jed: s.jedinica || '', gb: odabran.gb, nalog: odabran.nalog_broj })}
-              </div>
-              <div className="btn-red" style={{ gap: 8 }}>
-                <button className="btn" disabled={radi}
-                  onClick={() => posalji(() => api.zaPotvrduIspravi(s.id, { vrsta: 'nalog', gb: odabran.gb, nalog_id: odabran.nalog_id }))}>
-                  🔧 {t('ZaPotvrdu.razduziDa')}
-                </button>
-                <button className="btn sekund" disabled={radi} onClick={() => setOdabran(null)}>{t('ZaPotvrdu.odustani')}</button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
       {!uredi ? (
         <div className="btn-red" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button className="btn" disabled={radi} onClick={() => posalji(() => api.zaPotvrduPotvrdi(s.id))}>

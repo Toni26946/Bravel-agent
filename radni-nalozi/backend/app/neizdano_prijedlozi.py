@@ -69,6 +69,13 @@ def _eur(x: float) -> str:
     return f"{x:,.0f}".replace(",", ".")
 
 
+# Pogađanje „na koje je vozilo dio otišao" se NE pokazuje skladištarima (Toni 15.12.2026.): na
+# povijesnim primkama s poznatim vozilom točnost se nije dala potvrditi (1 pogodak od 9). Račun
+# (neizdano_vozilo) ostaje za mjerenje na suho; dok je ovo False, kartice nemaju ni tekst
+# „Mogući nalog" ni gumb vozila.
+PRIJEDLOG_VOZILA = False
+
+
 def predlozi(redovi: list[dict], primke: dict[int, dict], nalozi_po_gb: dict[str, list[dict]],
              pravila: dict[int, dict] | None = None, parametri: Parametri | None = None,
              vozilo: dict | None = None) -> list[dict]:
@@ -327,7 +334,7 @@ def izgradi_s_redovima(db, danas: date | None = None, stanje=True) -> tuple[list
     danas_ = danas or date.today()
     datumi = [r["datum"] for r in rez["redovi"] if r.get("datum")]
     vozilo = None
-    if datumi:
+    if PRIJEDLOG_VOZILA and datumi:
         # nalog je mogao biti otvoren i dugo prije dolaska dijela (vozilo već stoji u radioni)
         od = date.fromisoformat(min(datumi)) - timedelta(days=45)
         vozilo = {"nalozi": neizdano_vozilo.ucitaj(db, danas_, od), "danas": danas_}
