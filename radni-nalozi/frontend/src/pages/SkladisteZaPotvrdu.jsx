@@ -54,6 +54,11 @@ function Kartica({ s, onGotovo, t, jezik }) {
           <button className="btn" disabled={radi} onClick={() => posalji(() => api.zaPotvrduPotvrdi(s.id))}>
             ✅ {s.vrsta === 'nalog' ? t('ZaPotvrdu.potvrdiNalog') : t('ZaPotvrdu.dobro')}
           </button>
+          {s.vrsta !== 'polica' && (
+            <button className="btn sekund" disabled={radi} onClick={() => posalji(() => api.zaPotvrduIspravi(s.id, { vrsta: 'polica' }))}>
+              📦 {t('ZaPotvrdu.naPoliciJe')}
+            </button>
+          )}
           <button className="btn sekund" disabled={radi} onClick={() => setUredi(true)}>✏️ {t('ZaPotvrdu.ispravi')}</button>
         </div>
       ) : (

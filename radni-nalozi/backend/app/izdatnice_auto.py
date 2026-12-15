@@ -172,10 +172,16 @@ def nalog_za_gb(db, gb: str) -> Nalog | None:
     return (otvoreni or red or [None])[0]
 
 
-def razduzi_na_nalog(db, p: Primka, idx: int, gb: str, kol: float, korisnik: Korisnik) -> Izdatnica:
+def razduzi_na_nalog(db, p: Primka, idx: int, gb: str, kol: float, korisnik: Korisnik,
+                     nalog_id: int | None = None) -> Izdatnica:
     """„Razduži" s pregleda skladišta: dio na vozilo GB → izdatnica na nalogu tog GB-a
-    + razduženje na primki (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište)."""
+    + razduženje na primki (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište).
+    `nalog_id`: točno taj nalog (prijedlog „na koje je vozilo otišlo", 15.12.2026.) — mora biti nalog tog GB-a."""
     nalog = nalog_za_gb(db, gb)
+    if nalog_id:
+        zadan = db.get(Nalog, nalog_id)
+        if zadan is not None and zadan.vozilo and gb_kljuc(zadan.vozilo.gb) == gb_kljuc(gb):
+            nalog = zadan
     if nalog is None:
         raise ValueError(f"GB {gb} nema radni nalog — otvori nalog pa razduži (dio mora ići u Apross).")
     stavke = copy.deepcopy(list(p.stavke or []))

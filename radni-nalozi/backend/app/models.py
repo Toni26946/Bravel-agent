@@ -1497,6 +1497,8 @@ class NeizdanoPrijedlog(Base):
     tekst: Mapped[str] = mapped_column(Text)
     tekst_en: Mapped[str | None] = mapped_column(Text, nullable=True)
     raspored: Mapped[str | None] = mapped_column(Text, nullable=True)   # JSON [{gb, kolicina, nalog_id, nalog_broj}]
+    # Kandidati „na koje je vozilo / nalog otišlo" (15.12.2026.), JSON [{gb, nalog_id, nalog_broj, bodovi, razlog_hr, razlog_en}]
+    kandidati: Mapped[str | None] = mapped_column(Text, nullable=True)
     stanje: Mapped[str] = mapped_column(String(20), default="ceka", index=True)   # ceka | potvrdjeno | ispravljeno
     odluka_vrsta: Mapped[str | None] = mapped_column(String(20), nullable=True)   # što je osoba odlučila
     odluka_gb: Mapped[str | None] = mapped_column(String(40), nullable=True)
