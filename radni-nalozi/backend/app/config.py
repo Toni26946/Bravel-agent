@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # 16.11.2026. Toni: sakrij i Nikolu, Lauru (ured, samo skladište) i TEST mehaničara.
     # 06.12.2026.: + Darko (Tonijev stric, samo portal kao Velimir) i račun noćnog testa.
     evidencija_bez: str = "toni,velimir.jendris,darko.jendris,nikola.jendris,kraljicek.laura,test.meh.tok,nocni-test"
+    # Radnici koji tek POČINJU raditi: „ime:YYYY-MM-DD" (korisničko ime ili dio imena), zarezom.
+    # U evidenciji se ne prikazuju u mjesecima PRIJE datuma početka (osim ako već imaju upisane sate).
+    # 15.12.2026. Toni (#865): Anamarija skrivena do 10.01.2027. (tada mijenja Akshaya u skladištu).
+    evidencija_od: str = "anamarija:2027-01-10"
     # Imenik telefona — ČITANJE iz Flota OS-a (GET /api/imenik, zaglavlje X-Imenik-Kljuc).
     # Isti fly secret IMENIK_KLJUC i na Floti. Prazno = imenik prikazuje poruku „nije povezan".
     imenik_kljuc: str = ""               # IMENIK_KLJUC — fly secret
