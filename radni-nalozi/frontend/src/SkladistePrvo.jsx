@@ -7,6 +7,7 @@ import { useT } from './i18n'
 // „Za izdati na vozilo"; na popisu za narudžbu ostaje samo razlika. Mehaničar ovo ne vidi.
 
 const broj = (x) => (x == null ? '—' : String(Math.round(x * 100) / 100).replace('.', ','))
+const cij = (x) => Number(x).toFixed(2).replace('.', ',')   // cijena uvijek na dvije decimale (15,70 €)
 const ZELENA = 'var(--zelena, #047857)'
 const NARANCASTA = 'var(--narancasta, #b45309)'
 
@@ -47,7 +48,7 @@ export default function SkladistePrvo({ n, onGotovo, naGresku }) {
         <b style={{ color: ZELENA }}>{t('Tok.naStanju', { n: broj(info.slobodno), jmj })}</b>
         {police ? <span className="meta"> · {t('Tok.polica', { p: police })}</span> : null}
       </div>
-      {info.cijena != null ? <div className="meta">{t('Tok.cijena', { c: broj(info.cijena), jmj })}</div> : null}
+      {info.cijena != null ? <div className="meta">{t('Tok.cijena', { c: cij(info.cijena), jmj })}</div> : null}
       <button className="btn mali" style={{ marginTop: 6 }} disabled={radi} onClick={izdaj}>
         {radi ? '…' : info.naruciti > 0 ? t('Tok.btnIzdajNaruci', { a: broj(info.sa_skladista), b: broj(info.naruciti) }) : t('Tok.btnIzdaj', { n: broj(info.sa_skladista) })}
       </button>

@@ -7,6 +7,7 @@ import { useT } from './i18n'
 // Mehaničaru server ne šalje ni stanje ni cijenu.
 
 const broj = (x) => (x == null ? '—' : String(Math.round(x * 100) / 100).replace('.', ','))
+const cij = (x) => Number(x).toFixed(2).replace('.', ',')   // cijena uvijek na dvije decimale (15,70 €)
 const ZELENA = 'var(--zelena, #047857)'
 const NARANCASTA = 'var(--narancasta, #b45309)'
 
@@ -45,7 +46,7 @@ export default function ProvjeraDijela({ info, jmj = 'kom', imaSliku = false, ka
       {samoSlika ? null : stanje}
       {!samoSlika && info.artikl_naziv ? <div className="meta">{t('Tok.artikl', { n: info.artikl_naziv })}{info.sifra ? ` · ${info.sifra}` : ''}</div> : null}
       {!samoSlika && info.sa_skladista > 0 && info.naruciti > 0 ? <div className="meta">{t('Tok.samoRazlika', { n: broj(info.naruciti), jmj })}</div> : null}
-      {info.cijena != null ? <div className="meta">{t('Tok.cijena', { c: broj(info.cijena), jmj })}</div> : null}
+      {info.cijena != null ? <div className="meta">{t('Tok.cijena', { c: cij(info.cijena), jmj })}</div> : null}
       {info.slika_obavezna
         ? (imaSliku
           ? <div style={{ color: ZELENA }}>{t('Tok.slikaOk')}</div>
