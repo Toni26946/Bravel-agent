@@ -179,3 +179,38 @@ class TestHakCentar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestSluzbeneCijene(unittest.TestCase):
+    """cijene_postaja: cijena je ili službena cijena TE postaje ili None — nikad prenesena s lanca/zemlje (15.12.2026.)."""
+
+    def _podaci(self):
+        return {
+            "obvezniks": [{"id": 1, "naziv": "Coral Croatia d.o.o."}],
+            "gorivos": [{"id": 10, "vrsta_goriva_id": 7}, {"id": 11, "vrsta_goriva_id": 7}, {"id": 12, "vrsta_goriva_id": 2}],
+            "postajas": [
+                # lat/long u izvoru ZAMIJENJENI (long = geografska širina)
+                {"naziv": "Shell Kanfanar", "mjesto": "Kanfanar", "obveznik_id": 1, "lat": "13.9", "long": "45.1",
+                 "cjenici": [{"gorivo_id": 10, "cijena": 2.058}, {"gorivo_id": 11, "cijena": 1.428}, {"gorivo_id": 12, "cijena": 1.419}]},
+                {"naziv": "Neka druga pumpa", "mjesto": "X", "obveznik_id": 1, "lat": "13.9", "long": "45.1", "cjenici": []},
+            ],
+        }
+
+    def test_hr_najnizi_dizel_i_zamjena_koordinata(self):
+        import cijene_postaja as cp
+        l = cp._hr_parsiraj(self._podaci())
+        self.assertEqual(len(l), 2)                                   # obje su Coral operator → Shell lanac
+        k = next(t for t in l if t["naziv"] == "Shell Kanfanar")
+        self.assertAlmostEqual(k["lat"], 45.1)
+        self.assertAlmostEqual(k["lon"], 13.9)
+        self.assertEqual(k["cijene"]["dizel"], 1.428)                 # obični, ne premium 2,058
+        self.assertEqual(k["cijene"]["eurosuper95"], 1.419)
+
+    def test_strana_postaja_bez_kesa_nema_cijenu(self):
+        import cijene_postaja as cp
+        t = {"lat": 48.4006, "lon": 13.4260, "zemlja": "AT"}
+        self.assertIsNone(cp.cijena_iz_kesa(t))                        # nikad HR/stara cijena za Shell Suben
+
+    def test_slovenija_nema_izvor(self):
+        import cijene_postaja as cp
+        self.assertIsNone(cp.cijena_iz_kesa({"lat": 46.0, "lon": 14.5, "zemlja": "SI"}))
