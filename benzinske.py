@@ -757,16 +757,18 @@ def _ucitaj_snimku():
 
 
 def postaje_cache():
-    """Zadnje dohvacene postaje iz kesa (bez mreznog poziva); lanci kojih u kesu nema (Overpass pao)
-    dopunjeni iz staticne snimke da padajuci izbornik na karti nikad ne ostane prazan."""
+    """Zadnje dohvacene postaje iz kesa (bez mreznog poziva). Uz njih se dodaju postaje IZVAN HR iz staticne snimke
+    (OSM 15.12.2026.; Overpass je cesto nedostupan) koje nisu na <=200 m od zive tocke — za HR vrijede zive/sluzbene tocke."""
     zive = _postaje_cache["data"] or {}
     snimka = _ucitaj_snimku()
     if not snimka:
         return zive
-    out = {k: list(v) for k, v in snimka.items()}
-    for k, v in zive.items():
-        if v and (len(v) >= len(out.get(k, [])) or k not in out):
-            out[k] = v                                   # ziva kesa je bolja samo ako je barem jednako potpuna
+    out = {k: list(v) for k, v in zive.items()}
+    for k, lista in snimka.items():
+        ima = out.setdefault(k, [])
+        for t in lista:
+            if not any(abs(t["lat"] - z["lat"]) < 0.002 and abs(t["lon"] - z["lon"]) < 0.003 for z in ima if z.get("lat") is not None):
+                ima.append(t)
     return out
 
 
