@@ -16,6 +16,7 @@ import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import MichelinOznaka from '../MichelinOznaka'
 import PredlozeniDijelovi from '../PredlozeniDijelovi'
+import ProvjeraDijela from '../ProvjeraDijela'
 import ServisInterval from '../ServisInterval'
 
 // Dozvoljeni sljedeći statusi po ulozi i trenutnom statusu.
@@ -221,7 +222,7 @@ export default function NalogDetalj() {
       <SlikeVozilaBlok nalog={n} korisnik={korisnik} ucitaj={ucitaj} naGresku={setGreska} />
 
       {/* Dijelovi za naručiti → kartica „Narudžbe" (skladištar) */}
-      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
+      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured={jeUrednik} />
 
       {/* Utrošeni dijelovi (izdatnice) → vozilo / trošak po vozilu */}
       <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} />
@@ -970,7 +971,9 @@ function SlikeVozilaBlok({ nalog, korisnik, ucitaj, naGresku }) {
   )
 }
 
-function NarudzbeBlok({ nalogId, gb, naGresku }) {
+// `ured` (voditelj/poslovođa): tok dijelova 15.12.2026. — skladište prvo + obavezna slika skupog
+// dijela. Mehaničar (ured = false) vidi i radi isto kao dosad.
+function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const { t } = useT()
   const [lista, setLista] = useState(null)
   const [naziv, setNaziv] = useState('')
@@ -983,9 +986,29 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
   const [slanjeSlike, setSlanjeSlike] = useState(false)
   const [editorRed, setEditorRed] = useState([])   // poslikane fotke koje čekaju označavanje
   const fileRef = useRef(null)
+  const [info, setInfo] = useState(null)            // provjera skladišta/cijene/slike (samo ured)
+  const [provjeravam, setProvjeravam] = useState(false)
+  const [poruka, setPoruka] = useState('')
+  const provjeraBr = useRef(0)
 
   const ucitaj = () => api.narudzbeNaloga(nalogId).then(setLista).catch((e) => naGresku(e.message))
   useEffect(() => { ucitaj() }, [nalogId])
+
+  // Čim je upisan kataloški broj (ili naziv) — provjeri skladište, cijenu i treba li slika.
+  useEffect(() => {
+    if (!ured) return undefined
+    const kat = kataloski.trim(); const nz = naziv.trim()
+    const br = ++provjeraBr.current
+    if (kat.length < 3 && nz.length < 3) { setInfo(null); setProvjeravam(false); return undefined }
+    setProvjeravam(true)
+    const tm = setTimeout(() => {
+      api.stanjeDijela({ kataloski: kat, naziv: nz, kolicina: Number(kol) > 0 ? Number(kol) : 1, nalog_id: nalogId })
+        .then((r) => { if (br === provjeraBr.current) setInfo(r) })
+        .catch(() => { if (br === provjeraBr.current) setInfo(null) })
+        .finally(() => { if (br === provjeraBr.current) setProvjeravam(false) })
+    }, 500)
+    return () => clearTimeout(tm)
+  }, [ured, kataloski, naziv, kol, nalogId])
 
   // Nakon slikanja NE šaljemo odmah — prvo otvorimo editor da korisnik zaokruži što je slikao.
   const dodajSliku = (e) => {
@@ -1006,18 +1029,26 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
   const editorPreskoci = () => setEditorRed((red) => red.slice(1))
   const makniSliku = (i) => setFotke((p) => p.filter((_, j) => j !== i))
 
-  const dodaj = async () => {
+  // saSkl = koliko komada izdati sa skladišta (ima ga na stanju); ostatak ide na popis za narudžbu.
+  const dodaj = async (saSkl = 0) => {
     const nz = naziv.trim()
     const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     // Naziv nije obavezan — ali mora postojati bar nešto (naziv/kataloški/napomena/slika).
     if (!nz && !kataloski.trim() && !napomena.trim() && fotke.length === 0)
       return naGresku(t('NalogDetalj.upisiBarem'))
-    setRadi(true)
+    if (ured && info && info.slika_obavezna && fotke.length === 0) return naGresku(t('Tok.dodajSliku'))
+    setRadi(true); setPoruka('')
     try {
-      await api.dodajNarudzbu(nalogId, { naziv: nz, kataloski: kataloski.trim() || null, kolicina: k, jmj: jmj.trim() || 'kom', napomena: napomena.trim() || null, fotografije: fotke })
-      setNaziv(''); setKataloski(''); setKol('1'); setJmj('kom'); setNapomena(''); setFotke([]); ucitaj()
+      const tijelo = { naziv: nz, kataloski: kataloski.trim() || null, kolicina: k, jmj: jmj.trim() || 'kom', napomena: napomena.trim() || null, fotografije: fotke }
+      if (ured) { tijelo.sifra = (info && info.sifra) || null; tijelo.sa_skladista = saSkl > 0 ? Math.min(saSkl, k) : null }
+      await api.dodajNarudzbu(nalogId, tijelo)
+      if (saSkl > 0) setPoruka(t('Tok.upisanoIzdati', { n: `${String(Math.min(saSkl, k)).replace('.', ',')} ${jmj.trim() || 'kom'}` }))
+      setNaziv(''); setKataloski(''); setKol('1'); setJmj('kom'); setNapomena(''); setFotke([]); setInfo(null); ucitaj()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
+  // Ima ga na stanju (i još nije upisan za izdati na ovom nalogu) → nudi se izdavanje sa skladišta.
+  const mozeSaSkladista = ured && info && info.sa_skladista > 0 && !provjeravam
+  const brTxt = (x) => String(Math.round(x * 100) / 100).replace('.', ',')
   // ↶ Poništi (WhatsApp #377): brisanje s odgodom.
   const pon = usePonisti()
   const vidljivo = lista && lista.filter((x) => !pon.skriveni.has('nar:' + x.id))
@@ -1043,6 +1074,9 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
           <div style={{ width: 70 }}><label className="meta">{t('NalogDetalj.jmj')}</label><input value={jmj} onChange={(e) => setJmj(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
         </div>
         <input value={napomena} placeholder={t('NalogDetalj.phNapomena')} onChange={(e) => setNapomena(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8 }} />
+        {ured && provjeravam && !info && <div className="meta" style={{ marginTop: 8 }}>{t('Tok.provjeravam')}</div>}
+        {ured && info && <ProvjeraDijela info={info} jmj={jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={kataloski} />}
+        {poruka && <div className="meta" style={{ color: 'var(--zelena, #047857)', marginTop: 6 }}>✓ {poruka}</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
           <button className="btn mali" type="button" disabled={slanjeSlike} onClick={() => fileRef.current && fileRef.current.click()}>{slanjeSlike ? t('common.ucitavam') : t('NalogDetalj.poslikajDio')}</button>
@@ -1052,7 +1086,16 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
               <span onClick={() => makniSliku(i)} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 18, height: 18, fontSize: 12, lineHeight: '18px', textAlign: 'center', cursor: 'pointer' }}>×</span>
             </span>
           ))}
-          <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={dodaj}>{t('NalogDetalj.dodajUNarudzbe')}</button>
+          {mozeSaSkladista ? (
+            <>
+              <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj(info.sa_skladista)}>
+                {info.naruciti > 0 ? t('Tok.btnIzdajNaruci', { a: brTxt(info.sa_skladista), b: brTxt(info.naruciti) }) : t('Tok.btnIzdaj', { n: brTxt(info.sa_skladista) })}
+              </button>
+              <button className="btn sekund mali" disabled={radi} onClick={() => dodaj(0)}>{t('Tok.btnIpakNaruci')}</button>
+            </>
+          ) : (
+            <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj(0)}>{t('NalogDetalj.dodajUNarudzbe')}</button>
+          )}
         </div>
 
         {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaNarudzbi')}</p> : (
@@ -1074,7 +1117,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku }) {
                   </td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap', verticalAlign: 'top' }}>{i.kolicina} {i.jmj}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', verticalAlign: 'top' }} />
-                  <td style={{ padding: '4px 6px', textAlign: 'right' }}>{i.status === 'trazeno' ? <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span> : null}</td>
+                  <td style={{ padding: '4px 6px', textAlign: 'right' }}>{i.status === 'trazeno' || i.status === 'za_izdati' ? <span className="x" style={{ cursor: 'pointer' }} onClick={() => obrisi(i.id)}>×</span> : null}</td>
                 </tr>
               ))}
             </tbody>

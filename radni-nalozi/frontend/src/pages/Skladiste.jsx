@@ -7,6 +7,7 @@ import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
+import DijeloviPoVozilu from '../DijeloviPoVozilu'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 import { MobFilteri } from '../mobilno'
 
@@ -152,6 +153,9 @@ const NAR_ST = {
   naruceno: { t: 'Skladiste.stNaruceno', c: '#1d4ed8', b: '#e5edff' },
   djelomicno: { t: 'Skladiste.stDjelomicno', c: '#7c3aed', b: '#efe7ff' },
   stiglo: { t: 'Skladiste.stStiglo', c: '#047857', b: '#dcfce7' },
+  // Tok dijelova (15.12.2026.): dio je na stanju → čeka izdavanje sa skladišta → izdano
+  za_izdati: { t: 'Faza.za_izdati', c: '#0e7490', b: '#e0f7fa' },
+  izdano: { t: 'Faza.izdano', c: '#047857', b: '#dcfce7' },
 }
 // Tekst s jednim podebljanim dijelom: u prijevodu je mjesto označeno varijablom
 // koja se zamjenjuje oznakom \u0001, a ovdje se na tom mjestu ubacuje <b>.
@@ -569,12 +573,22 @@ export function SkladisteNarudzbe() {
     setGreska('')
     try { await api.dioStigao(zid); setDijelovi((p) => p.filter((o) => o.zadatak_id !== zid)); ucitaj() } catch (e) { setGreska(e.message) }
   }
+  // Tok dijelova: dio je na stanju → skladištar jednim klikom potvrdi izdavanje (izdatnica na nalogu).
+  const [izdajem, setIzdajem] = useState(null)
+  const izdaj = async (n) => {
+    setGreska(''); setPoruka(''); setIzdajem(n.id)
+    try {
+      await api.izdajNarudzbu(n.id)
+      setPoruka(t('Tok.izdanoPoruka', { n: `${broj(n.kolicina)} ${n.jmj} ${n.naziv || n.kataloski || ''}`.trim(), gb: n.vozilo_gb || '—' }))
+      ucitaj()
+    } catch (e) { setGreska(e.message) } finally { setIzdajem(null) }
+  }
 
   // Tri stupca (Toni 03.12.2026.): za naručiti · naručeno · stiglo. Najstariji traženi gore;
   // u „Stiglo" gore dijelovi koji još nisu ugrađeni, ugrađeni/u Aprossu skupljeni dolje.
   const qn = norm(q.trim())
   const svi = (data || [])
-    .filter((n) => !qn || norm([n.vozilo_gb, n.naziv, n.kataloski, n.broj_naloga, n.napomena, n.trazio].join(' ')).includes(qn))
+    .filter((n) => !qn || norm([n.vozilo_gb, n.naziv, n.kataloski, n.broj_naloga, n.napomena, n.trazio, n.sasija, n.vozilo_naziv].join(' ')).includes(qn))
   const poTrazenju = (a, b) => (a.trazeno || '').localeCompare(b.trazeno || '')
   const zaNaruciti = svi.filter((n) => n.status === 'trazeno').sort(poTrazenju)
   // Naručeno + djelomično stiglo; zakašnjeli (prošao rok) gore.
@@ -587,7 +601,10 @@ export function SkladisteNarudzbe() {
     stiglo: (n) => n.status === 'stiglo',
     kasni: (n) => !!n.kasni_dana,
     skladiste: (n) => n.za_skladiste,
+    za_izdati: (n) => n.status === 'za_izdati',
   }
+  const zaIzdati = svi.filter((n) => n.status === 'za_izdati').sort(poTrazenju)
+  const izdano = svi.filter((n) => n.status === 'izdano').sort((a, b) => (b.ugradjeno_kad || '').localeCompare(a.ugradjeno_kad || ''))
   const stiglo = svi.filter((n) => n.status === 'stiglo').sort((a, b) => (b.stiglo || '').localeCompare(a.stiglo || ''))
   const gotovo = (n) => n.faza === 'ugradjeno' || n.faza === 'apross'
   const stigloCeka = stiglo.filter((n) => !gotovo(n))
@@ -595,17 +612,25 @@ export function SkladisteNarudzbe() {
 
   const kartica = (n) => {
     const st = NAR_ST[n.status] || NAR_ST.trazeno
-    const dana = n.status === 'trazeno' ? danaOd(n.trazeno) : n.status === 'naruceno' ? danaOd(n.naruceno || n.trazeno) : null
+    const dana = (n.status === 'trazeno' || n.status === 'za_izdati') ? danaOd(n.trazeno) : n.status === 'naruceno' ? danaOd(n.naruceno || n.trazeno) : null
+    const skl = n.status === 'za_izdati' || n.status === 'izdano'   // ide sa skladišta, ne naručuje se
     return (
       <div key={n.id} className="karta" style={{ borderLeft: `4px solid ${n.kasni_dana ? 'var(--crveno, #c00)' : st.c}` }}>
         <div>{n.za_skladiste
           ? <strong>📦 {t('Skladiste.skladiste')}</strong>
           : <><strong>🚚 GB {n.vozilo_gb || '—'}</strong><ZadnjiVozac gb={n.vozilo_gb} /></>}
           {n.broj_naloga ? <span className="meta"> · {n.broj_naloga}</span> : ''}</div>
+        {!n.za_skladiste && (n.sasija || n.vozilo_naziv) && (
+          <div className="meta" style={{ marginTop: 1 }}>
+            {n.vozilo_naziv || ''}{n.vozilo_naziv && n.sasija ? ' · ' : ''}
+            {n.sasija ? <>{t('Tok.sasija')}: <b style={{ userSelect: 'all', letterSpacing: '.02em' }}>{n.sasija}</b></> : null}
+          </div>
+        )}
         <div style={{ marginTop: 2 }}>
           <strong>{broj(n.kolicina)} {n.jmj}</strong> · {n.naziv || t('Skladiste.bezNaziva')}
-          {n.kataloski ? <span className="meta"> · {n.kataloski}</span> : ''}
+          {n.kataloski ? <> · <b style={{ userSelect: 'all' }}>{n.kataloski}</b></> : ''}
         </div>
+        {skl && <div className="bn-znacka" style={{ color: st.c, background: st.b }}>{t(st.t)}</div>}
         {n.status === 'djelomicno' && (
           <div className="bn-znacka" style={{ color: NAR_ST.djelomicno.c, background: NAR_ST.djelomicno.b }}>
             {t('Skladiste.djelomicnoStiglo', { s: broj(n.kolicina_stiglo || 0), u: broj(n.kolicina) })}
@@ -642,14 +667,16 @@ export function SkladisteNarudzbe() {
             {n.fotografije.map((f, j) => (<a key={j} href={medijUrl(f)} target="_blank" rel="noreferrer"><img src={medijUrl(f)} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--line,#ddd)' }} /></a>))}
           </div>
         )}
-        {n.status === 'stiglo' && <FazaDijela n={n} />}
+        {(n.status === 'stiglo' || n.status === 'izdano') && <FazaDijela n={n} />}
         {narucujem === n.id && <NarucenoForma n={n} onOdustani={() => setNarucujem(null)} onSpremljeno={() => { setNarucujem(null); ucitaj() }} />}
         <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+          {n.status === 'za_izdati' && <button className="btn mali" disabled={izdajem === n.id} onClick={() => izdaj(n)}>{izdajem === n.id ? '…' : t('Tok.btnIzdano')}</button>}
+          {n.status === 'za_izdati' && <button className="btn sekund mali" disabled={izdajem === n.id} onClick={() => postavi(n.id, 'trazeno')}>{t('Tok.btnNemaNaPolici')}</button>}
           {n.status === 'trazeno' && narucujem !== n.id && <button className="btn mali" onClick={() => setNarucujem(n.id)}>{t('Skladiste.btnNaruceno')}</button>}
           {n.status === 'naruceno' && narucujem !== n.id && <button className="btn sekund mali" onClick={() => setNarucujem(n.id)}>{n.rok ? t('Skladiste.btnRok') : t('Skladiste.btnDodajRok')}</button>}
-          {n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
+          {!skl && n.status !== 'stiglo' && <button className="btn mali" onClick={() => postavi(n.id, 'stiglo')}>{t('Skladiste.btnStiglo')}</button>}
           {n.status === 'stiglo' && n.zadatak_ceka && <button className="btn mali" title={t('Skladiste.dioStigaoTitle')} onClick={() => dioStigao(n.zadatak_id)}>{t('Skladiste.btnVratiPosao')}</button>}
-          {n.status !== 'trazeno' && !gotovo(n) && <button className="btn sekund mali" onClick={() => postavi(n.id, 'trazeno')}>{t('Skladiste.btnVrati')}</button>}
+          {!skl && n.status !== 'trazeno' && !gotovo(n) && <button className="btn sekund mali" onClick={() => postavi(n.id, 'trazeno')}>{t('Skladiste.btnVrati')}</button>}
         </div>
       </div>
     )
@@ -709,9 +736,11 @@ export function SkladisteNarudzbe() {
         <MobFilteri aktivno={filter !== 'ploca'} sazetak={{
           ploca: t('Skladiste.fPloca'), naruceno: t('Skladiste.stNaruceno'), djelomicno: t('Skladiste.stDjelomicno'),
           stiglo: t('Skladiste.stStiglo'), kasni: t('Skladiste.fKasni'), skladiste: t('Skladiste.skladiste'),
+          za_izdati: t('Tok.fZaIzdati'),
         }[filter] || ''}>
         <div className="bn-filtri">
           <Cip akt={filter === 'ploca'} onClick={() => setFilter('ploca')}>{t('Skladiste.fPloca')}</Cip>
+          {zaIzdati.length > 0 && <Cip akt={filter === 'za_izdati'} onClick={() => setFilter('za_izdati')}>{t('Tok.fZaIzdati')} ({zaIzdati.length})</Cip>}
           <Cip akt={filter === 'naruceno'} onClick={() => setFilter('naruceno')}>{t('Skladiste.stNaruceno')} ({svi.filter(FILTRI.naruceno).length})</Cip>
           <Cip akt={filter === 'djelomicno'} onClick={() => setFilter('djelomicno')}>◐ {t('Skladiste.stDjelomicno')} ({svi.filter(FILTRI.djelomicno).length})</Cip>
           <Cip akt={filter === 'stiglo'} onClick={() => setFilter('stiglo')}>{t('Skladiste.stStiglo')} ({stiglo.length})</Cip>
@@ -729,6 +758,14 @@ export function SkladisteNarudzbe() {
           })()}
         </div>
       ) : (
+        <>
+        {zaIzdati.length > 0 && (
+          <section className="nabava-stupac tok-za-izdati" style={{ borderTop: `4px solid ${NAR_ST.za_izdati.c}`, marginBottom: 12 }}>
+            <h3>{t('Tok.zaIzdatiNaslov', { n: zaIzdati.length })}</h3>
+            <p className="meta" style={{ margin: '0 2px 6px' }}>{t('Tok.zaIzdatiOpis')}</p>
+            <div className="bn-popis">{zaIzdati.map(kartica)}</div>
+          </section>
+        )}
         <div className="nabava-stupci">
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.trazeno.c}` }}>
             <h3>{t('Skladiste.fZaNaruciti', { n: zaNaruciti.length + cekaju.length })}</h3>
@@ -742,17 +779,18 @@ export function SkladisteNarudzbe() {
           </section>
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.stiglo.c}` }}>
             <h3>{t('Skladiste.fStiglo', { n: stiglo.length })}</h3>
-            {stigloCeka.length ? stigloCeka.map(kartica) : (stigloGotovo.length ? null : prazno)}
-            {stigloGotovo.length > 0 && (
+            {stigloCeka.length ? stigloCeka.map(kartica) : (stigloGotovo.length + izdano.length ? null : prazno)}
+            {stigloGotovo.length + izdano.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <button type="button" className="btn sekund mali" onClick={() => setVidiGotovo(!vidiGotovo)}>
-                  {vidiGotovo ? '▾' : '▸'} {t('Skladiste.kolUgradjeno', { n: stigloGotovo.length })}
+                  {vidiGotovo ? '▾' : '▸'} {t('Skladiste.kolUgradjeno', { n: stigloGotovo.length + izdano.length })}
                 </button>
-                {vidiGotovo && stigloGotovo.map(kartica)}
+                {vidiGotovo && [...izdano, ...stigloGotovo].map(kartica)}
               </div>
             )}
           </section>
         </div>
+        </>
       )}
     </Layout>
   )
@@ -796,11 +834,13 @@ export function SkladisteIzdatnice() {
   const [q, setQ] = useState(spremljeno.q || '')
   const [samoNeposlane, setSamoNeposlane] = useState(!!spremljeno.samoNeposlane)
   const [otv, setOtv] = useState(spremljeno.otv || {})
+  // Pogled: po nalogu (dosadašnji) | po vozilu | po kataloškom broju (tok dijelova 15.12.2026.)
+  const [pogled, setPogled] = useState(spremljeno.pogled || 'nalog')
   useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)) }, [])
   // Filtri i otvoreni nalozi se pamte dok je kartica otvorena (povratak s naloga = isti prikaz).
   useEffect(() => {
-    try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv })) } catch { /* nema spremišta */ }
-  }, [q, samoNeposlane, otv])
+    try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv, pogled })) } catch { /* nema spremišta */ }
+  }, [q, samoNeposlane, otv, pogled])
   // Kad se popis učita, vrati se na mjesto gdje je bio (samo jednom, pa zaboravi položaj).
   const vracen = useRef(false)
   useEffect(() => {
@@ -828,6 +868,12 @@ export function SkladisteIzdatnice() {
     <Layout naslov={t('skl.izdatniceTab')}>
       {greska && <div className="greska">{greska}</div>}
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Skladiste.izdatniceOpis')}</p>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+        <Cip akt={pogled === 'nalog'} onClick={() => setPogled('nalog')}>{t('Tok.poNalogu')}</Cip>
+        <Cip akt={pogled === 'vozilo'} onClick={() => setPogled('vozilo')}>{t('Tok.poVozilu')}</Cip>
+        <Cip akt={pogled === 'kat'} onClick={() => setPogled('kat')}>{t('Tok.poKataloskom')}</Cip>
+      </div>
+      {pogled !== 'nalog' ? <DijeloviPoVozilu nacin={pogled} vidiNalog={vidiNalog} /> : <>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <Cip akt={!samoNeposlane} onClick={() => setSamoNeposlane(false)}>{t('Skladiste.izdSve', { n: svi.length })}</Cip>
         <Cip akt={samoNeposlane} onClick={() => setSamoNeposlane(true)}>{t('Skladiste.izdNijeUApross', { n: neposlano })}</Cip>
@@ -874,6 +920,7 @@ export function SkladisteIzdatnice() {
         </>
       )}
       <div style={{ marginTop: 14 }}><TrosakPoVozilu /></div>
+      </>}
     </Layout>
   )
 }
@@ -1346,7 +1393,7 @@ export function SkladistePrimke() {
 
   // Narudžbe dijelova (kartica „Naručeni dijelovi") — stavka primke se veže na narudžbu.
   const [narudzbe, setNarudzbe] = useState([])
-  const ucitajNarudzbe = () => api.narudzbe().then((d) => setNarudzbe(Array.isArray(d) ? d : [])).catch(() => {})
+  const ucitajNarudzbe = () => api.narudzbe().then((d) => setNarudzbe((Array.isArray(d) ? d : []).filter((n) => n.status !== 'za_izdati' && n.status !== 'izdano'))).catch(() => {})
   const ucitaj = () => { ucitajNarudzbe(); return api.primke().then(setLista).catch((e) => setGreska(e.message)) }
   useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
   // ?primka=ID (poveznica s „Ušlo, nije izašlo") → odmah otvori tu primku

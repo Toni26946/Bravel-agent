@@ -242,6 +242,17 @@ EN: dict[str, str] = {
     "Upiši razlog otpisa.": "Enter the reason for scrapping.",
     "Dubina šare mora biti između 0 i 40 mm.": "Tread depth must be between 0 and 40 mm.",
     "Dodaj sliku bočnice gume.": "Add a photo of the tyre sidewall.",
+    # Tok dijelova (15.12.2026.)
+    "Dio je skuplji od 50 € — dodaj sliku dijela.": "The part costs more than €50 — add a photo of the part.",
+    "Cijena dijela nije poznata — dodaj sliku dijela.": "The part price is not known — add a photo of the part.",
+    "Na skladištu više nema toliko tog dijela — provjeri stanje ponovno.":
+        "There is no longer that much of this part in stock — check the stock again.",
+    "Dio nema šifru artikla — ne može se izdati sa skladišta.":
+        "The part has no item code — it cannot be issued from stock.",
+    "Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.":
+        "The part has already been issued from stock — delete the issue on the work order first.",
+    "Ovaj dio ne čeka izdavanje sa skladišta.": "This part is not waiting to be issued from stock.",
+    "Dio nije vezan na radni nalog.": "The part is not linked to a work order.",
 }
 
 

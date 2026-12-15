@@ -2,6 +2,10 @@
 dijela). Skladištar ih vidi skupno u kartici „Narudžbe" i označava naručeno/stiglo.
 
 status: trazeno → naruceno → stiglo
+
+Tok dijelova (Toni 15.12.2026.): kad se dio upiše u nalog, PRVO se po kataloškom broju gleda
+skladište. Što postoji na stanju ne ide na popis za narudžbu nego čeka izdavanje
+(status „za_izdati"); skladištar ga jednim klikom izda (izdatnica na nalogu → „izdano").
 """
 import re
 from datetime import date, datetime, timezone
@@ -23,17 +27,29 @@ skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
 
 _STATUSI = ("trazeno", "naruceno", "djelomicno", "stiglo")
 _NACINI = ("tel", "mail", "wa", "web")
+# Dio koji već postoji na skladištu: čeka izdavanje → izdan (izdatnica na nalogu).
+_SKLADISNI = ("za_izdati", "izdano")
+# Ured: za njih vrijedi „skladište prvo" i obavezna slika skupog dijela. Mehaničar se ne mijenja.
+_URED = (Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
 
 
 def _faza(n: NarudzbaDio) -> dict:
     """Gdje je dio u lancu: trazeno → naruceno → stiglo (primka) → ugradjeno (izdatnica na
     nalogu, „✓ Ugrađeno") → apross (izdatnica poslana u Apross). (Toni 02.12.2026.)"""
     out = {"faza": n.status, "ugradjeno": 0.0, "apross_broj": None, "ugradjeno_kad": None}
-    if not (n.primka_id is not None and n.primka_idx is not None):
-        return out
     from sqlalchemy.orm import object_session
     from ..models import Izdatnica
     db = object_session(n)
+    if n.status in _SKLADISNI:
+        # Izdano sa skladišta: izdatnica je vezana izravno (bez primke).
+        i = db.get(Izdatnica, n.izdatnica_id) if (db is not None and n.izdatnica_id) else None
+        if i is not None:
+            out["ugradjeno"] = round(i.kolicina or 0, 4)
+            out["ugradjeno_kad"] = i.kreiran.isoformat() if i.kreiran else None
+            out["apross_broj"] = i.apross_broj
+        return out
+    if not (n.primka_id is not None and n.primka_idx is not None):
+        return out
     if db is None:
         return out
     red = (db.query(Izdatnica)
@@ -83,10 +99,26 @@ def _danas_hr() -> date:
     return _hr_now().date()
 
 
-def _out(n: NarudzbaDio) -> dict:
+def _reg_mapa(db: Session | None) -> dict:
+    """{GB (ključ): (broj šasije, marka/model)} iz registra vozila (podaci stižu iz Flote)."""
+    if db is None:
+        return {}
+    from ..models import RegistarVozila
+    return {_gb_kljuc(g): (s, v) for g, s, v in
+            db.query(RegistarVozila.gb, RegistarVozila.broj_sasije, RegistarVozila.vozilo).all()}
+
+
+def _out(n: NarudzbaDio, reg: dict | None = None) -> dict:
+    if reg is None:
+        from sqlalchemy.orm import object_session
+        reg = _reg_mapa(object_session(n)) if n.vozilo_gb else {}
+    sasija, vozilo_naziv = reg.get(_gb_kljuc(n.vozilo_gb), (None, None)) if n.vozilo_gb else (None, None)
     return {
         **_faza(n),
         **_posao(n),
+        # Uz dio za naručiti: broj šasije i model vozila (dobavljač po njima traži točan dio).
+        "sasija": sasija or None, "vozilo_naziv": vozilo_naziv or None,
+        "izdatnica_id": n.izdatnica_id,
         "dobavljac": n.dobavljac, "dobavljac_sifra": n.dobavljac_sifra, "nacin": n.nacin,
         "rok": n.rok.isoformat() if n.rok else None, "kasni_dana": _kasni_dana(n),
         "sifra": n.sifra, "za_skladiste": bool(n.skladiste),
@@ -211,6 +243,9 @@ class NarudzbaIn(BaseModel):
     jmj: str = "kom"
     napomena: str | None = None
     fotografije: list[str] = []
+    sifra: int | None = None           # Apross šifra artikla (ako je poznata)
+    # Koliko komada izdati SA SKLADIŠTA umjesto narudžbe (ured; ostatak ide na popis za narudžbu).
+    sa_skladista: float | None = None
 
 
 class StatusIn(BaseModel):
@@ -231,14 +266,16 @@ def popis_naloga(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
     _dohvati_ovlasten(db, nalog_id, korisnik)
     red = (db.query(NarudzbaDio).filter(NarudzbaDio.nalog_id == nalog_id)
            .order_by(NarudzbaDio.trazeno.desc()).all())
-    return [_out(x) for x in red]
+    reg = _reg_mapa(db)
+    return [_out(x, reg) for x in red]
 
 
 @router.post("/nalog/{nalog_id}", status_code=201)
 def dodaj(nalog_id: int, p: NarudzbaIn, korisnik: Korisnik = Depends(trenutni_korisnik),
           db: Session = Depends(get_db)):
     nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
-    return _kreiraj(db, nalog, p, korisnik)
+    # Ured: skladište prvo + obavezna slika skupog dijela. Mehaničar upisuje kao i dosad.
+    return _kreiraj(db, nalog, p, korisnik, tok=korisnik.uloga in _URED)
 
 
 class NovaNarudzbaIn(NarudzbaIn):
@@ -273,7 +310,10 @@ def dodaj_s_nabave(p: NovaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
     return _kreiraj(db, nalog, p, korisnik, zadatak_id)
 
 
-def _kreiraj(db: Session, nalog, p: NarudzbaIn, korisnik: Korisnik, zadatak_id: int | None = None) -> dict:
+def _kreiraj(db: Session, nalog, p: NarudzbaIn, korisnik: Korisnik, zadatak_id: int | None = None,
+             tok: bool = False) -> dict:
+    """`tok` (unos u nalog iz ureda): provjeri sliku skupog dijela i podijeli količinu na
+    „izdati sa skladišta" (ako je tražena i ima je na stanju) i „naručiti" (ostatak)."""
     nalog_id = nalog.id
     naziv = (p.naziv or "").strip()
     kataloski = (p.kataloski or "").strip() or None
@@ -285,16 +325,39 @@ def _kreiraj(db: Session, nalog, p: NarudzbaIn, korisnik: Korisnik, zadatak_id: 
     if (p.kolicina or 0) <= 0:
         raise HTTPException(status_code=400, detail="Količina mora biti veća od 0.")
     gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
-    n = NarudzbaDio(
-        nalog_id=nalog_id, vozilo_gb=gb, naziv=naziv, kataloski=kataloski,
-        kolicina=float(p.kolicina), jmj=(p.jmj or "kom"), napomena=napomena,
-        fotografije=(foto or None),
-        status="trazeno", trazio_id=korisnik.id, zadatak_id=zadatak_id,
-    )
-    db.add(n)
+    kol = float(p.kolicina)
+    sifra = p.sifra
+    kol_skl = 0.0
+    if tok:
+        info = provjera_dijela(db, sifra, kataloski, naziv, kol, nalog_id)
+        sifra = sifra or info["sifra"]
+        if not naziv and info.get("artikl_naziv"):   # upisan samo kataloški broj → naziv iz šifrarnika
+            naziv = info["artikl_naziv"]
+        if info["slika_obavezna"] and not foto:
+            if info["slika_razlog"] == "skupo":
+                raise HTTPException(status_code=400, detail="Dio je skuplji od 50 € — dodaj sliku dijela.")
+            raise HTTPException(status_code=400, detail="Cijena dijela nije poznata — dodaj sliku dijela.")
+        kol_skl = max(0.0, min(float(p.sa_skladista or 0), kol))
+        if kol_skl > 0:
+            slobodno = info["slobodno"]
+            if slobodno is None or kol_skl > slobodno + 1e-9:
+                raise HTTPException(status_code=409,
+                                    detail="Na skladištu više nema toliko tog dijela — provjeri stanje ponovno.")
+            if not sifra:
+                raise HTTPException(status_code=400, detail="Dio nema šifru artikla — ne može se izdati sa skladišta.")
+    zajednicko = dict(nalog_id=nalog_id, vozilo_gb=gb, naziv=naziv, kataloski=kataloski, sifra=sifra,
+                      jmj=(p.jmj or "kom"), napomena=napomena, fotografije=(foto or None),
+                      trazio_id=korisnik.id, zadatak_id=zadatak_id)
+    novi = []
+    if kol_skl > 0:      # ima ga na stanju → čeka izdavanje sa skladišta (ne ide na popis za narudžbu)
+        novi.append(NarudzbaDio(**zajednicko, kolicina=round(kol_skl, 4), status="za_izdati"))
+    if kol - kol_skl > 1e-9:   # čega nema (ili nema dovoljno) → popis za narudžbu
+        novi.append(NarudzbaDio(**zajednicko, kolicina=round(kol - kol_skl, 4), status="trazeno"))
+    db.add_all(novi)
     db.commit()
-    db.refresh(n)
-    return _out(n)
+    reg = _reg_mapa(db)
+    redovi = [_out(n, reg) for n in novi]
+    return {**redovi[-1], "redovi": redovi}
 
 
 @router.delete("/{nid}", status_code=204)
@@ -307,6 +370,8 @@ def obrisi(nid: int, korisnik: Korisnik = Depends(trenutni_korisnik),
         _dohvati_ovlasten(db, n.nalog_id, korisnik)   # mora imati pristup nalogu
     elif korisnik.uloga not in (Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja):
         raise HTTPException(status_code=403, detail="Nemaš ovlasti")
+    if n.status == "izdano":
+        raise HTTPException(status_code=409, detail="Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.")
     db.delete(n)
     db.commit()
 
@@ -321,7 +386,8 @@ def popis(status: str | None = None, _: Korisnik = Depends(skladiste),
     if status in _STATUSI:
         q = q.filter(NarudzbaDio.status == status)
     red = q.order_by(NarudzbaDio.trazeno.desc()).all()
-    return [_out(x) for x in red]
+    reg = _reg_mapa(db)
+    return [_out(x, reg) for x in red]
 
 
 @router.post("/{nid}/status")
@@ -332,6 +398,8 @@ def postavi_status(nid: int, p: StatusIn, korisnik: Korisnik = Depends(skladiste
         raise HTTPException(status_code=404, detail="Narudžba ne postoji")
     if p.status not in _STATUSI:
         raise HTTPException(status_code=400, detail="Nepoznat status")
+    if n.status == "izdano":
+        raise HTTPException(status_code=409, detail="Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.")
     sad = datetime.now(timezone.utc)
     n.status = p.status
     if p.status == "naruceno":
@@ -974,23 +1042,33 @@ def _apross_stanje(db: Session) -> dict | None:
     return mapa
 
 
-@router.get("/stanje-dijela")
-def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv: str | None = None,
-                  nalog_id: int | None = None, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+def _stanje_dijela(db: Session, sifra: int | None, kataloski: str | None, naziv: str | None,
+                   nalog_id: int | None = None) -> dict:
+    """Stanje dijela: Apross zaliha (po šifri; šifra se nalazi po KATALOŠKOM broju), polica iz
+    inventure, otvorene narudžbe istog dijela i količina rezervirana za druge naloge
+    (stiglo-a-neugrađeno + čeka izdavanje sa skladišta). `slobodno` = stanje − rezervirano."""
     from ..models import InventuraStavka, Nalog, StatusNaloga
-    # šifra iz kataloškog broja (Apross šifrarnik) kad je prijedlog nema
-    if sifra is None and _norm(kataloski):
-        try:
-            from .. import aross
-            from .integracije import _artikli_mapa
-            if aross.konfigurirano(db):
-                k = _norm(kataloski)
-                sifra = next((int(a["sifra"]) for a in _artikli_mapa(db).values()
-                              if a.get("sifra") is not None and _norm(a.get("kataloskiBroj")) == k), None)
-        except Exception:  # noqa: BLE001 — bez Aprossa samo bez šifre
-            pass
-    out: dict = {"sifra": sifra, "apross": False, "stanje": None, "skladista": [], "police": [],
-                 "naruceno": [], "rezervirano": []}
+    artikl_naziv = None
+    try:
+        from .. import aross
+        from .integracije import _artikli_mapa
+        if aross.konfigurirano(db):
+            k = _norm(kataloski)
+            for a in _artikli_mapa(db).values():
+                if a.get("sifra") is None:
+                    continue
+                if sifra is not None:
+                    if str(a["sifra"]) == str(sifra):
+                        artikl_naziv = a.get("naziv")
+                        break
+                elif k and _norm(a.get("kataloskiBroj")) == k:
+                    # šifra iz kataloškog broja (Apross šifrarnik) kad je unos nema
+                    sifra, artikl_naziv = int(a["sifra"]), a.get("naziv")
+                    break
+    except Exception:  # noqa: BLE001 — bez Aprossa samo bez šifre
+        pass
+    out: dict = {"sifra": sifra, "artikl_naziv": artikl_naziv, "apross": False, "stanje": None,
+                 "skladista": [], "police": [], "naruceno": [], "rezervirano": []}
     try:
         mapa = _apross_stanje(db)
         if mapa is not None:
@@ -1011,23 +1089,89 @@ def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv:
     otvoreni = {n.id: n for n in db.query(Nalog).filter(
         Nalog.status.notin_([StatusNaloga.gotov, StatusNaloga.zatvoren])).all()}
     for n in db.query(NarudzbaDio).order_by(NarudzbaDio.id.desc()).limit(3000).all():
-        if not trazi & set(_aliasi_artikla(n.sifra, n.kataloski, n.naziv)):
+        if not trazi or not trazi & set(_aliasi_artikla(n.sifra, n.kataloski, n.naziv)):
             continue
+        ovaj = bool(nalog_id) and n.nalog_id == nalog_id
         red = {"id": n.id, "nalog_id": n.nalog_id, "nalog_broj": n.nalog.broj if n.nalog else None,
                "gb": n.vozilo_gb or None, "skladiste": bool(n.skladiste), "status": n.status,
                "kolicina": n.kolicina, "jmj": n.jmj, "dobavljac": n.dobavljac,
                "trazeno": n.trazeno.isoformat() if n.trazeno else None,
                "naruceno_kad": n.naruceno.isoformat() if n.naruceno else None,
                "stiglo_kad": n.stiglo.isoformat() if n.stiglo else None,
-               "rok": n.rok.isoformat() if n.rok else None, "ovaj_nalog": bool(nalog_id) and n.nalog_id == nalog_id}
-        if n.status in ("trazeno", "naruceno", "djelomicno"):
+               "rok": n.rok.isoformat() if n.rok else None, "ovaj_nalog": ovaj}
+        if n.status in ("trazeno", "naruceno", "djelomicno") or (n.status == "za_izdati" and ovaj):
             out["naruceno"].append(red)
+        elif n.status == "za_izdati":
+            out["rezervirano"].append(red)   # čeka izdavanje sa skladišta na drugom nalogu
         elif (n.status == "stiglo" and n.nalog_id and n.nalog_id != nalog_id and n.nalog_id in otvoreni
               and _faza(n)["faza"] == "stiglo"):
             out["rezervirano"].append(red)   # stiglo za drugi (otvoreni) nalog, još nije ugrađeno
+    # Slobodno = ukupno − rezervirano za druge − već upisano za izdati na OVOM nalogu.
+    rez = sum((x["kolicina"] or 0) for x in out["rezervirano"])
+    rez += sum((x["kolicina"] or 0) for x in out["naruceno"] if x["status"] == "za_izdati")
     out["naruceno"] = out["naruceno"][:10]
     out["rezervirano"] = out["rezervirano"][:10]
+    na_polici = sum((x["kolicina"] or 0) for x in out["police"])
+    # Apross ne javlja stanje (nedostupan / nema šifre) → brojka s police iz inventure.
+    ukupno = out["stanje"] if out["stanje"] is not None else (na_polici if na_polici > 0 else None)
+    out["ukupno"] = ukupno
+    out["slobodno"] = None if ukupno is None else max(0.0, round(ukupno - rez, 4))
     return out
+
+
+def provjera_dijela(db: Session, sifra: int | None, kataloski: str | None, naziv: str | None,
+                    kolicina: float | None = 1, nalog_id: int | None = None) -> dict:
+    """Stanje dijela + cijena + pravilo slike + podjela tražene količine:
+    `sa_skladista` (ima na stanju → izdati) i `naruciti` (čega nema → popis za narudžbu)."""
+    from ..dio_provjera import pravilo_slike
+    out = _stanje_dijela(db, sifra, kataloski, naziv, nalog_id)
+    out.update(pravilo_slike(db, out["sifra"], kataloski,
+                             " ".join(x for x in (naziv, out.get("artikl_naziv")) if x)))
+    try:
+        treba = float(kolicina or 0)
+    except (TypeError, ValueError):
+        treba = 0.0
+    treba = treba if treba > 0 else 1.0
+    sa = min(out["slobodno"] or 0.0, treba) if out["sifra"] else 0.0
+    out.update(treba=treba, sa_skladista=round(sa, 4), naruciti=round(treba - sa, 4))
+    return out
+
+
+@router.get("/stanje-dijela")
+def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv: str | None = None,
+                  nalog_id: int | None = None, kolicina: float | None = None,
+                  _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    return provjera_dijela(db, sifra, kataloski, naziv, kolicina, nalog_id)
+
+
+@router.post("/{nid}/izdaj")
+def izdaj_sa_skladista(nid: int, korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Skladištar JEDNIM KLIKOM potvrđuje izdavanje dijela koji čeka izdavanje sa skladišta:
+    nastaje izdatnica na nalogu (vozilo = GB naloga); u Apross ide postojećim tokom izdatnica."""
+    from ..izdatnica_cijena import popuni
+    from ..models import Izdatnica, Nalog
+    n = db.get(NarudzbaDio, nid)
+    if not n:
+        raise HTTPException(status_code=404, detail="Narudžba ne postoji")
+    if n.status != "za_izdati":
+        raise HTTPException(status_code=409, detail="Ovaj dio ne čeka izdavanje sa skladišta.")
+    nalog = db.get(Nalog, n.nalog_id) if n.nalog_id else None
+    if nalog is None:
+        raise HTTPException(status_code=400, detail="Dio nije vezan na radni nalog.")
+    if not n.sifra:
+        raise HTTPException(status_code=400, detail="Dio nema šifru artikla — ne može se izdati sa skladišta.")
+    stanje = _stanje_dijela(db, n.sifra, n.kataloski, n.naziv)
+    naziv = (stanje.get("artikl_naziv") or n.naziv or n.kataloski or "").strip()[:200]
+    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=((nalog.vozilo.gb if nalog.vozilo else "") or n.vozilo_gb or ""),
+                  artikl_sifra=n.sifra, artikl_naziv=naziv, kataloski=n.kataloski, jmj=(n.jmj or "kom"),
+                  kolicina=float(n.kolicina or 1), kreirao_id=korisnik.id)
+    popuni(db, i)
+    db.add(i)
+    db.flush()
+    n.status, n.izdatnica_id, n.obradio_id = "izdano", i.id, korisnik.id
+    db.commit()
+    db.refresh(n)
+    return _out(n)
 
 
 # --- Automatsko spajanje otpremnice s otvorenim narudžbama --------------------
