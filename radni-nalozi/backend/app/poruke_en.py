@@ -253,6 +253,17 @@ EN: dict[str, str] = {
         "The part has already been issued from stock — delete the issue on the work order first.",
     "Ovaj dio ne čeka izdavanje sa skladišta.": "This part is not waiting to be issued from stock.",
     "Dio nije vezan na radni nalog.": "The part is not linked to a work order.",
+    "Ovaj dio je već izdan ili ga na primki više nema.":
+        "This part has already been issued or is no longer on the goods receipt.",
+    # Ponude za dijelove (15.12.2026.)
+    "Ponuda ne postoji": "The quote does not exist",
+    "Upiši dobavljača ili web trgovinu.": "Enter the supplier or web shop.",
+    "Cijena mora biti veća od 0.": "The price must be greater than 0.",
+    "Dostava ne može biti manja od 0.": "Shipping cannot be less than 0.",
+    "Link mora početi s http:// ili https://.": "The link must start with http:// or https://.",
+    "Dio je već naručen — ponude se upisuju dok je „za naručiti”.":
+        "The part is already ordered — quotes are entered while it is “to order”.",
+    "Dio je već naručen.": "The part is already ordered.",
 }
 
 

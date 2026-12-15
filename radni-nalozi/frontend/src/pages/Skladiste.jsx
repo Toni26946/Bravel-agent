@@ -8,6 +8,8 @@ import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import DijeloviPoVozilu from '../DijeloviPoVozilu'
+import PonudeDijela from '../PonudeDijela'
+import UpitDobavljacima from '../UpitDobavljacima'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 import { MobFilteri } from '../mobilno'
 
@@ -564,7 +566,11 @@ export function SkladisteNarudzbe() {
   const [poruka, setPoruka] = useState('')
   const ucitaj = () => api.narudzbe().then(setData).catch((e) => setGreska(e.message))
   const ucitajDijelove = () => api.cekaDijelove().then((d) => setDijelovi(Array.isArray(d) ? d : [])).catch(() => {})
-  useEffect(() => { ucitaj(); ucitajDijelove() }, [])
+  // Ponude za dijelove „za naručiti" (dobavljači + web trgovine): {narudzba_id: {ponude, najjeftinija_id}}
+  const [ponude, setPonude] = useState({})
+  const [upitOtv, setUpitOtv] = useState(false)
+  const ucitajPonude = () => api.ponude().then((d) => setPonude(d || {})).catch(() => {})
+  useEffect(() => { ucitaj(); ucitajDijelove(); ucitajPonude() }, [])
   const postavi = async (id, status) => {
     setGreska('')
     try { await api.narudzbaStatus(id, status); ucitaj() } catch (e) { setGreska(e.message) }
@@ -601,13 +607,17 @@ export function SkladisteNarudzbe() {
     stiglo: (n) => n.status === 'stiglo',
     kasni: (n) => !!n.kasni_dana,
     skladiste: (n) => n.za_skladiste,
-    za_izdati: (n) => n.status === 'za_izdati',
+    za_izdati: (n) => trebaIzdati(n),
   }
-  const zaIzdati = svi.filter((n) => n.status === 'za_izdati').sort(poTrazenju)
+  const gotovo = (n) => n.faza === 'ugradjeno' || n.faza === 'apross'
+  // „Nalog za izdavanje": dio koji je na stanju (za_izdati) ILI je naručen pa stigao primkom za
+  // vozilo naloga i još nije izdan — oba se potvrđuju istim klikom „✓ Izdano".
+  const stigaoZaVozilo = (n) => n.status === 'stiglo' && !!n.nalog_id && n.primka_id != null && !gotovo(n)
+  const trebaIzdati = (n) => n.status === 'za_izdati' || stigaoZaVozilo(n)
+  const zaIzdati = svi.filter(trebaIzdati).sort(poTrazenju)
   const izdano = svi.filter((n) => n.status === 'izdano').sort((a, b) => (b.ugradjeno_kad || '').localeCompare(a.ugradjeno_kad || ''))
   const stiglo = svi.filter((n) => n.status === 'stiglo').sort((a, b) => (b.stiglo || '').localeCompare(a.stiglo || ''))
-  const gotovo = (n) => n.faza === 'ugradjeno' || n.faza === 'apross'
-  const stigloCeka = stiglo.filter((n) => !gotovo(n))
+  const stigloCeka = stiglo.filter((n) => !gotovo(n) && !stigaoZaVozilo(n))
   const stigloGotovo = stiglo.filter(gotovo)
 
   const kartica = (n) => {
@@ -631,6 +641,7 @@ export function SkladisteNarudzbe() {
           {n.kataloski ? <> · <b style={{ userSelect: 'all' }}>{n.kataloski}</b></> : ''}
         </div>
         {skl && <div className="bn-znacka" style={{ color: st.c, background: st.b }}>{t(st.t)}</div>}
+        {stigaoZaVozilo(n) && <div className="bn-znacka" style={{ color: NAR_ST.za_izdati.c, background: NAR_ST.za_izdati.b }}>{t('Tok.stigloCeka')}</div>}
         {n.status === 'djelomicno' && (
           <div className="bn-znacka" style={{ color: NAR_ST.djelomicno.c, background: NAR_ST.djelomicno.b }}>
             {t('Skladiste.djelomicnoStiglo', { s: broj(n.kolicina_stiglo || 0), u: broj(n.kolicina) })}
@@ -669,8 +680,13 @@ export function SkladisteNarudzbe() {
         )}
         {(n.status === 'stiglo' || n.status === 'izdano') && <FazaDijela n={n} />}
         {narucujem === n.id && <NarucenoForma n={n} onOdustani={() => setNarucujem(null)} onSpremljeno={() => { setNarucujem(null); ucitaj() }} />}
+        {n.status === 'trazeno' && (
+          <PonudeDijela n={n} podaci={ponude[n.id]} naGresku={setGreska}
+            onPromjena={(id, r) => setPonude((p) => ({ ...p, [id]: r }))}
+            onNaruceno={(dio, p) => { setPoruka(t('Pon.narucenoKod', { n: `${broj(dio.kolicina)} ${dio.jmj} ${dio.naziv || dio.kataloski || ''}`.trim(), d: p.dobavljac })); ucitaj(); ucitajPonude() }} />
+        )}
         <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-          {n.status === 'za_izdati' && <button className="btn mali" disabled={izdajem === n.id} onClick={() => izdaj(n)}>{izdajem === n.id ? '…' : t('Tok.btnIzdano')}</button>}
+          {trebaIzdati(n) && <button className="btn mali" disabled={izdajem === n.id} onClick={() => izdaj(n)}>{izdajem === n.id ? '…' : t('Tok.btnIzdano')}</button>}
           {n.status === 'za_izdati' && <button className="btn sekund mali" disabled={izdajem === n.id} onClick={() => postavi(n.id, 'trazeno')}>{t('Tok.btnNemaNaPolici')}</button>}
           {n.status === 'trazeno' && narucujem !== n.id && <button className="btn mali" onClick={() => setNarucujem(n.id)}>{t('Skladiste.btnNaruceno')}</button>}
           {n.status === 'naruceno' && narucujem !== n.id && <button className="btn sekund mali" onClick={() => setNarucujem(n.id)}>{n.rok ? t('Skladiste.btnRok') : t('Skladiste.btnDodajRok')}</button>}
@@ -722,8 +738,10 @@ export function SkladisteNarudzbe() {
       <div className="bn-alati">
         {!brza && <button className="btn" onClick={() => { setBrza({}); setNoviDio(null); setPoruka('') }}>{t('Skladiste.btnBrzaNarudzba')}</button>}
         {!noviDio && !brza && <button className="btn sekund" onClick={() => setNoviDio({})}>{t('Skladiste.btnNoviDio')}</button>}
+        {!upitOtv && <button className="btn sekund" onClick={() => setUpitOtv(true)}>{t('Pon.btnUpit')}</button>}
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} />
       </div>
+      {upitOtv && <UpitDobavljacima key={(data || []).filter((n) => n.status === 'trazeno').length} onZatvori={() => setUpitOtv(false)} onSpremljeno={ucitajPonude} />}
       {brza && (
         <BrzaNarudzba key={brza.posao?.zadatak_id || 'nova'} pocetno={brza} onOdustani={() => setBrza(null)}
           onSpremljeno={(n) => { setBrza(null); setPoruka(t('Skladiste.bnSpremljeno', { n })); ucitaj(); ucitajDijelove() }} />
@@ -778,7 +796,7 @@ export function SkladisteNarudzbe() {
             {naruceno.length ? naruceno.map(kartica) : prazno}
           </section>
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.stiglo.c}` }}>
-            <h3>{t('Skladiste.fStiglo', { n: stiglo.length })}</h3>
+            <h3>{t('Skladiste.fStiglo', { n: stiglo.filter((n) => !stigaoZaVozilo(n)).length })}</h3>
             {stigloCeka.length ? stigloCeka.map(kartica) : (stigloGotovo.length + izdano.length ? null : prazno)}
             {stigloGotovo.length + izdano.length > 0 && (
               <div style={{ marginTop: 10 }}>

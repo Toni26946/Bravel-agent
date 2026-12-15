@@ -372,6 +372,8 @@ def obrisi(nid: int, korisnik: Korisnik = Depends(trenutni_korisnik),
         raise HTTPException(status_code=403, detail="Nemaš ovlasti")
     if n.status == "izdano":
         raise HTTPException(status_code=409, detail="Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.")
+    from ..models import PonudaDio
+    db.query(PonudaDio).filter(PonudaDio.narudzba_id == n.id).delete(synchronize_session=False)
     db.delete(n)
     db.commit()
 
@@ -1153,9 +1155,23 @@ def izdaj_sa_skladista(nid: int, korisnik: Korisnik = Depends(skladiste), db: Se
     n = db.get(NarudzbaDio, nid)
     if not n:
         raise HTTPException(status_code=404, detail="Narudžba ne postoji")
+    nalog = db.get(Nalog, n.nalog_id) if n.nalog_id else None
+    if n.status == "stiglo" and n.primka_id is not None and n.primka_idx is not None:
+        # Naručeni dio je stigao (primka) → isti klik: izdatnica na nalogu + razduženje primke
+        # (isto što i „✓ Ugrađeno" na nalogu, samo s popisa skladištara).
+        from ..izdatnice_auto import ugradi
+        if nalog is None:
+            raise HTTPException(status_code=400, detail="Dio nije vezan na radni nalog.")
+        try:
+            ugradi(db, nalog, n.primka_id, n.primka_idx, None, korisnik)
+        except (LookupError, ValueError):
+            raise HTTPException(status_code=409, detail="Ovaj dio je već izdan ili ga na primki više nema.")
+        n.obradio_id = korisnik.id
+        db.commit()
+        db.refresh(n)
+        return _out(n)
     if n.status != "za_izdati":
         raise HTTPException(status_code=409, detail="Ovaj dio ne čeka izdavanje sa skladišta.")
-    nalog = db.get(Nalog, n.nalog_id) if n.nalog_id else None
     if nalog is None:
         raise HTTPException(status_code=400, detail="Dio nije vezan na radni nalog.")
     if not n.sifra:
