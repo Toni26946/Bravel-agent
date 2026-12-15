@@ -21,8 +21,8 @@ primary_region = "ams"
   # zadatak → ✅ Gotovo / ⏸ Nije gotovo / Ostajem dulje (Toni 19.11.2026.).
   KRAJ_SMJENE_ON = "1"
   # Dnevni podsjetnik za inventuru skladišta — Akshayu radnim danom 08:30 (Toni 09.12.2026.).
-  # Sam se gasi kad su svi regali prebrojani. "0" = ugašeno (Toni 15.12.2026.: ugašeno).
-  INVENTURA_PODSJETNIK_ON = "0"
+  # Sam se gasi kad su svi regali prebrojani. "0" = ugašeno.
+  INVENTURA_PODSJETNIK_ON = "1"
 
 [http_service]
   internal_port = 8080
