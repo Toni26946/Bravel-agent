@@ -1511,12 +1511,23 @@ class IzdatnicaTipIn(BaseModel):
     tip: str
 
 
-def _izd_out(i: Izdatnica) -> dict:
-    iznos = round((i.kolicina or 0) * i.cijena, 2) if i.cijena is not None else None
+# Cijene dijelova vide samo voditelj, poslovođa i skladištar. Mehaničar NE vidi cijenu (Toni 15.12.2026.):
+# u „Utrošenim dijelovima" mu se ne šalju ni cijena ni iznos, a cijenu ne može ni upisati.
+_VIDI_CIJENE = (Uloga.voditelj, Uloga.poslovodja, Uloga.skladistar)
+
+
+def _vidi_cijene(korisnik: Korisnik | None) -> bool:
+    return korisnik is None or korisnik.uloga in _VIDI_CIJENE
+
+
+def _izd_out(i: Izdatnica, korisnik: Korisnik | None = None) -> dict:
+    vidi = _vidi_cijene(korisnik)
+    iznos = round((i.kolicina or 0) * i.cijena, 2) if (vidi and i.cijena is not None) else None
     return {
         "id": i.id, "artikl_sifra": i.artikl_sifra, "artikl_naziv": i.artikl_naziv,
         "kataloski": i.kataloski, "jmj": i.jmj, "kolicina": i.kolicina,
-        "cijena": i.cijena, "cijena_izvor": i.cijena_izvor, "iznos": iznos, "vozilo_gb": i.vozilo_gb,
+        "cijena": i.cijena if vidi else None, "cijena_izvor": i.cijena_izvor if vidi else None,
+        "iznos": iznos, "vozilo_gb": i.vozilo_gb,
         "apross_broj": i.apross_broj, "apross_greska": i.apross_greska,
         "s_primke": bool(i.primka_id), "tip": i.tip or "dijelovi",
         "kreiran": i.kreiran.isoformat() if i.kreiran else None,
@@ -1530,7 +1541,7 @@ def izdatnice_popis(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisni
     _dohvati_ovlasten(db, nalog_id, korisnik)
     red = (db.query(Izdatnica).filter(Izdatnica.nalog_id == nalog_id)
            .order_by(Izdatnica.kreiran.desc()).all())
-    return [_izd_out(i) for i in red]
+    return [_izd_out(i, korisnik) for i in red]
 
 
 @router.post("/{nalog_id}/izdatnice", status_code=201)
@@ -1548,11 +1559,12 @@ def izdatnica_dodaj(nalog_id: int, p: IzdatnicaIn, korisnik: Korisnik = Depends(
     gb = (nalog.vozilo.gb if nalog.vozilo else "") or ""
     i = Izdatnica(nalog_id=nalog_id, vozilo_gb=gb, artikl_sifra=p.artikl_sifra,
                   artikl_naziv=naziv, kataloski=p.kataloski, jmj=(p.jmj or "kom"),
-                  kolicina=float(p.kolicina), cijena=p.cijena, kreirao_id=korisnik.id, tip=p.tip)
+                  kolicina=float(p.kolicina), cijena=p.cijena if _vidi_cijene(korisnik) else None,
+                  kreirao_id=korisnik.id, tip=p.tip)
     db.add(i)
     db.commit()
     db.refresh(i)
-    return _izd_out(i)
+    return _izd_out(i, korisnik)
 
 
 @router.patch("/{nalog_id}/izdatnice/{izd_id}")
@@ -1571,7 +1583,7 @@ def izdatnica_tip(nalog_id: int, izd_id: int, p: IzdatnicaTipIn,
     i.tip = p.tip
     db.commit()
     db.refresh(i)
-    return _izd_out(i)
+    return _izd_out(i, korisnik)
 
 
 @router.delete("/{nalog_id}/izdatnice/{izd_id}", status_code=204)
@@ -1631,4 +1643,4 @@ def ugradi_dio(nalog_id: int, p: UgradiIn, korisnik: Korisnik = Depends(_skladis
         raise HTTPException(status_code=404, detail=str(e))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return _izd_out(i)
+    return _izd_out(i, korisnik)
