@@ -133,6 +133,61 @@ def test_claude_provjera_odbija_krivo(klijent, monkeypatch):
         assert c.post("/api/auth/claude-provjera", json={"token": tok}).status_code == 401
 
 
+def test_claude_pogled_kao_mehanicar_samo_cita_i_nista_ne_mijenja_u_bazi(klijent, monkeypatch):
+    """Živa provjera onoga što vidi MEHANIČAR: isti račun, uloga radnik samo za trajanja zahtjeva."""
+    from app.models import Uloga
+    from app.routers import nocni_test as nt
+    pk, javni = _par_kljuceva()
+    monkeypatch.setattr(nt, "CLAUDE_JAVNI_KLJUC", javni)
+    c, S = klijent
+    r = c.post("/api/auth/claude-provjera", json={"token": _izjava(pk), "kao": "radnik"})
+    assert r.status_code == 200, r.text
+    H = {"Authorization": "Bearer " + r.json()["access_token"]}
+    ja = c.get("/api/auth/me", headers=H).json()
+    assert ja["korisnicko_ime"] == "nocni-test" and ja["uloga"] == "radnik" and not ja.get("moduli")
+    # mehaničar NE smije u skladište ni u popis korisnika — a i dalje ništa ne smije mijenjati
+    assert c.get("/api/narudzbe", headers=H).status_code == 403
+    assert c.get("/api/skladiste/za-potvrdu", headers=H).status_code == 403
+    assert c.get("/api/nalozi", headers=H).status_code == 200
+    for metoda, put in (("post", "/api/nalozi"), ("post", "/api/narudzbe/nalog/1"), ("delete", "/api/nalozi/1")):
+        assert c.request(metoda.upper(), put, headers=H, json={}).status_code == 403, put
+    # u bazi je račun i dalje voditelj koji samo čita (uloga se nije spremila), nema novog korisnika
+    db = S()
+    svi = db.query(Korisnik).all()
+    assert [(k.korisnicko_ime, k.uloga) for k in svi] == [("nocni-test", Uloga.voditelj)]
+    db.close()
+    # obična prijava (bez „kao") i dalje vidi kao voditelj
+    r2 = c.post("/api/auth/claude-provjera", json={"token": _izjava(pk)})
+    H2 = {"Authorization": "Bearer " + r2.json()["access_token"]}
+    assert c.get("/api/auth/me", headers=H2).json()["uloga"] == "voditelj"
+    assert c.get("/api/narudzbe", headers=H2).status_code == 200
+
+
+def test_claude_pogled_kao_odbija_druge_uloge_i_tudje_tokene(klijent, monkeypatch):
+    import jwt
+    from app.auth import hash_lozinka
+    from app.config import jwt_secret, settings
+    from app.models import Uloga
+    from app.routers import nocni_test as nt
+    pk, javni = _par_kljuceva()
+    monkeypatch.setattr(nt, "CLAUDE_JAVNI_KLJUC", javni)
+    c, S = klijent
+    for kao in ("voditelj", "skladistar", "poslovodja", "vozac", "svasta"):
+        assert c.post("/api/auth/claude-provjera", json={"token": _izjava(pk), "kao": kao}).status_code == 400, kao
+    # token s „kao" koji NIJE token žive provjere (nema „ro" ili je drugi korisnik) ne vrijedi
+    db = S()
+    meh = Korisnik(ime="Pravi", korisnicko_ime="pravi", lozinka_hash=hash_lozinka("x"), uloga=Uloga.radnik)
+    db.add(meh)
+    db.commit()
+    mid = meh.id
+    nocni = nt.osiguraj_korisnika(db).id
+    db.close()
+    for tijelo in ({"sub": str(mid), "kao": "voditelj"}, {"sub": str(mid), "kao": "radnik", "ro": True},
+                   {"sub": str(nocni), "kao": "radnik"}, {"sub": str(nocni), "kao": "voditelj", "ro": True}):
+        tok = jwt.encode(tijelo, jwt_secret(), algorithm=settings.jwt_algorithm)
+        assert c.get("/api/auth/me", headers={"Authorization": "Bearer " + tok}).status_code == 401, tijelo
+
+
 def test_nije_u_evidenciji():
     from app.config import settings
     bez = {x.strip() for x in settings.evidencija_bez.split(",")}
