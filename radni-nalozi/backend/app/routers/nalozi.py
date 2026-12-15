@@ -1520,6 +1520,13 @@ def _vidi_cijene(korisnik: Korisnik | None) -> bool:
     return korisnik is None or korisnik.uloga in _VIDI_CIJENE
 
 
+def _smije_uredjivati_utrosene(korisnik: Korisnik) -> None:
+    """Brisanje utrošenog dijela i promjena tipa: samo voditelj, poslovođa i skladištar.
+    Mehaničar to ne radi (Toni 15.12.2026.) — u 90 dana nijedan nije upisao ni jedan utrošeni dio."""
+    if korisnik.uloga not in _VIDI_CIJENE:
+        raise HTTPException(status_code=403, detail="Nemate ovlasti za ovu radnju")
+
+
 def _izd_out(i: Izdatnica, korisnik: Korisnik | None = None) -> dict:
     vidi = _vidi_cijene(korisnik)
     iznos = round((i.kolicina or 0) * i.cijena, 2) if (vidi and i.cijena is not None) else None
@@ -1573,6 +1580,7 @@ def izdatnica_tip(nalog_id: int, izd_id: int, p: IzdatnicaTipIn,
     """Promjena tipa izdatnice (utrošeni rezervni dijelovi / osnovno sredstvo) dok nije u Aprossu."""
     from ..izdatnice_auto import TIPOVI
     _dohvati_ovlasten(db, nalog_id, korisnik)
+    _smije_uredjivati_utrosene(korisnik)
     i = db.get(Izdatnica, izd_id)
     if not i or i.nalog_id != nalog_id:
         raise HTTPException(status_code=404, detail="Izdatnica ne postoji")
@@ -1590,6 +1598,7 @@ def izdatnica_tip(nalog_id: int, izd_id: int, p: IzdatnicaTipIn,
 def izdatnica_obrisi(nalog_id: int, izd_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
                      db: Session = Depends(get_db)):
     _dohvati_ovlasten(db, nalog_id, korisnik)
+    _smije_uredjivati_utrosene(korisnik)
     i = db.get(Izdatnica, izd_id)
     if not i or i.nalog_id != nalog_id:
         raise HTTPException(status_code=404, detail="Izdatnica ne postoji")

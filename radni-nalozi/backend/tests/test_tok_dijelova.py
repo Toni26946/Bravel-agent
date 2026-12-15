@@ -354,3 +354,25 @@ def test_mehanicar_ne_vidi_cijene_u_utrosenim_dijelovima_niti_ih_moze_upisati():
     # u bazi NIJE mehaničareva cijena nego ona koju sustav sam nađe (ovdje „Kocka stanja": 3,50 €)
     spremljeno = db.query(Izdatnica).filter(Izdatnica.artikl_sifra == 111).one()
     assert spremljeno.cijena == 3.5 and spremljeno.cijena_izvor == "kocka"
+
+
+def test_mehanicar_ne_moze_brisati_utroseni_dio_ni_mijenjati_mu_tip():
+    """Toni 15.12.2026.: brisanje (×) i promjena tipa u „Utrošenim dijelovima" samo za ured."""
+    from app.routers import nalozi as NL
+    db = _db()
+    meh, vod, skl, n1, _n2 = _scena(db)
+    izd = NL.izdatnica_dodaj(n1.id, NL.IzdatnicaIn(artikl_sifra=29087, artikl_naziv="Disk pločice", kolicina=2),
+                             korisnik=vod, db=db)
+    with pytest.raises(HTTPException) as e:
+        NL.izdatnica_tip(n1.id, izd["id"], NL.IzdatnicaTipIn(tip="osnovno"), korisnik=meh, db=db)
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException) as e:
+        NL.izdatnica_obrisi(n1.id, izd["id"], korisnik=meh, db=db)
+    assert e.value.status_code == 403
+    assert db.get(Izdatnica, izd["id"]).tip == "dijelovi"
+    # poslovođa i skladištar (s pristupom nalozima) rade kao dosad
+    skl.moduli = ["/nalozi"]
+    db.commit()
+    assert NL.izdatnica_tip(n1.id, izd["id"], NL.IzdatnicaTipIn(tip="osnovno"), korisnik=skl, db=db)["tip"] == "osnovno"
+    NL.izdatnica_obrisi(n1.id, izd["id"], korisnik=vod, db=db)
+    assert db.get(Izdatnica, izd["id"]) is None
