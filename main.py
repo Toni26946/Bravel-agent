@@ -958,6 +958,19 @@ def _benzinske_warm():
         monitoring.warning(f"Benzinske postaje (OSM) warm: {e}", source="benzinske")
 
 
+def _benzinske_cijene_osvjezi():
+    """SLUŽBENE cijene po postaji (HR Ministarstvo, AT E-Control, DE Tankerkönig) — svakih ~20 min, bez prekidača.
+    Best-effort: greška izvora ostavlja zadnji keš, a postaja bez cijene se prikazuje kao „cijena nije objavljena"."""
+    try:
+        import cijene_postaja
+        cijene_postaja.hr_postaje(force=True)
+        tocke = [t for lista in benzinske.postaje_cache().values() for t in lista
+                 if str(t.get("zemlja") or "HR").upper() != "HR"]
+        cijene_postaja.osvjezi_strane(tocke)
+    except Exception as e:
+        monitoring.warning(f"Benzinske službene cijene: {e}", source="benzinske")
+
+
 def _benzinske_auto():
     """Pozvano iz rasporeda: osvježi cijene goriva (evidencija) i, ako je bilo
     promjena, javi kratki sažetak vlasnicima. Best-effort — nikad ne ruši petlju."""
@@ -1121,6 +1134,10 @@ def check_reminders():
                 except Exception as e:
                     monitoring.warning(f"WhatsApp podsjetnik raspored: {e}",
                                        source="wa_podsjetnici")
+
+            # --- benzinske: SLUŽBENE cijene po postaji svakih 20 min (minute 3/23/43) ---
+            if now.minute in (3, 23, 43) and _job_fire_once(f"benzinske_cijene_{now.hour}_{now.minute}", fired_key):
+                threading.Thread(target=_benzinske_cijene_osvjezi, daemon=True).start()
 
             # --- benzinske: periodicko osvjezavanje cijena (best-effort) ---
             # Okida se samo ako je ukljucen prekidac BENZINSKE_ON=1, u satima iz
@@ -2873,6 +2890,7 @@ if __name__ == "__main__":
     # Zagrij keš lokacija postaja (OSM/Overpass) u pozadini — /api/benzinske
     # ih onda vraća bez čekanja; best-effort, ne blokira start.
     threading.Thread(target=lambda: _benzinske_warm(), daemon=True).start()
+    threading.Thread(target=_benzinske_cijene_osvjezi, daemon=True).start()
 
     # Lagani HTTP server (aiohttp) u zasebnom threadu — GET /api/pozicije
     # (pozicije vozila iz Mobilisisa) + /zdrav. Ne blokira polling.

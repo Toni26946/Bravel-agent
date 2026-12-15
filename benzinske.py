@@ -28,6 +28,8 @@
 # ============================================================
 
 import re
+import os
+import json
 import time
 import sqlite3
 from datetime import datetime, timezone
@@ -453,6 +455,37 @@ def trenutno():
             if not tocke and p.get("lat") is not None and p.get("lon") is not None:
                 tocke = [{"lat": p["lat"], "lon": p["lon"],
                           "naziv": p["naziv"], "grad": ""}]
+            # SLUŽBENE cijene po postaji (15.12.2026.): HR = Ministarstvo (postaje + cijene), AT = E-Control,
+            # DE = Tankerkönig; gdje službene cijene nema → cijena None („cijena nije objavljena"), nikad stara/tuđa.
+            try:
+                import cijene_postaja as CP
+                hr = [t for t in CP.hr_postaje() if t["lanac"] == p["kljuc"]]
+                if hr:                                           # službene HR postaje zamjenjuju OSM-ove HR točke
+                    tocke = [dict(t) for t in hr] + [t for t in tocke if str(t.get("zemlja") or "HR").upper() != "HR"]
+                for t in tocke:
+                    t.setdefault("zemlja", "HR")
+                    if t.get("cijene") is not None:
+                        c = t["cijene"].get("dizel")
+                        t["cijena"] = c
+                        t["cijena_izvor"] = "Ministarstvo (mzoe-gor.hr)" if c is not None else None
+                        t["cijena_vrijeme"] = CP.hr_stanje()["vrijeme"] if c is not None else None
+                    else:
+                        k = CP.cijena_iz_kesa(t)
+                        t["cijena"] = k["cijena"] if k else None
+                        t["cijena_izvor"] = k["izvor"] if k else None
+                        t["cijena_vrijeme"] = k["vrijeme"] if k else None
+                    if t["cijena"] is None:
+                        t["cijena_napomena"] = "cijena nije objavljena"
+                if hr:
+                    # sažetak lanca = NAJNIŽA službena HR cijena (informativno), s vremenom osvježenja — ne „cijena lanca"
+                    mn, vr = CP.hr_lanac_min(p["kljuc"])
+                    stavke[:] = [{"gorivo": g, "cijena": mn[g], "valuta": "EUR/l", "prethodna": None, "promjena": None,
+                                  "smjer": None, "vrijeme": vr, "napomena": "najniža službena cijena među HR postajama"}
+                                 for g in (p.get("goriva") or []) if g in mn]
+                else:
+                    stavke[:] = []                               # nema službenog izvora → ne prikazuj staru cijenu lanca
+            except Exception as e:                               # noqa: BLE001
+                _log(f"službene cijene: {e}")
             zapis["postaje"] = tocke
             out.append(zapis)
     return out
@@ -709,9 +742,32 @@ def dohvati_postaje(force=False):
     return out
 
 
+_SNIMKA_DATOTEKA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "postaje_snimka.json")
+
+
+def _ucitaj_snimku():
+    """Staticna snimka postaja (OSM, 15.12.2026.) — rezerva kad Overpass ne odgovara pa nema zive kese.
+    Vrati {brand_kljuc: [{lat,lon,naziv,grad,zemlja}]} ili {}."""
+    try:
+        with open(_SNIMKA_DATOTEKA, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:
+        return {}
+
+
 def postaje_cache():
-    """Zadnje dohvacene postaje iz kesa (bez mreznog poziva) ili {}."""
-    return _postaje_cache["data"] or {}
+    """Zadnje dohvacene postaje iz kesa (bez mreznog poziva); lanci kojih u kesu nema (Overpass pao)
+    dopunjeni iz staticne snimke da padajuci izbornik na karti nikad ne ostane prazan."""
+    zive = _postaje_cache["data"] or {}
+    snimka = _ucitaj_snimku()
+    if not snimka:
+        return zive
+    out = {k: list(v) for k, v in snimka.items()}
+    for k, v in zive.items():
+        if v and (len(v) >= len(out.get(k, [])) or k not in out):
+            out[k] = v                                   # ziva kesa je bolja samo ako je barem jednako potpuna
+    return out
 
 
 def debug_postaje(pojam, limit=40):
