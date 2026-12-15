@@ -240,8 +240,9 @@ export const api = {
     zahtjev(`/nalozi/${id}/zadaci/${zadatakId}`, { method: 'PATCH', body: izmjene }),
   zadatakMjerac: (id, zadatakId, akcija) =>
     zahtjev(`/nalozi/${id}/zadaci/${zadatakId}/mjerac`, { method: 'POST', body: { akcija } }),
-  odjavaZadatak: (id, zadatakId) =>
-    zahtjev(`/nalozi/${id}/zadaci/${zadatakId}/odjava`, { method: 'POST' }),
+  // radnikId (opcijski) = odjavi samo tog radnika, kolega radi dalje (#855)
+  odjavaZadatak: (id, zadatakId, radnikId) =>
+    zahtjev(`/nalozi/${id}/zadaci/${zadatakId}/odjava` + (radnikId ? `?radnik_id=${radnikId}` : ''), { method: 'POST' }),
   obrisiZadatak: (id, zadatakId) => zahtjev(`/nalozi/${id}/zadaci/${zadatakId}`, { method: 'DELETE' }),
   // 📺 Upute iz videa (YouTube link uz zadatak)
   videoUpute: (zadatakId) => zahtjev(`/video-upute/zadatak/${zadatakId}`),

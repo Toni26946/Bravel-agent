@@ -1543,3 +1543,17 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .tema-gumb { flex: 1 1 auto; min-width: 0; padding: 9px 12px; border: 1px solid var(--rub); border-radius: 10px;
   background: var(--karta); color: var(--tekst); font: inherit; font-size: 14px; cursor: pointer; }
 .tema-gumb.aktivno { border-color: var(--plava-svijetla); background: var(--plava-svijetla); color: #fff; font-weight: 700; }
+
+/* Tekući radovi: više radnika na operaciji → × uz ime odjavi samo tog radnika (#855) */
+.tr-red .tr-radnik-red { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.tr-red .tr-radnik-red:last-child { margin-bottom: 0; }
+.tr-odjava-jednog {
+  flex: 0 0 auto; width: 28px; height: 28px; border-radius: 50%; border: 1px solid #f0b4b4;
+  background: #fdeeee; color: #c62828; font-size: 18px; font-weight: 700; line-height: 1;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  min-height: 0; min-width: 0; box-sizing: border-box;
+}
+/* na mobitelu sve dodirne mete imaju ≥ 40 px → krug 40×40 */
+@media (max-width: 760px) { .app .tr-odjava-jednog, .app.mob-ured .sadrzaj .tr-odjava-jednog { width: 40px; height: 40px; min-height: 40px; } }
+.tr-odjava-jednog:hover:not(:disabled) { background: #f9d6d6; }
+.tr-odjava-jednog:disabled { opacity: .6; cursor: default; }

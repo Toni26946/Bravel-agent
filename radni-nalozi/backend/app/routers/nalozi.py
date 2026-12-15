@@ -1465,16 +1465,21 @@ def mjerac_zadatka(
 
 @router.post("/{nalog_id}/zadaci/{zadatak_id}/odjava", response_model=ZadatakOut)
 def odjava_radnika(
-    nalog_id: int, zadatak_id: int,
+    nalog_id: int, zadatak_id: int, radnik_id: int | None = None,
     korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db),
 ):
     """Odjavi radnike s operacije: zaustavi mjerač (operacija NIJE gotova).
     Radnici OSTAJU dodijeljeni — zadatak ostaje u njihovom redu u planu radione
     (kartica Radnici), samo više nije „u tijeku". Prije su se brisali pa je nalog
-    nestajao iz reda kad bi poslovođa odjavio radnika koji je otišao doma (#285)."""
+    nestajao iz reda kad bi poslovođa odjavio radnika koji je otišao doma (#285).
+    `radnik_id` (opcijski) = odjavi SAMO tog radnika; kolegi mjerač teče dalje
+    (Veljko #855: na operaciji Baranov + Borovyk odjaviti samo Borovyka)."""
     _dohvati_ovlasten(db, nalog_id, korisnik)
     z = _dohvati_zadatak(db, nalog_id, zadatak_id)
-    _zaustavi_mjerac(z)
+    if radnik_id is not None:
+        zaustavi_samo_radnike(z, [radnik_id])
+    else:
+        _zaustavi_mjerac(z)
     db.commit()
     db.refresh(z)
     return z
