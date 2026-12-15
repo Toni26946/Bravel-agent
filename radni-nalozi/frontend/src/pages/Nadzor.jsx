@@ -191,6 +191,16 @@ export function GlavniIzbornik() {
     catch (_) { /* tiho */ } finally { setRadiId(0) }
   }
 
+  // Odjava SAMO jednog radnika s operacije na kojoj radi više njih (#855) —
+  // kolegi mjerač teče dalje. Pita za potvrdu da se slučajnim dodirom ne odjavi.
+  const odjaviRadnika = async (n, z, r, e) => {
+    e.stopPropagation()
+    if (!window.confirm(t('Nadzor.odjaviRadnikaPitanje', { ime: r.ime }))) return
+    setRadiId(`${z.id}-${r.id}`)
+    try { await api.odjavaZadatak(n.id, z.id, r.id); osvjezi() }
+    catch (_) { /* tiho */ } finally { setRadiId(0) }
+  }
+
   return (
     <Layout naslov={t('nadzor.izbornik')}>
       <div className="sekcija-naslov" style={{ marginTop: 0 }}>{t('nadzor.slobodni')} ({slobodni.length})</div>
@@ -217,12 +227,27 @@ export function GlavniIzbornik() {
                   <span className="tr-voz-ime">{[n.vozilo?.marka, n.vozilo?.model].filter(Boolean).join(' ')}</span>
                 )}
               </div>
-              <div className="tr-radnik">{radeNaZadatku(z).map((r) => r.ime).join(', ') || '—'}</div>
+              <div className="tr-radnik">{(() => {
+                const rade = radeNaZadatku(z)
+                if (rade.length === 0) return '—'
+                if (rade.length === 1) return rade[0].ime
+                // Više radnika → uz svako ime gumb × za odjavu samo njega.
+                return rade.map((r) => (
+                  <div key={r.id} className="tr-radnik-red">
+                    <span>{r.ime}</span>
+                    <button className="tr-odjava-jednog" title={t('Nadzor.odjaviSamo', { ime: r.ime })}
+                      aria-label={t('Nadzor.odjaviSamo', { ime: r.ime })}
+                      disabled={radiId === `${z.id}-${r.id}`} onClick={(e) => odjaviRadnika(n, z, r, e)}>
+                      {radiId === `${z.id}-${r.id}` ? '…' : '×'}
+                    </button>
+                  </div>
+                ))
+              })()}</div>
               <div className="tr-oper"><span className="tr-op">{op.kategorija}:</span> {z.opis}</div>
               <div className="tr-traj">{trajanjeDugo(sesija(z, sada))}</div>
               <div className="tr-akcija">
                 <button className="btn mali sekund" disabled={radiId === z.id} onClick={(e) => odjavi(n, z, e)}>
-                  {radiId === z.id ? '…' : `⏻ ${t('nadzor.odjavi')}`}
+                  {radiId === z.id ? '…' : t(radeNaZadatku(z).length > 1 ? 'Nadzor.odjaviSve' : 'nadzor.odjavi')}
                 </button>
               </div>
             </div>
