@@ -2,14 +2,15 @@ import { useT } from './i18n'
 
 // Tok dijelova (Toni 15.12.2026.): čim se u nalog upiše dio, sustav po KATALOŠKOM broju
 // provjeri skladište i odmah kaže ima li ga (količina, polica), koliko košta i treba li slika.
-// `info` = odgovor /narudzbe/stanje-dijela. Isti prikaz za mehaničara i ured; nabavnu cijenu
-// server šalje samo uredu.
+// `info` = odgovor /narudzbe/stanje-dijela. Stanje skladišta vidi SAMO skladištar na Nabavi
+// (Toni 15.12.2026.); u nalogu (`samoSlika`) prikazuje se jedino treba li slika i — uredu — cijena.
+// Mehaničaru server ne šalje ni stanje ni cijenu.
 
 const broj = (x) => (x == null ? '—' : String(Math.round(x * 100) / 100).replace('.', ','))
 const ZELENA = 'var(--zelena, #047857)'
 const NARANCASTA = 'var(--narancasta, #b45309)'
 
-export default function ProvjeraDijela({ info, jmj = 'kom', imaSliku = false, kataloski = '' }) {
+export default function ProvjeraDijela({ info, jmj = 'kom', imaSliku = false, kataloski = '', samoSlika = false }) {
   const { t } = useT()
   if (!info) return null
   const rez = (info.rezervirano || []).reduce((s, x) => s + (x.kolicina || 0), 0)
@@ -38,18 +39,19 @@ export default function ProvjeraDijela({ info, jmj = 'kom', imaSliku = false, ka
     stanje = <div className="meta">{t('Tok.upisiKat')}</div>
   }
 
+  if (samoSlika && info.cijena == null && !info.slika_obavezna && !info.potrosno) return null
   return (
     <div className="tok-provjera" style={{ marginTop: 8, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--line, #ddd)', fontSize: 13, lineHeight: 1.45 }}>
-      {stanje}
-      {info.artikl_naziv ? <div className="meta">{t('Tok.artikl', { n: info.artikl_naziv })}{info.sifra ? ` · ${info.sifra}` : ''}</div> : null}
-      {info.sa_skladista > 0 && info.naruciti > 0 ? <div className="meta">{t('Tok.samoRazlika', { n: broj(info.naruciti), jmj })}</div> : null}
+      {samoSlika ? null : stanje}
+      {!samoSlika && info.artikl_naziv ? <div className="meta">{t('Tok.artikl', { n: info.artikl_naziv })}{info.sifra ? ` · ${info.sifra}` : ''}</div> : null}
+      {!samoSlika && info.sa_skladista > 0 && info.naruciti > 0 ? <div className="meta">{t('Tok.samoRazlika', { n: broj(info.naruciti), jmj })}</div> : null}
       {info.cijena != null ? <div className="meta">{t('Tok.cijena', { c: broj(info.cijena), jmj })}</div> : null}
       {info.slika_obavezna
         ? (imaSliku
           ? <div style={{ color: ZELENA }}>{t('Tok.slikaOk')}</div>
           : <div style={{ color: NARANCASTA, fontWeight: 700 }}>{t(info.slika_razlog === 'skupo' ? 'Tok.slikaSkupo' : 'Tok.slikaNepoznato', { p: info.slika_prag })}</div>)
         : info.potrosno ? <div className="meta">{t('Tok.potrosno')}</div> : null}
-      {vec ? <div className="meta">{t('Tok.vecNaNalogu')}</div> : null}
+      {!samoSlika && vec ? <div className="meta">{t('Tok.vecNaNalogu')}</div> : null}
     </div>
   )
 }

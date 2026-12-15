@@ -252,6 +252,7 @@ EN: dict[str, str] = {
     "Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.":
         "The part has already been issued from stock — delete the issue on the work order first.",
     "Ovaj dio ne čeka izdavanje sa skladišta.": "This part is not waiting to be issued from stock.",
+    "Ovaj dio nije na popisu za naručiti za vozilo.": "This part is not on the to-order list for a vehicle.",
     "Dio nije vezan na radni nalog.": "The part is not linked to a work order.",
     "Ovaj dio je već izdan ili ga na primki više nema.":
         "This part has already been issued or is no longer on the goods receipt.",

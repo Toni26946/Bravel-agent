@@ -1,7 +1,8 @@
-"""Tok dijelova (Toni 15.12.2026.): pri unosu dijela u nalog PRVO se gleda skladište (po
-kataloškom broju); što postoji čeka izdavanje, na popis za narudžbu ide samo ono čega nema.
-Dio skuplji od 50 € mora imati sliku (potrošni materijal ne). Skladištar izdaje jednim klikom.
-Mehaničarski unos se ne mijenja. Uz narudžbu ide broj šasije vozila."""
+"""Tok dijelova (Toni 15.12.2026.): u nalog se dio samo UPIŠE (dio skuplji od 50 € mora imati
+sliku, potrošni materijal ne). Stanje skladišta i odluku „izdaj sa skladišta / naruči razliku"
+vidi i radi SAMO skladištar na Nabavi: što postoji čeka izdavanje, na popisu za narudžbu ostaje
+samo ono čega nema. Skladištar izdaje jednim klikom. Mehaničar ne vidi ništa o skladištu.
+Uz narudžbu ide broj šasije vozila. Cijena je svugdje zadnja nabavna."""
 import os
 import sys
 from pathlib import Path
@@ -49,6 +50,13 @@ def _scena(db):
     return meh, vod, skl, n1, n2
 
 
+def _upisi_pa_odluci(db, nalog, unosi, skl, **polja):
+    """Unos iz naloga (uvijek „traženo") + odluka skladištara „izdaj sa skladišta" → redovi."""
+    r = N.dodaj(nalog.id, NarudzbaIn(**polja), korisnik=unosi, db=db)
+    assert [x["status"] for x in r["redovi"]] == ["trazeno"]
+    return N.odluka_sa_skladista(r["id"], None, korisnik=skl, db=db)["redovi"]
+
+
 def _stanje(monkeypatch, mapa):
     """Apross zaliha u testu: {šifra: [(skladište, stanje)]}."""
     monkeypatch.setattr(N, "_apross_stanje", lambda db: mapa)
@@ -81,8 +89,8 @@ def test_nepoznata_cijena_trazi_sliku(monkeypatch):
     assert info["slika_obavezna"] is True and info["slika_razlog"] == "nepoznata_cijena" and info["cijena"] is None
 
 
-def test_mehanicar_ima_isti_unos_i_isto_pravilo_slike(monkeypatch):
-    """Toni 15.12.2026.: dio u nalog unosi mehaničar ILI skladištar — isti unos, isto pravilo slike."""
+def test_mehanicar_samo_upisuje_dio_i_ne_vidi_nista_o_skladistu(monkeypatch):
+    """Toni 15.12.2026.: mehaničar samo upiše dio (+ slika > 50 €); o skladištu ne vidi ništa."""
     db = _db()
     meh, vod, skl, n1, _ = _scena(db)
     _stanje(monkeypatch, {29087: [("Glavno", 5.0)]})
@@ -90,17 +98,37 @@ def test_mehanicar_ima_isti_unos_i_isto_pravilo_slike(monkeypatch):
     with pytest.raises(HTTPException) as e:
         N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=2), korisnik=meh, db=db)
     assert e.value.status_code == 400 and "sliku" in e.value.detail
-    # sa slikom: što ima na stanju ide na izdavanje, ostalo na popis za narudžbu
+    # sa slikom: SVE ide na popis „za naručiti" — iz naloga se ništa ne dijeli (ni kad klijent to traži)
     r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=6, sa_skladista=5,
                                   fotografije=["/uploads/a.jpg"]), korisnik=meh, db=db)
-    assert sorted((x["status"], x["kolicina"]) for x in r["redovi"]) == [("trazeno", 1.0), ("za_izdati", 5.0)]
-    # mehaničar vidi stanje i pravilo slike, ali NE nabavnu cijenu
+    assert [(x["status"], x["kolicina"]) for x in r["redovi"]] == [("trazeno", 6.0)]
+    # mehaničar dobiva SAMO pravilo slike: ni stanje, ni policu, ni cijenu, ni šifru
     info = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=n1.id, kolicina=1,
                            gb=None, korisnik=meh, db=db)
-    assert info["slika_obavezna"] is True and info["cijena"] is None and info["stanje"] == 5
-    ured = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=n1.id, kolicina=1,
+    assert set(info) == {"potrosno", "slika_obavezna", "slika_razlog", "slika_prag"}
+    assert info["slika_obavezna"] is True
+    ured = N.stanje_dijela(sifra=29087, kataloski=None, naziv="Disk pločice", nalog_id=n1.id, kolicina=6,
                            gb=None, korisnik=skl, db=db)
-    assert ured["cijena"] == 120.0
+    assert ured["cijena"] == 120.0 and ured["stanje"] == 5 and ured["sa_skladista"] == 5 and ured["naruciti"] == 1
+    # odluka je skladištareva: 5 kom ide u „za izdati", na popisu za narudžbu ostaje razlika
+    with pytest.raises(HTTPException):      # mehaničar nema pristup odluci
+        N.skladiste(meh)
+    red = N.odluka_sa_skladista(r["id"], None, korisnik=skl, db=db)["redovi"]
+    assert sorted((x["status"], x["kolicina"]) for x in red) == [("trazeno", 1.0), ("za_izdati", 5.0)]
+    izd = next(x for x in red if x["status"] == "za_izdati")
+    assert izd["fotografije"] == ["/uploads/a.jpg"] and izd["trazio"] == "Meh" and izd["sifra"] == 29087
+    # mehaničar na nalogu i dalje vidi samo „traženo"; poslovođa vidi da dio čeka izdavanje
+    assert {x["status"] for x in N.popis_naloga(n1.id, korisnik=meh, db=db)} == {"trazeno"}
+    assert {x["status"] for x in N.popis_naloga(n1.id, korisnik=vod, db=db)} == {"trazeno", "za_izdati"}
+    # ostatak (1 kom) se ne može „izdati": slobodnog više nema
+    ost = next(x for x in red if x["status"] == "trazeno")
+    with pytest.raises(HTTPException) as e:
+        N.odluka_sa_skladista(ost["id"], None, korisnik=skl, db=db)
+    assert e.value.status_code == 409
+    # dio koji već čeka izdavanje nije više „za naručiti"
+    with pytest.raises(HTTPException) as e:
+        N.odluka_sa_skladista(izd["id"], None, korisnik=skl, db=db)
+    assert e.value.status_code == 409
 
 
 def test_skladistar_s_nabave_ima_isti_unos(monkeypatch):
@@ -128,17 +156,18 @@ def test_provjera_dijeli_na_izdati_i_naruciti(monkeypatch):
     info = N.provjera_dijela(db, 29087, None, "Disk pločice", 5, n1.id)
     assert info["stanje"] == 3 and info["slobodno"] == 3
     assert info["sa_skladista"] == 3 and info["naruciti"] == 2 and info["cijena"] == 120.0
-    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=5, sa_skladista=3,
-                                  fotografije=["/uploads/a.jpg"]), korisnik=vod, db=db)
-    st = sorted((x["status"], x["kolicina"]) for x in r["redovi"])
-    assert st == [("trazeno", 2.0), ("za_izdati", 3.0)]     # na popis za narudžbu ide samo razlika
+    red = _upisi_pa_odluci(db, n1, vod, skl, naziv="Disk pločice", sifra=29087, kolicina=5,
+                           fotografije=["/uploads/a.jpg"])
+    st = sorted((x["status"], x["kolicina"]) for x in red)
+    assert st == [("trazeno", 2.0), ("za_izdati", 3.0)]     # na popisu za narudžbu ostaje samo razlika
     # ono što čeka izdavanje je REZERVIRANO: drugi nalog više nema slobodnog
     drugo = N.provjera_dijela(db, 29087, None, "Disk pločice", 1, n2.id)
     assert drugo["slobodno"] == 0 and drugo["sa_skladista"] == 0 and drugo["naruciti"] == 1
     assert [x["nalog_broj"] for x in drugo["rezervirano"]] == ["RN-1"]
+    r2 = N.dodaj(n2.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, fotografije=["/uploads/a.jpg"]),
+                 korisnik=vod, db=db)
     with pytest.raises(HTTPException) as e:
-        N.dodaj(n2.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, sa_skladista=1,
-                                  fotografije=["/uploads/a.jpg"]), korisnik=vod, db=db)
+        N.odluka_sa_skladista(r2["id"], N.SaSkladistaIn(kolicina=1), korisnik=skl, db=db)
     assert e.value.status_code == 409
     # isti nalog: već upisano za izdati se ne nudi drugi put
     isto = N.provjera_dijela(db, 29087, None, "Disk pločice", 1, n1.id)
@@ -157,9 +186,9 @@ def test_sifra_se_nalazi_po_kataloskom_broju(monkeypatch):
     info = N.provjera_dijela(db, None, "29087 x", None, 1, n1.id)
     assert info["sifra"] == 29087 and info["artikl_naziv"] == "DISK PLOČICE WVA 29087"
     assert info["sa_skladista"] == 1 and info["naruciti"] == 0 and info["slika_razlog"] == "skupo"
-    r = N.dodaj(n1.id, NarudzbaIn(kataloski="29087 x", kolicina=1, sa_skladista=1, fotografije=["/uploads/a.jpg"]),
-                korisnik=vod, db=db)
-    assert r["status"] == "za_izdati" and r["sifra"] == 29087 and len(r["redovi"]) == 1
+    red = _upisi_pa_odluci(db, n1, vod, skl, kataloski="29087 x", kolicina=1, fotografije=["/uploads/a.jpg"])
+    r = red[0]
+    assert r["status"] == "za_izdati" and r["sifra"] == 29087 and len(red) == 1
     assert r["naziv"] == "DISK PLOČICE WVA 29087"     # upisan samo kataloški → naziv iz šifrarnika
     # nepoznat kataloški → nema ga na stanju, sve ide na popis za narudžbu
     nema = N.provjera_dijela(db, None, "NEMA-1", "Nešto", 2, n1.id)
@@ -171,8 +200,8 @@ def test_skladistar_izdaje_jednim_klikom_i_ponistavanje(monkeypatch):
     db = _db()
     meh, vod, skl, n1, _ = _scena(db)
     _stanje(monkeypatch, {29087: [("Glavno", 4.0)]})
-    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", kataloski="29087", sifra=29087, kolicina=2, sa_skladista=2,
-                                  fotografije=["/uploads/a.jpg"]), korisnik=vod, db=db)
+    r = _upisi_pa_odluci(db, n1, vod, skl, naziv="Disk pločice", kataloski="29087", sifra=29087, kolicina=2,
+                         fotografije=["/uploads/a.jpg"])[0]
     nid = r["id"]
     assert r["status"] == "za_izdati" and r["faza"] == "za_izdati"
     with pytest.raises(HTTPException):      # mehaničar ne izdaje
@@ -200,7 +229,7 @@ def test_nema_ga_na_polici_vrati_na_popis_za_narudzbu(monkeypatch):
     db = _db()
     meh, vod, skl, n1, _ = _scena(db)
     _stanje(monkeypatch, {111: [("Glavno", 10.0)]})
-    r = N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=4, sa_skladista=4), korisnik=vod, db=db)
+    r = _upisi_pa_odluci(db, n1, vod, skl, naziv="Osigurač igle", sifra=111, kolicina=4)[0]
     assert r["status"] == "za_izdati"
     r2 = N.postavi_status(r["id"], StatusIn(status="trazeno"), korisnik=skl, db=db)
     assert r2["status"] == "trazeno" and r2["faza"] == "trazeno"
@@ -265,5 +294,36 @@ def test_poruke_imaju_engleski_prijevod():
                "Dio nema šifru artikla — ne može se izdati sa skladišta.",
                "Dio je već izdan sa skladišta — prvo obriši izdatnicu na nalogu.",
                "Ovaj dio ne čeka izdavanje sa skladišta.",
+               "Ovaj dio nije na popisu za naručiti za vozilo.",
                "Dio nije vezan na radni nalog."):
         assert prevedi(hr, "en") != hr
+
+
+# --- jedna cijena svugdje = zadnja nabavna ----------------------------------------
+def test_cijena_je_zadnja_nabavna_noviji_datum_pobjedjuje():
+    """Toni 15.12.2026.: cijena svugdje ista = zadnja nabavna (popis nabave ILI primka — što je novije)."""
+    from datetime import date
+    from app.izdatnica_cijena import procijeni, zadnja_nabavna
+    from app.models import NabavaStavka, Primka
+    db = _db()
+    meh, vod, skl, n1, _ = _scena(db)
+    db.add(NabavaStavka(uvoz_id="u", datum=date(2026, 12, 1), dobavljac="CIAK", artikl_sifra=500,
+                        naziv="Jastuk ovjesa", vrijednost=85.0, kolicina=1, cijena=85.0, procjena=False))
+    db.add(Primka(dobavljac="CIAK", datum=date(2026, 12, 10), kreirao_id=skl.id,
+                  stavke=[{"artikl": "Jastuk ovjesa (1DK20C5-PHO)", "sifra": 500, "kolicina": 4, "cijena": 82}]))
+    db.commit()
+    assert procijeni(db, 500, None, "Jastuk ovjesa") == (82.0, "primke")       # primka je novija
+    assert procijeni(db, None, "1DK20C5-PHO", None) == (82.0, "primke")        # i po kataloškom broju
+    zn = zadnja_nabavna(db, 500, None, None)
+    assert (zn["cijena"], zn["dobavljac"], zn["datum"]) == (82.0, "CIAK", date(2026, 12, 10))
+    # novija kupnja u popisu nabave → ona je zadnja; isti dan → popis
+    db.add(NabavaStavka(uvoz_id="u", datum=date(2026, 12, 10), dobavljac="CIAK", artikl_sifra=500,
+                        naziv="Jastuk ovjesa", vrijednost=88.0, kolicina=1, cijena=88.0, procjena=False))
+    db.commit()
+    assert procijeni(db, 500, None, None) == (88.0, "popis")
+    # ista cijena i u provjeri pri unosu (pravilo slike) i u pretrazi artikala
+    assert N.provjera_dijela(db, 500, None, "Jastuk ovjesa", 1, n1.id)["cijena"] == 88.0
+    nadjeno = [x for x in N.artikli_trazi(q="jastuk", _=skl, db=db) if x["sifra"] == 500]
+    assert nadjeno and nadjeno[0]["cijena"] == 88.0
+    # bez ijedne kupnje → Kocka stanja (kao i dosad)
+    assert procijeni(db, 29087, None, "Disk pločice") == (120.0, "kocka")

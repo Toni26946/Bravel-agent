@@ -267,15 +267,26 @@ def popis_naloga(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik),
     red = (db.query(NarudzbaDio).filter(NarudzbaDio.nalog_id == nalog_id)
            .order_by(NarudzbaDio.trazeno.desc()).all())
     reg = _reg_mapa(db)
-    return [_out(x, reg) for x in red]
+    out = [_out(x, reg) for x in red]
+    if korisnik.uloga not in _URED:
+        # Mehaničar ne vidi ništa o skladištu (Toni 15.12.2026.): dio koji čeka izdavanje sa
+        # skladišta njemu je i dalje samo „traženo".
+        for x in out:
+            if x.get("status") == "za_izdati":
+                x["status"] = "trazeno"
+                if "faza" in x:
+                    x["faza"] = "trazeno"
+    return out
 
 
 @router.post("/nalog/{nalog_id}", status_code=201)
 def dodaj(nalog_id: int, p: NarudzbaIn, korisnik: Korisnik = Depends(trenutni_korisnik),
           db: Session = Depends(get_db)):
     nalog = _dohvati_ovlasten(db, nalog_id, korisnik)
-    # Isti unos za sve (Toni 15.12.2026.: dio u nalog unosi mehaničar ILI skladištar):
-    # skladište prvo + obavezna slika skupog dijela.
+    # Unos iz naloga (mehaničar, poslovođa…) = samo upis dijela + obavezna slika skupog dijela.
+    # Stanje skladišta i odluku „izdaj sa skladišta / naruči razliku" vidi i radi SAMO skladištar
+    # na Nabavi dijelova (Toni 15.12.2026.) → sve upisano ovdje ide na popis „Za naručiti".
+    p.sa_skladista = None
     return _kreiraj(db, nalog, p, korisnik, tok=True)
 
 
@@ -990,6 +1001,13 @@ def artikli_trazi(q: str = "", _: Korisnik = Depends(skladiste), db: Session = D
                 if s in _norm(a["naziv"]) or s in _norm(a["kataloski"]) or (a["sifra"] and str(a["sifra"]).startswith(s))]
     povijest.sort(key=lambda a: (not _norm(a["naziv"]).startswith(s), -a["puta"]))
     out = [{**_prijedlog_van(a, a["puta"], "povijest")} for a in povijest[:15]]
+    # Cijena svugdje ista = zadnja nabavna (Toni 15.12.2026.) — ista funkcija kao pri unosu dijela.
+    from ..izdatnica_cijena import ZadnjeCijene
+    zc = ZadnjeCijene(db)
+    for x in out:
+        zn = zc.nadji(x["sifra"], x["kataloski"], x["naziv"])
+        if zn is not None:
+            x["cijena"] = round(zn["cijena"], 2)
     sifre = {x["sifra"] for x in out if x["sifra"]}
     kat = {_norm(x["kataloski"]) for x in out if x["kataloski"]}
     try:
@@ -1144,19 +1162,62 @@ def provjera_dijela(db: Session, sifra: int | None, kataloski: str | None, naziv
 def stanje_dijela(sifra: int | None = None, kataloski: str | None = None, naziv: str | None = None,
                   nalog_id: int | None = None, kolicina: float | None = None, gb: str | None = None,
                   korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
-    """Provjera pri unosu dijela (isti unos za mehaničara i skladištara). `gb` umjesto
-    `nalog_id` kad se dio upisuje s Nabave. Nabavnu cijenu vidi samo ured — mehaničar dobiva
-    stanje, policu i pravilo slike, bez iznosa i dobavljača."""
+    """Provjera pri unosu dijela. `gb` umjesto `nalog_id` kad se dio upisuje s Nabave.
+    Skladištar / poslovođa / voditelj: stanje, polica, cijena, pravilo slike.
+    Mehaničar: SAMO treba li slika — ništa o skladištu, cijeni ni dobavljaču (Toni 15.12.2026.)."""
     if nalog_id is None and (gb or "").strip():
         from ..izdatnice_auto import nalog_za_gb
         n = nalog_za_gb(db, gb.strip())
         nalog_id = n.id if n is not None else None
     out = provjera_dijela(db, sifra, kataloski, naziv, kolicina, nalog_id)
     if korisnik.uloga not in _URED:
-        out["cijena"] = out["cijena_izvor"] = None
-        for red in out["naruceno"] + out["rezervirano"]:
-            red["dobavljac"] = None
+        return {k: out.get(k) for k in ("potrosno", "slika_obavezna", "slika_razlog", "slika_prag")}
     return out
+
+
+class SaSkladistaIn(BaseModel):
+    kolicina: float | None = None      # koliko izdati sa skladišta; prazno = koliko ima (najviše traženo)
+
+
+@router.post("/{nid}/sa-skladista")
+def odluka_sa_skladista(nid: int, p: SaSkladistaIn | None = None, korisnik: Korisnik = Depends(skladiste),
+                        db: Session = Depends(get_db)):
+    """SKLADIŠTAR odlučuje za traženi dio: ima ga na stanju → toliko ide u „Za izdati na vozilo",
+    ostatak ostaje na popisu „Za naručiti". Ništa se ne izdaje ovdje — izdavanje je zaseban klik
+    „Izdano" (ili „Nema ga na polici → naruči" ako ga na polici ipak nema)."""
+    n = db.get(NarudzbaDio, nid)
+    if not n:
+        raise HTTPException(status_code=404, detail="Narudžba ne postoji")
+    if n.status != "trazeno" or not n.nalog_id or n.skladiste:
+        raise HTTPException(status_code=409, detail="Ovaj dio nije na popisu za naručiti za vozilo.")
+    info = provjera_dijela(db, n.sifra, n.kataloski, n.naziv, n.kolicina, n.nalog_id)
+    sifra = n.sifra or info["sifra"]
+    if not sifra:
+        raise HTTPException(status_code=400, detail="Dio nema šifru artikla — ne može se izdati sa skladišta.")
+    ukupno = float(n.kolicina or 0)
+    kol = float(p.kolicina) if p is not None and p.kolicina else float(info["sa_skladista"] or 0)
+    kol = min(kol, ukupno)
+    slobodno = info["slobodno"]
+    if kol <= 0 or slobodno is None or kol > slobodno + 1e-9:
+        raise HTTPException(status_code=409,
+                            detail="Na skladištu više nema toliko tog dijela — provjeri stanje ponovno.")
+    if not n.naziv and info.get("artikl_naziv"):
+        n.naziv = info["artikl_naziv"]
+    n.sifra = sifra
+    if ukupno - kol <= 1e-9:
+        n.status, n.obradio_id = "za_izdati", korisnik.id
+        redovi = [n]
+    else:
+        izd = NarudzbaDio(nalog_id=n.nalog_id, vozilo_gb=n.vozilo_gb, naziv=n.naziv, kataloski=n.kataloski,
+                          sifra=sifra, jmj=n.jmj, napomena=n.napomena, fotografije=n.fotografije,
+                          trazio_id=n.trazio_id, zadatak_id=n.zadatak_id, trazeno=n.trazeno,
+                          kolicina=round(kol, 4), status="za_izdati", obradio_id=korisnik.id)
+        n.kolicina = round(ukupno - kol, 4)
+        db.add(izd)
+        redovi = [izd, n]
+    db.commit()
+    reg = _reg_mapa(db)
+    return {"redovi": [_out(x, reg) for x in redovi]}
 
 
 @router.post("/{nid}/izdaj")

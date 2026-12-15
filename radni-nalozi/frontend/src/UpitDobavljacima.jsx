@@ -53,7 +53,7 @@ export default function UpitDobavljacima({ onZatvori, onSpremljeno }) {
   }
 
   const stavke = (data && data.stavke) || []
-  const sPovijescu = stavke.filter((s) => (s.prije || []).length)
+  const sPovijescu = stavke.filter((s) => (s.prije || []).length || s.zadnja_nabavna)
   const dobavljaci = (data && data.dobavljaci) || []
 
   return (
@@ -80,7 +80,9 @@ export default function UpitDobavljacima({ onZatvori, onSpremljeno }) {
               <b>{t('Pon.vecIsporucili')}</b>
               {sPovijescu.map((s) => (
                 <div key={s.id} className="meta" style={{ marginTop: 2 }}>
-                  <b>{s.naziv || s.kataloski}</b>{s.kataloski && s.naziv ? ` (${s.kataloski})` : ''}: {s.prije.map((p) => `${p.dobavljac} ${eur(p.cijena)}${p.datum ? ' · ' + dHR(p.datum) : ''}${p.izvor === 'cjenik' ? ' · ' + t('Pon.cjenik') : ''}`).join('; ')}
+                  <b>{s.naziv || s.kataloski}</b>{s.kataloski && s.naziv ? ` (${s.kataloski})` : ''}:{' '}
+                  {s.zadnja_nabavna ? <><b>{t('Pon.zadnjaNabavna', { c: eur(s.zadnja_nabavna.cijena) })}</b>{s.zadnja_nabavna.dobavljac ? ` (${s.zadnja_nabavna.dobavljac}${s.zadnja_nabavna.datum ? ' · ' + dHR(s.zadnja_nabavna.datum) : ''})` : ''}{(s.prije || []).length ? ' — ' + t('Pon.poDobavljacu') + ' ' : ''}</> : null}
+                  {(s.prije || []).map((p) => `${p.dobavljac} ${eur(p.cijena)}${p.datum ? ' · ' + dHR(p.datum) : ''}${p.izvor === 'cjenik' ? ' · ' + t('Pon.cjenik') : ''}`).join('; ')}
                 </div>
               ))}
               <div className="meta" style={{ marginTop: 2 }}>{t('Pon.povijestInterno')}</div>

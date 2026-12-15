@@ -202,6 +202,7 @@ export const api = {
   narudzbaFoto: (fd) => zahtjev('/narudzbe/foto', { method: 'POST', form: fd }),
   narudzbe: (status) => zahtjev(`/narudzbe${status ? `?status=${status}` : ''}`),
   narudzbaStatus: (id, status) => zahtjev(`/narudzbe/${id}/status`, { method: 'POST', body: { status } }),
+  narudzbaSaSkladista: (id, kolicina) => zahtjev(`/narudzbe/${id}/sa-skladista`, { method: 'POST', body: { kolicina } }),
   // Tok dijelova (15.12.2026.): dio koji je na stanju skladištar izdaje jednim klikom → izdatnica na nalogu
   izdajNarudzbu: (id) => zahtjev(`/narudzbe/${id}/izdaj`, { method: 'POST' }),
   dijeloviPoVozilu: () => zahtjev('/primke/dijelovi-po-vozilu'),   // koji dio na koje vozilo (po kataloškom broju)

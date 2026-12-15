@@ -986,7 +986,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const [slanjeSlike, setSlanjeSlike] = useState(false)
   const [editorRed, setEditorRed] = useState([])   // poslikane fotke koje čekaju označavanje
   const fileRef = useRef(null)
-  const [info, setInfo] = useState(null)            // provjera skladišta/slike — isti unos za mehaničara i ured (Toni 15.12.2026.)
+  const [info, setInfo] = useState(null)            // treba li slika (i cijena za ured) — o skladištu se ovdje NE prikazuje ništa (Toni 15.12.2026.)
   const [provjeravam, setProvjeravam] = useState(false)
   const [poruka, setPoruka] = useState('')
   const provjeraBr = useRef(0)
@@ -994,7 +994,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const ucitaj = () => api.narudzbeNaloga(nalogId).then(setLista).catch((e) => naGresku(e.message))
   useEffect(() => { ucitaj() }, [nalogId])
 
-  // Čim je upisan kataloški broj (ili naziv) — provjeri skladište, cijenu i treba li slika.
+  // Čim je upisan kataloški broj (ili naziv) — provjeri treba li slika dijela (dio skuplji od 50 €).
   useEffect(() => {
     if (!ured) return undefined
     const kat = kataloski.trim(); const nz = naziv.trim()
@@ -1029,8 +1029,8 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const editorPreskoci = () => setEditorRed((red) => red.slice(1))
   const makniSliku = (i) => setFotke((p) => p.filter((_, j) => j !== i))
 
-  // saSkl = koliko komada izdati sa skladišta (ima ga na stanju); ostatak ide na popis za narudžbu.
-  const dodaj = async (saSkl = 0) => {
+  // Samo upis dijela: ima li ga na skladištu i što se naručuje odlučuje skladištar na Nabavi dijelova.
+  const dodaj = async () => {
     const nz = naziv.trim()
     const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     // Naziv nije obavezan — ali mora postojati bar nešto (naziv/kataloški/napomena/slika).
@@ -1040,15 +1040,10 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
     setRadi(true); setPoruka('')
     try {
       const tijelo = { naziv: nz, kataloski: kataloski.trim() || null, kolicina: k, jmj: jmj.trim() || 'kom', napomena: napomena.trim() || null, fotografije: fotke }
-      if (ured) { tijelo.sifra = (info && info.sifra) || null; tijelo.sa_skladista = saSkl > 0 ? Math.min(saSkl, k) : null }
       await api.dodajNarudzbu(nalogId, tijelo)
-      if (saSkl > 0) setPoruka(t('Tok.upisanoIzdati', { n: `${String(Math.min(saSkl, k)).replace('.', ',')} ${jmj.trim() || 'kom'}` }))
       setNaziv(''); setKataloski(''); setKol('1'); setJmj('kom'); setNapomena(''); setFotke([]); setInfo(null); ucitaj()
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
-  // Ima ga na stanju (i još nije upisan za izdati na ovom nalogu) → nudi se izdavanje sa skladišta.
-  const mozeSaSkladista = ured && info && info.sa_skladista > 0 && !provjeravam
-  const brTxt = (x) => String(Math.round(x * 100) / 100).replace('.', ',')
   // ↶ Poništi (WhatsApp #377): brisanje s odgodom.
   const pon = usePonisti()
   const vidljivo = lista && lista.filter((x) => !pon.skriveni.has('nar:' + x.id))
@@ -1074,8 +1069,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
           <div style={{ width: 70 }}><label className="meta">{t('NalogDetalj.jmj')}</label><input value={jmj} onChange={(e) => setJmj(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
         </div>
         <input value={napomena} placeholder={t('NalogDetalj.phNapomena')} onChange={(e) => setNapomena(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8 }} />
-        {ured && provjeravam && !info && <div className="meta" style={{ marginTop: 8 }}>{t('Tok.provjeravam')}</div>}
-        {ured && info && <ProvjeraDijela info={info} jmj={jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={kataloski} />}
+        {ured && info && <ProvjeraDijela samoSlika info={info} jmj={jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={kataloski} />}
         {poruka && <div className="meta" style={{ color: 'var(--zelena, #047857)', marginTop: 6 }}>✓ {poruka}</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
@@ -1086,16 +1080,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
               <span onClick={() => makniSliku(i)} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 18, height: 18, fontSize: 12, lineHeight: '18px', textAlign: 'center', cursor: 'pointer' }}>×</span>
             </span>
           ))}
-          {mozeSaSkladista ? (
-            <>
-              <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj(info.sa_skladista)}>
-                {info.naruciti > 0 ? t('Tok.btnIzdajNaruci', { a: brTxt(info.sa_skladista), b: brTxt(info.naruciti) }) : t('Tok.btnIzdaj', { n: brTxt(info.sa_skladista) })}
-              </button>
-              <button className="btn sekund mali" disabled={radi} onClick={() => dodaj(0)}>{t('Tok.btnIpakNaruci')}</button>
-            </>
-          ) : (
-            <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj(0)}>{t('NalogDetalj.dodajUNarudzbe')}</button>
-          )}
+          <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj()}>{t('NalogDetalj.dodajUNarudzbe')}</button>
         </div>
 
         {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaNarudzbi')}</p> : (

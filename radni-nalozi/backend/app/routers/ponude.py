@@ -190,6 +190,13 @@ def _otvoreni(db: Session, ids: list[int] | None = None) -> list[NarudzbaDio]:
     return q.order_by(NarudzbaDio.trazeno.asc()).all()
 
 
+def _zn_van(zn: dict | None) -> dict | None:
+    if zn is None:
+        return None
+    return {"cijena": round(zn["cijena"], 2), "dobavljac": zn.get("dobavljac") or None,
+            "datum": zn["datum"].isoformat() if zn.get("datum") else None}
+
+
 @router.get("/upit")
 def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
     """Pripremljen tekst upita za dijelove „za naručiti" + tko je koji dio već isporučio
@@ -208,6 +215,9 @@ def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Se
                 po_sifri.setdefault(k[2:], []).append(z)
     stavke = []
     ukupno_dob: dict[str, dict] = {}
+    # ista cijena kao svugdje u portalu = zadnja nabavna (Toni 15.12.2026.)
+    from ..izdatnica_cijena import ZadnjeCijene
+    zc = ZadnjeCijene(db)
     for n in red:
         sasija, vozilo = reg.get(_gb_kljuc(n.vozilo_gb), (None, None)) if n.vozilo_gb else (None, None)
         k = C.norm_kat(n.kataloski)
@@ -226,7 +236,8 @@ def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Se
             d["dijelova"] += 1
         stavke.append({"id": n.id, "naziv": n.naziv, "kataloski": n.kataloski, "kolicina": n.kolicina,
                        "jmj": n.jmj, "gb": n.vozilo_gb or None, "za_skladiste": bool(n.skladiste),
-                       "sasija": sasija or None, "vozilo_naziv": vozilo or None, "prije": lista})
+                       "sasija": sasija or None, "vozilo_naziv": vozilo or None, "prije": lista,
+                       "zadnja_nabavna": _zn_van(zc.nadji(n.sifra, n.kataloski, n.naziv))})
     # ostali dobavljači iz povijesti (po zadnjoj kupnji), bez iznosa
     zadnja: dict[str, str] = {}
     for z in zap:

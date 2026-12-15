@@ -9,6 +9,7 @@ import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import DijeloviPoVozilu from '../DijeloviPoVozilu'
 import PonudeDijela from '../PonudeDijela'
+import SkladistePrvo from '../SkladistePrvo'
 import ProvjeraDijela from '../ProvjeraDijela'
 import UpitDobavljacima from '../UpitDobavljacima'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
@@ -743,6 +744,9 @@ export function SkladisteNarudzbe() {
         )}
         {(n.status === 'stiglo' || n.status === 'izdano') && <FazaDijela n={n} />}
         {narucujem === n.id && <NarucenoForma n={n} onOdustani={() => setNarucujem(null)} onSpremljeno={() => { setNarucujem(null); ucitaj() }} />}
+        {n.status === 'trazeno' && n.nalog_id && !n.za_skladiste && narucujem !== n.id && (
+          <SkladistePrvo n={n} naGresku={setGreska} onGotovo={(kol) => { setPoruka(t('Tok.upisanoIzdati', { n: `${broj(kol)} ${n.jmj}` })); ucitaj(); ucitajPonude() }} />
+        )}
         {n.status === 'trazeno' && (
           <PonudeDijela n={n} podaci={ponude[n.id]} naGresku={setGreska}
             onPromjena={(id, r) => setPonude((p) => ({ ...p, [id]: r }))}
