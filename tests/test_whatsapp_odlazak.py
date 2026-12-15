@@ -315,15 +315,19 @@ class TestOdlazak(unittest.TestCase):
 
     def test_podsjetnici_pa_koordinator_bez_twilija(self):
         self._izadi()
-        for _ in range(2):
-            self._pomakni(301)
-            wo.obradi_podsjetnike()
-        self.assertEqual([a[1] for a, _ in self.poslano], [wo.PREDLOZAK] * 3)
+        self._pomakni(301)
+        wo.obradi_podsjetnike()
+        # Toni 15.12.2026.: vozaču najviše 2 poruke
+        self.assertEqual([a[1] for a, _ in self.poslano], [wo.PREDLOZAK] * 2)
         wo.obradi_podsjetnike()                      # premalo vremena → ništa
-        self.assertEqual(len(self.poslano), 3)
+        self.assertEqual(len(self.poslano), 2)
         self._pomakni(301)
         wo.obradi_podsjetnike()                      # Twilio nije postavljen → Karthick
         self.assertEqual(self.poslano[-1][0][1], wo.PREDLOZAK_KOORD)
+        self.assertEqual(len(self.poslano), 3)       # 2 vozaču + 1 Karthicku
+        self._pomakni(301)
+        wo.obradi_podsjetnike()                      # upit zatvoren → Karthicku samo jednom
+        self.assertEqual(len(self.poslano), 3)
         self.assertFalse(wo.obradi_odgovor(BROJ, "Ivan", _gumb("Da")))   # upit zatvoren
 
     def test_poziv_samo_upozorenje(self):
@@ -344,7 +348,7 @@ class TestOdlazak(unittest.TestCase):
     def test_poziv_ukljucen(self):
         self._izadi()
         wo.postavi("poziv", "1")
-        for _ in range(3):
+        for _ in range(2):
             self._pomakni(301)
             with mock.patch.object(twilio_poziv, "konfiguriran", return_value=True), \
                     mock.patch.object(twilio_poziv, "nazovi", return_value={"ok": True}) as nz:

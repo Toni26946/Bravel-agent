@@ -13,7 +13,7 @@ Toni 08.12.2026. — nova verzija (sve odluke):
              parkingu) ILI stisne „Javi Karthicku" → koordinator prikolica dobije poruku
              (engleski) s linkom na RN Prikapčanje;
     Bez    → kamion otkačen, prikolica ostaje na parkingu;
-  * bez odgovora: 3 poruke (0 / 5 / 10 min), pa automatski poziv (Twilio, glas na jeziku
+  * bez odgovora: 2 poruke (0 / 5 min; Toni 15.12.2026., prije 3), pa automatski poziv (Twilio, glas na jeziku
     vozača; tipka 1 = da, 2 = druga → Karthick, 3 = bez). Dok Twilio nije postavljen, poziv se
     preskače i Karthick dobije „vozač nije odgovorio";
   * najviše jedna provjera po izlasku (WHATSAPP_ODLAZAK_TIHI_MIN, zadano 120 min po kamionu).
@@ -63,7 +63,7 @@ ZADANE_ZONE = [
     {"naziv": "Apital", "lat": 45.87421, "lon": 16.396589, "r": 250},  # Toni 08.12.2026. (Google pin)
 ]
 _HISTEREZA_M = 150
-_MAX_PORUKA = 3
+_MAX_PORUKA = 2   # Toni 15.12.2026.: vozaču najviše 2 poruke, pa jedna Karthicku
 
 
 def _log(msg):
@@ -653,7 +653,7 @@ def obradi_podsjetnike():
             proslo = now - (u.get("zadnje") or u["ts"] or now)
             if u.get("faza") == "zvano":
                 if proslo >= 2 * korak:          # ni nakon upozoravajućeg poziva nema odgovora → koordinator
-                    _javi_koordinatoru(u, "no answer (WhatsApp ×3 + warning call)")
+                    _javi_koordinatoru(u, f"no answer (WhatsApp ×{_MAX_PORUKA} + warning call)")
                     _obrisi_upit(u["broj"])
                 continue
             if proslo < korak:
@@ -665,12 +665,12 @@ def obradi_podsjetnike():
                 _log(f"GB{u['gb']}: podsjetnik {poslano + 1}/{_MAX_PORUKA} "
                      f"{'poslan' if res.get('ok') else 'NIJE poslan'}.")
                 continue
-            # 3 poruke bez odgovora → upozoravajući poziv (ako je uključen), inače koordinator.
+            # _MAX_PORUKA poruka bez odgovora → upozoravajući poziv (ako je uključen), inače koordinator.
             # Odgovor i dalje stiže na WhatsApp; poziv samo upozori vozača.
             if _poziv_ukljucen() and _nazovi(u):
                 _azuriraj(u["broj"], faza="zvano", zadnje=now)
             else:
-                _javi_koordinatoru(u, "no answer (3 WhatsApp messages)")
+                _javi_koordinatoru(u, f"no answer ({_MAX_PORUKA} WhatsApp messages)")
                 _obrisi_upit(u["broj"])
     except Exception as e:
         monitoring.error("Odlazak: podsjetnici", source="wa_odlazak", exc=e)
