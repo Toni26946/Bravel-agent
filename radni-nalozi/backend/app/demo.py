@@ -143,14 +143,32 @@ _R3D_IZMJENE: list[tuple[str, str]] = [
     # Prava okolica je sken stvarnog dvorišta i u demu se ne koristi. Crtež je u data/radiona3d_demo_okolica.js;
     # greška u njemu ne smije srušiti 3D prikaz (try).
     ("slozi(); petlja();",
-     "__RN_DEMO_OKOLICA__\nif(window.RN_DEMO){ try{ rnDemoOkolica(); }catch(e){ console.error(e); } }\nslozi(); petlja();"),
+     "__RN_DEMO_OKOLICA__\nif(window.RN_DEMO){ try{ rnDemoOkolica(); }catch(e){ console.error(e); } }\n"
+     "__RN_DEMO_RAZINE__\nif(window.RN_DEMO){ try{ window.RN_RAZ=rnDemoRazine(); }catch(e){ console.error(e); } }\nslozi(); petlja();"),
     # pogled na cijelo dvorište (kamera se smije odmaknuti dalje nego u pravoj radioni, da stane i na mobitel)
     ("var POGLEDI={pregled:", "var POGLEDI={dvoriste:{p:[50,46,104],t:[0,0,16]},pregled:"),
     ("controls.maxDistance=120;", "controls.maxDistance=window.RN_DEMO?170:120;"),
     ('        <button class="vbtn" id="tg-okolica"',
      '        <button class="vbtn" data-v="dvoriste">Dvorište</button>\n        <button class="vbtn" id="tg-okolica"'),
+    # razine prikaza (Toni 16.12.2026.): Krov / Radiona / Dvorište, oznake vozila s nalogom i stanjem u boji.
+    # Crtež i logika su u data/radiona3d_demo_razine.js (window.RN_RAZ); ovdje su samo mjesta gdje ga stranica zove.
+    ("lblBox.appendChild(t); gbOzn.push({el:t,g:g,vis:vis+.5,w:0,h:0,izvan:!!izvan});",
+     "if(window.RN_RAZ) window.RN_RAZ.oznaka(t,o,izvan); lblBox.appendChild(t); gbOzn.push({el:t,g:g,vis:vis+.5,w:0,h:0,izvan:!!izvan});"),
+    ("crtajOkolicu(); renderer.render(scene,cam); oznake();",
+     "if(window.RN_RAZ) window.RN_RAZ.prije(); crtajOkolicu(); renderer.render(scene,cam); oznake(); if(window.RN_RAZ) window.RN_RAZ.poslije();"),
+    ("var hv=ray.intersectObjects(vozilaG.children,true);",
+     "var hv=ray.intersectObjects(window.RN_RAZ?window.RN_RAZ.klik():vozilaG.children,true);"),
+    ("  var hit=ray.intersectObjects(Object.keys(podloge)",
+     "  if(window.RN_RAZ&&window.RN_RAZ.razina()!==\"radiona\") return;\n  var hit=ray.intersectObjects(Object.keys(podloge)"),
+    ("nalogSad.innerHTML=h; nalogEl.hidden=false;",
+     "nalogSad.innerHTML=h; if(window.RN_RAZ) window.RN_RAZ.kartica(g); nalogEl.hidden=false;"),
+    ('otvoren:"plan #"+(n.rang!=null?n.rang:"–"),ops:red}; }',
+     'otvoren:"plan #"+(n.rang!=null?n.rang:"–"),ops:red,id:n.id,broj:n.broj||""}; }'),
+    ("    if(bkProvjeri(z)) return;",
+     "    if(window.RN_RAZ) window.RN_RAZ.dvoriste(z&&z.dvoriste);\n    if(bkProvjeri(z)) return;"),
 ]
 _R3D_OKOLICA = Path(__file__).resolve().parent / "data" / "radiona3d_demo_okolica.js"
+_R3D_RAZINE = Path(__file__).resolve().parent / "data" / "radiona3d_demo_razine.js"
 
 
 def radiona3d(html: str) -> str:
@@ -163,6 +181,7 @@ def radiona3d(html: str) -> str:
             raise RuntimeError(f"3D demo: mjesto za izmjenu nije jedinstveno ({html.count(staro)}×): {staro[:50]}")
         html = html.replace(staro, novo)
     html = html.replace("__RN_DEMO_OKOLICA__", _R3D_OKOLICA.read_text(encoding="utf-8"))
+    html = html.replace("__RN_DEMO_RAZINE__", _R3D_RAZINE.read_text(encoding="utf-8"))
     html = _R3D_KOMENTAR_RED.sub("", html)
     html = _R3D_KOMENTAR_KRAJ.sub("", html)
     glava, skripta, ostalo = html.partition("<script")      # komentari u CSS-u i HTML-u (prije prve skripte)
@@ -177,33 +196,107 @@ _R3D_KAMERA = {"L1": "CH09", "L2": "CH09", "T4": "CH16", "T3": "CH16", "T2": "CH
 _R3D_BOJE = ["plava", "bijela", "crvena", "siva", "zelena", "narancasta"]
 
 
-def radiona3d_stanje(vozila: list[dict]) -> dict:
+def _r3d_vrsta(tip: str | None) -> str:
+    tp = (tip or "").lower()
+    return ("poluprikolica" if ("šlep" in tp or "polupri" in tp) else "prikolica" if "prikol" in tp
+            else "tegljač" if "tegl" in tp else "kamion")
+
+
+def radiona3d_stanje(vozila: list[dict], ostala: list[dict] | None = None) -> dict:
     """Stanje hale za 3D u DEMU. Demo nema kamere, pa se vozila s demo naloga (prvo ona na kojima se
-    upravo radi) rasporede po mjestima u hali — isti oblik podataka kakav inače šalje računalo s kamerama."""
+    upravo radi) rasporede po mjestima u hali — isti oblik podataka kakav inače šalje računalo s kamerama.
+
+    `ostala` (razine prikaza, 16.12.2026.) = vozila s nalogom koja nisu „u radioni": otvoreni nalozi koji
+    čekaju red i nalozi zatvoreni zadnjih dana (ključ "zatvoren"). Jedno vozilo koje čeka red stoji u hali, a
+    nitko na njemu ne radi (stanje „Stoji"); ostala su u dvorištu — popis "dvoriste" u zauzetosti."""
     from zoneinfo import ZoneInfo
     sad = datetime.now(ZoneInfo("Europe/Zagreb")).replace(tzinfo=None, microsecond=0)
     jutro = datetime.combine(sad.date(), time(7, 0))
     trake, strane, mjesta = list(_R3D_TRAKE), list(_R3D_SA_STRANE), {}
-    # uvijek isti redoslijed (prvo vozila u radu, pa po GB-u) — inače bi se vozila selila s mjesta na mjesto
-    for v in sorted(vozila, key=lambda x: (not x.get("radu"), x["gb"])):
-        tp = (v.get("tip") or "").lower()
-        vrsta = ("poluprikolica" if ("šlep" in tp or "polupri" in tp) else "prikolica" if "prikol" in tp
-                 else "tegljač" if "tegl" in tp else "kamion")
+
+    def u_halu(v: dict) -> bool:
+        vrsta = _r3d_vrsta(v.get("tip"))
         red = (strane, trake) if vrsta == "tegljač" else (trake, strane if vrsta == "kamion" else [])
         slobodno = next((r for r in red if r), None)
         if slobodno is None:
-            continue
+            return False
         mj, br = slobodno.pop(0), sum(ord(c) for c in v["gb"])
         usao = min(jutro + timedelta(minutes=br * 37 % 400), sad - timedelta(minutes=5))
         mjesta[mj] = {"zauzeto": True, "od": usao.isoformat(), "ulazak": usao.isoformat(), "gb": v["gb"],
                       "kamera": _R3D_KAMERA.get(mj, ""), "nalog": v.get("nalog"),
                       "sifrarnik": {"tip": vrsta, "boja": _R3D_BOJE[br % len(_R3D_BOJE)]}}
+        return True
+
+    # uvijek isti redoslijed (prvo vozila u radu, pa po GB-u) — inače bi se vozila selila s mjesta na mjesto
+    vani = [v for v in sorted(vozila, key=lambda x: (not x.get("radu"), x["gb"])) if not u_halu(v)]
+    vani += sorted(ostala or [], key=lambda x: (bool(x.get("zatvoren")), not (x.get("nalog") or {}).get("hitno"),
+                                                (x.get("nalog") or {}).get("rang") or 0, x["gb"]))
+    for v in vani:   # jedno vozilo čeka u hali (prvo hitno, pa po planu); vozila koja čekaju dio ostaju vani
+        n = v.get("nalog") or {}
+        if (ostala and n and not v.get("zatvoren") and not n.get("cekaDijelove")
+                and not any(o.get("status") in ("radu", "dijelovi") for o in n.get("ops") or []) and u_halu(v)):
+            vani.remove(v)
+            break
     for mj in _R3D_SVA:
         mjesta.setdefault(mj, {"zauzeto": False, "od": jutro.isoformat(), "kamera": _R3D_KAMERA.get(mj, "")})
+    dvoriste = [{"gb": v["gb"], "vozilo": v.get("vozilo") or "", "tip": _r3d_vrsta(v.get("tip")),
+                 "nalog": v["nalog"], "zatvoren": v.get("zatvoren")} for v in vani if v.get("nalog")]
     sad_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
     return {"primljeno": sad_ms, "starost_s": 0, "kamere": {k: {"radi": True} for k in ("CH07", "CH09", "CH10", "CH16")},
-            "zauzetost": {"vrijeme": datetime.now(timezone.utc).isoformat(), "mjesta": mjesta, "vozila_pod": [], "dogadjaji": []},
+            "zauzetost": {"vrijeme": datetime.now(timezone.utc).isoformat(), "mjesta": mjesta, "vozila_pod": [], "dogadjaji": [],
+                          "dvoriste": dvoriste},
             "pogledi": {}, "slike": {}, "datoteke": []}
+
+
+_R3D_KES: dict = {"t": 0.0, "svi": None, "zatvoreni": None, "brojevi": {}}
+_R3D_KES_S = 30          # stranica pita svakih ~10 s po gledatelju; popis se slaže najviše jednom u toliko
+_R3D_ZATVORENIH = 3      # koliko zadnjih zatvorenih naloga stoji u dvorištu kao „gotovo, čeka preuzimanje"
+_R3D_ZATVORENI_DANA = 14  # stariji zatvoreni nalozi se ne računaju (vozilo je odavno otišlo)
+
+
+def radiona3d_uzivo(db: Session, u_radioni: list[dict]) -> dict:
+    """Stanje za 3D u DEMU s razinama prikaza (Toni 16.12.2026.): hala kao dosad + vozila u dvorištu.
+    Sve je iz demo naloga (izmišljeni podaci): otvoren nalog čije vozilo nije u radioni = čeka red u dvorištu,
+    nalog zatvoren zadnjih dana = gotovo vozilo čeka preuzimanje. Bez kamere i GPS-a. Samo čitanje."""
+    import time as sat
+    from zoneinfo import ZoneInfo
+
+    from .models import Nalog, RegistarVozila, StatusNaloga
+
+    if _R3D_KES["svi"] is None or sat.monotonic() - _R3D_KES["t"] > _R3D_KES_S:
+        from .routers.radiona3d import _vozila_po_planu
+        svi = _vozila_po_planu(db, svi=True)
+        otvoreni = {v["gb"] for v in svi}
+        zatvoreni, vidjeni = [], set(otvoreni)
+        od = datetime.now(timezone.utc) - timedelta(days=_R3D_ZATVORENI_DANA)
+        upit = (db.query(Nalog).filter(Nalog.status == StatusNaloga.zatvoren, Nalog.zatvoren >= od)
+                .order_by(Nalog.zatvoren.desc(), Nalog.id.desc()).limit(30))
+        for n in upit.all():
+            gb = (n.vozilo.gb if n.vozilo else "") or ""
+            if not gb or gb in vidjeni:
+                continue
+            vidjeni.add(gb)
+            rv = db.query(RegistarVozila).filter(RegistarVozila.gb == gb).first()
+            kad = n.zatvoren if n.zatvoren.tzinfo else n.zatvoren.replace(tzinfo=timezone.utc)
+            zatvoreni.append({
+                "gb": gb, "vozilo": (rv.vozilo if rv and rv.vozilo else "") or "", "tip": f"{rv.vrsta or ''} {rv.tip or ''}" if rv else "",
+                "zatvoren": kad.astimezone(ZoneInfo("Europe/Zagreb")).strftime("%d.%m.%Y. u %H:%M"),
+                "nalog": {"id": n.id, "gb": gb, "rang": None, "hitno": False, "cekaDijelove": False,
+                          "ops": [{"naziv": z.opis, "kat": op.kategorija, "status": "gotovo",
+                                   "mehanicari": [r.ime for r in z.radnici]} for op in n.operacije for z in op.zadaci]}})
+            if len(zatvoreni) >= _R3D_ZATVORENIH:
+                break
+        idevi = [v["nalog"]["id"] for v in svi + zatvoreni if v.get("nalog")]
+        brojevi = {i: b for i, b in db.query(Nalog.id, Nalog.broj).filter(Nalog.id.in_(idevi)).all()} if idevi else {}
+        _R3D_KES.update(t=sat.monotonic(), svi=svi, zatvoreni=zatvoreni, brojevi=brojevi)
+
+    def s_brojem(v: dict) -> dict:   # kopija — popisi su u kešu (i u kešu plana), ne smiju se mijenjati
+        n = v.get("nalog")
+        return dict(v, nalog=dict(n, broj=_R3D_KES["brojevi"].get(n["id"]) or "")) if n else dict(v)
+
+    tu = {v["gb"] for v in u_radioni}
+    ostala = [v for v in _R3D_KES["svi"] if v["gb"] not in tu] + _R3D_KES["zatvoreni"]
+    return radiona3d_stanje([s_brojem(v) for v in u_radioni], [s_brojem(v) for v in ostala])
 
 
 # --- Blokada vanjskih veza ---------------------------------------------------------------
@@ -785,6 +878,22 @@ def napuni(db: Session) -> dict:
     k7 = kamioni[7][0]
     dodaj(SlobodanVozac(vozac=kamioni[7][1].vozac or VOZACI[0], gb=k7.gb, razlog="POPRAVAK", datum_od=danas - timedelta(days=1),
                         datum_do=danas + timedelta(days=2), napomena="Kamion u radioni", aktivan=True, autor=poslovodja.ime))
+
+    # --- gotova vozila koja čekaju preuzimanje (3D radiona, razina „Dvorište"; 16.12.2026.) ---
+    # Tri naloga zatvorena zadnji radni dan, za vozila koja nemaju otvoren nalog. Vlastiti generator
+    # slučajnih brojeva i tek na kraju punjenja — svi ostali demo podaci ostaju isti kao prije.
+    rnd = random.Random(1612)
+    zadnji_radni = danas - timedelta(days=1)
+    while zadnji_radni.weekday() >= 5:
+        zadnji_radni -= timedelta(days=1)
+    slobodna = [x for x in vozila if x[0].id not in zauzeti]
+    for (v, _rv), kat in zip(slobodna[1::5][:3], ["SERVIS", "ELEKTRIKA", "PNEUMATIKA"]):
+        n, kreiran = novi_nalog(zadnji_radni, v, [kat], StatusNaloga.zatvoren)
+        zadnji = dodaj_operacije(n, [kat], kreiran, True, zadnji_radni)
+        n.zatvoren = zadnji + timedelta(minutes=25)
+        n.azuriran = n.zatvoren
+        dodaj(PovijestStatusa(nalog_id=n.id, stari_status="u_radu", novi_status="gotov", promijenio_id=voditelj.id, kreiran=zadnji))
+        dodaj(PovijestStatusa(nalog_id=n.id, stari_status="gotov", novi_status="zatvoren", promijenio_id=voditelj.id, kreiran=n.zatvoren))
 
     # €/norma-sat izravno (kalibracija u norme.py se vrti samo jednom po disku, pa je
     # nakon dnevnog reseta ne bi bilo → „Moj učinak" bi pokazivao 0 €).
