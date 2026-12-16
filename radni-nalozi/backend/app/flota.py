@@ -406,6 +406,77 @@ async def spremi_zaduzenje(podaci: dict) -> tuple[int, dict]:
     return r.status_code, tijelo if isinstance(tijelo, dict) else {}
 
 
+# --- 🔎 PROVJERI ZADUŽENJA (Karthick, Toni 16.12.2026.) ---------------------------------
+# Flota uspoređuje zaduženje vozač ↔ kamion s Mobilisisom i daje popis kamiona gdje se ne slaže
+# (flota-os app/provjera_zaduzenja.py). RN ga samo prikazuje (kartica na Prikapčanju) — spremanje ide
+# kroz isto zaduženje kao ručni izbor; Flota vodi dnevnik prikazano / uzeo / upisao / ostavio.
+PROVJERA_ISHODI = ("prikazano", "uzeo", "upisao", "ostavio")
+
+
+def _osoba(v, *polja) -> dict | None:
+    """Flota može poslati ime kao tekst ili kao {ime, …} — uvijek vrati dict s imenom ili None."""
+    if isinstance(v, str):
+        return {"ime": v.strip()} if v.strip() else None
+    if not isinstance(v, dict):
+        return None
+    out = {k: v.get(k) for k in ("ime",) + polja}
+    out["ime"] = (str(out.get("ime") or "")).strip() or None
+    return out if any(x not in (None, "") for x in out.values()) else None
+
+
+def normaliziraj_provjeru(podaci) -> list[dict]:
+    """Odgovor Flote {stavke: [...]} → [{gb, vrsta, zaduzen{ime,od}, mobilisis{ime,datum,km},
+    zadnja_voznja{datum,km}, isti_vozac_na, uzmi_vozac, potpis, napomena, tekst}]; bez GB-a se preskače."""
+    if isinstance(podaci, dict):
+        podaci = podaci.get("stavke") or podaci.get("kamioni") or podaci.get("popis") or []
+    out = []
+    for v in podaci if isinstance(podaci, list) else []:
+        if not isinstance(v, dict):
+            continue
+        gb = _gb_kljuc(v.get("gb") or v.get("kamion_gb"))
+        if not gb:
+            continue
+        out.append({
+            "gb": gb,
+            "vrsta": v.get("vrsta"),
+            "zaduzen": _osoba(v.get("zaduzen"), "od"),
+            "mobilisis": _osoba(v.get("mobilisis"), "datum", "km"),
+            "zadnja_voznja": v.get("zadnja_voznja") if isinstance(v.get("zadnja_voznja"), dict) else None,
+            "isti_vozac_na": [str(g) for g in (v.get("isti_vozac_na") or []) if g],
+            "uzmi_vozac": (v.get("uzmi_vozac") or "").strip() or None,
+            "potpis": v.get("potpis"),
+            "napomena": (v.get("napomena") or "").strip() or None,
+            "tekst": (v.get("tekst") or v.get("kartica") or "").strip() or None,
+        })
+    return out
+
+
+async def provjeri_zaduzenja() -> list | None:
+    """Popis kamiona za provjeru zaduženja iz Flote; None = Flota ne odgovara (ili još nema popisa)."""
+    try:
+        r = await _flota_zahtjev("GET", "/api/kompozicije/provjeri-zaduzenja")
+        if r.status_code != 200:
+            log.warning("Flota provjeri-zaduženja HTTP %s", r.status_code)
+            return None
+        return normaliziraj_provjeru(r.json())
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota provjeri-zaduženja: %s", e)
+        return None
+
+
+async def provjeri_zaduzenja_ishod(kamion_gb: str, ishod: str, potpis: str | None, autor: str) -> int:
+    """Dnevnik kartice u Floti; „ostavio” = „Ostavi kako je” (taj slučaj se više ne nudi).
+    Vraća HTTP status (503 = Flota ne odgovara)."""
+    put = "/api/kompozicije/provjeri-zaduzenja/" + ("ostavi" if ishod == "ostavio" else "ishod")
+    try:
+        r = await _flota_zahtjev("POST", put, json={"kamion_gb": kamion_gb, "ishod": ishod,
+                                                    "potpis": potpis, "autor": autor})
+        return r.status_code
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota provjeri-zaduženja %s: %s", ishod, e)
+        return 503
+
+
 def vozac_po_zaduzenju(gb) -> tuple[bool, str | None]:
     """Iz keša, bez mreže: (Flota zna kamion?, vozač po zaduženju). Keš puni petlja `nadzor`."""
     mapa = _zaduzenja_kes["podaci"]

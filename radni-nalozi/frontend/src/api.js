@@ -150,6 +150,8 @@ export const api = {
   // Vozač na kamionu — padajući izbornik (sprema u Flota OS, 08.12.2026.)
   vozaciIzbor: () => zahtjev('/vozila/vozaci-izbor'),
   urediVozacaKamiona: (b) => zahtjev('/vozila/vozac-kamiona', { method: 'PUT', body: b }),
+  provjeriZaduzenja: () => zahtjev('/vozila/provjeri-zaduzenja'),
+  provjeriZaduzenjaIshod: (b) => zahtjev('/vozila/provjeri-zaduzenja/ishod', { method: 'POST', body: b }),
   servisi: () => zahtjev('/vozila/servisi'),
   servisiUvoz: (stavke) => zahtjev('/vozila/servisi/uvoz', { method: 'POST', body: stavke }),
   servisiKmUvoz: (stavke) => zahtjev('/vozila/servisi/km-uvoz', { method: 'POST', body: stavke }),
