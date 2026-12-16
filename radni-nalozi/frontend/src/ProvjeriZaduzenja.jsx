@@ -1,8 +1,9 @@
 // 🔎 PROVJERI ZADUŽENJA — žuta kartica na vrhu Prikapčanja (Karthick, Toni 16.12.2026.).
 // Flota uspoređuje zaduženje vozač ↔ kamion s Mobilisisom; ovdje se kamioni rješavaju jedan po
 // jedan (svi odjednom, bez dnevnog limita). Spremanje ide kroz ISTO zaduženje kao ✎ kod vozača
-// u popisu (uz `razrijesi`, pa Flota kamion makne s popisa). Ništa ne blokira, nema WhatsAppa.
-import { useEffect, useState } from 'react'
+// u popisu (uz `razrijesi` — Flota prepozna puno ime iz Mobilisisa); kad se zaduženje slaže, kamion
+// nestane s Flotina popisa. Flota bilježi prikazano / uzeo / upisao / ostavio. Ništa ne blokira.
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useT } from './i18n'
 
@@ -33,20 +34,17 @@ export function tekstKartice(t, k, vozaci) {
   const zad = k.zaduzen && k.zaduzen.ime
   const mob = k.mobilisis && k.mobilisis.ime
   const dijelovi = []
-  if (k.mobilisis) {
-    const d = datumKratko(k.mobilisis.datum)
+  // vožnja s vozačem iz Mobilisisa, a bez nje zadnja vožnja kamiona
+  const vz = (k.mobilisis && (k.mobilisis.datum || k.mobilisis.km != null)) ? k.mobilisis : k.zadnja_voznja
+  if (vz) {
+    const d = datumKratko(vz.datum)
     if (d) dijelovi.push(d)
-    if (k.mobilisis.km != null && k.mobilisis.km !== '') {
-      dijelovi.push(`${Number(k.mobilisis.km).toLocaleString('hr-HR')} km`)
-    }
+    if (vz.km != null && vz.km !== '') dijelovi.push(`${Number(vz.km).toLocaleString('hr-HR')} km`)
   }
   const opis = dijelovi.length ? ` (${dijelovi.join(', ')})` : ''
   const od = k.zaduzen && datumKratko(k.zaduzen.od) ? t('provZad.od', { od: datumKratko(k.zaduzen.od) }) : ''
-  if (k.vrsta === 'isti_na_vise' && (zad || mob)) {
-    const ime = zad || mob
-    const v = nadjiVozaca(vozaci, ime)
-    const kam = ((v && v.kamioni) || []).map((x) => x.kamion_gb).filter((g) => String(g) !== String(k.gb))
-    if (kam.length) return t('provZad.istiNaVise', { vozac: ime, kamioni: kam.join(', ') })
+  if (k.vrsta === 'isti_na_vise' && zad && (k.isti_vozac_na || []).length) {
+    return t('provZad.istiNaVise', { vozac: zad, kamioni: k.isti_vozac_na.join(', ') })
   }
   if (zad && mob && kljucRijeci(zad) !== kljucRijeci(mob)) return t('provZad.razlicito', { zad, od, mob, opis })
   if (!zad && mob) return t('provZad.nemaVozaca', { mob, opis })
@@ -74,6 +72,7 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
   const [sukob, setSukob] = useState(null)      // { vozac, kamioni }
   const [radi, setRadi] = useState(false)
   const [greska, setGreska] = useState('')
+  const prikazano = useRef(new Set())
 
   useEffect(() => {
     let ziv = true
@@ -85,8 +84,15 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
     return () => { ziv = false }
   }, [])
 
-  if (!popis || popis.length === 0) return null
-  const k = popis[0]
+  const k = popis && popis.length ? popis[0] : null
+  // Flotin dnevnik: koji je slučaj prikazan (jednom po kamionu dok je stranica otvorena)
+  useEffect(() => {
+    if (!k || prikazano.current.has(k.gb)) return
+    prikazano.current.add(k.gb)
+    api.provjeriZaduzenjaIshod({ kamion_gb: k.gb, ishod: 'prikazano', potpis: k.potpis }).catch(() => {})
+  }, [k && k.gb])
+
+  if (!k) return null
   const redni = ukupno - popis.length + 1
   const mob = k.mobilisis && k.mobilisis.ime
   const zad = k.zaduzen && k.zaduzen.ime
@@ -103,22 +109,23 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
     setPopis((p) => (p || []).slice(1))
     setDrugi(false); setIme(''); setSukob(null); setGreska('')
   }
-  const spremi = async (vozac, potvrdi = false) => {
+  const spremi = async (vozac, potvrdi = false, ishod = 'uzeo') => {
     setRadi(true); setGreska('')
     try {
       await api.urediVozacaKamiona({ kamion_gb: k.gb, vrsta: 'stalno', vozac, potvrdi, premjesti: true, razrijesi: true })
+      api.provjeriZaduzenjaIshod({ kamion_gb: k.gb, ishod, potpis: k.potpis }).catch(() => {})
       sljedeci()
       onPromjena && onPromjena()
     } catch (e) {
       if (e.status === 409 && e.detalj && Array.isArray(e.detalj.sukobi) && e.detalj.sukobi.length) {
-        setSukob({ vozac, kamioni: e.detalj.sukobi.map((s) => s.kamion_gb).join(', ') })
+        setSukob({ vozac, ishod, kamioni: e.detalj.sukobi.map((s) => s.kamion_gb).join(', ') })
       } else setGreska(e.message || t('pv2.greska'))
     } finally { setRadi(false) }
   }
   const ostavi = async () => {
     setRadi(true); setGreska('')
     try {
-      await api.provjeriZaduzenjaOstavi(k.gb)
+      await api.provjeriZaduzenjaIshod({ kamion_gb: k.gb, ishod: 'ostavio', potpis: k.potpis })
       sljedeci()
     } catch (e) { setGreska(e.message || t('pv2.greska')) } finally { setRadi(false) }
   }
@@ -136,7 +143,7 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
         <>
           <div className="greska" style={{ marginTop: 8 }}>{t('provZad.sukob', { vozac: sukob.vozac, kamioni: sukob.kamioni, gb: k.gb })}</div>
           <div className="btn-red provjeri-zad-gumbi">
-            <button className="btn" disabled={radi} onClick={() => spremi(sukob.vozac, true)}>{t('provZad.premjesti', { kamioni: sukob.kamioni })}</button>
+            <button className="btn" disabled={radi} onClick={() => spremi(sukob.vozac, true, sukob.ishod)}>{t('provZad.premjesti', { kamioni: sukob.kamioni })}</button>
             <button className="btn sekund" disabled={radi} onClick={() => setSukob(null)}>{t('prikapcanje.odustani')}</button>
           </div>
         </>
@@ -159,7 +166,7 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
           )}
           {q && !tocan && ponuda.length === 0 && <div className="meta" style={{ marginTop: 4 }}>{t('vozacKam.nemaPogodaka')}</div>}
           <div className="btn-red provjeri-zad-gumbi">
-            <button className="btn" disabled={radi || !tocan} onClick={() => spremi(tocan.ime)}>
+            <button className="btn" disabled={radi || !tocan} onClick={() => spremi(tocan.ime, false, 'upisao')}>
               {tocan ? t('provZad.upisiIme', { vozac: tocan.ime }) : t('provZad.upisi')}
             </button>
             {drugi && <button className="btn sekund" disabled={radi} onClick={() => { setDrugi(false); setIme('') }}>{t('prikapcanje.odustani')}</button>}
@@ -168,7 +175,7 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
         </>
       ) : (
         <div className="btn-red provjeri-zad-gumbi">
-          <button className="btn" disabled={radi} onClick={() => spremi(mobVozac ? mobVozac.ime : mob)}>
+          <button className="btn" disabled={radi} onClick={() => spremi(k.uzmi_vozac || (mobVozac ? mobVozac.ime : mob))}>
             ✓ {t('provZad.uzmi', { vozac: mob })}
           </button>
           <button className="btn sekund" disabled={radi} onClick={() => setDrugi(true)}>{t('provZad.drugi')}</button>

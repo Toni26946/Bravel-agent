@@ -21,18 +21,25 @@ KARTHICK = Korisnik(ime="Karthik Raju", korisnicko_ime="karthik", lozinka_hash="
 
 
 def test_normalizacija_popisa():
-    p = flota.normaliziraj_provjeru({"kamioni": [
-        {"gb": "0430", "vrsta": "nema_vozaca", "zaduzen": None,
+    # oblik kao flota-os app/provjera_zaduzenja.py → {datum, ukupno, stavke: [...]}
+    p = flota.normaliziraj_provjeru({"datum": "2026-12-16", "ukupno": 3, "stavke": [
+        {"gb": "0430", "vrsta": "nema_zaduzenja", "zaduzen": None,
          "mobilisis": {"ime": "Elvir Thaqi", "datum": "2026-12-15", "km": 477},
-         "napomena": " Elvir je na 222 ", "tekst": "GB 430 – …"},
-        {"gb": "372", "vrsta": "razlicito", "zaduzen": "Kuten Miroslav", "mobilisis": {"ime": ""}},
+         "zadnja_voznja": {"datum": "2026-12-15", "km": 477}, "isti_vozac_na": [],
+         "uzmi_vozac": "Thaqi Elvir", "potpis": "nema_zaduzenja||Elvir Thaqi",
+         "napomena": " Elvir je na 222 ", "tekst": "GB 430 — …"},
+        {"gb": "372", "vrsta": "isti_na_vise", "zaduzen": {"ime": "Kuten Miroslav", "od": "2026-12-08"},
+         "mobilisis": None, "isti_vozac_na": ["375"], "potpis": "isti_na_vise|Kuten Miroslav|"},
         {"vrsta": "razlicito"},          # bez GB-a — preskače se
         "x",
     ]})
     assert [x["gb"] for x in p] == ["430", "372"]
     assert p[0]["mobilisis"] == {"ime": "Elvir Thaqi", "datum": "2026-12-15", "km": 477}
     assert p[0]["zaduzen"] is None and p[0]["napomena"] == "Elvir je na 222"
-    assert p[1]["zaduzen"] == {"ime": "Kuten Miroslav"} and p[1]["mobilisis"] is None
+    assert p[0]["uzmi_vozac"] == "Thaqi Elvir" and p[0]["potpis"] == "nema_zaduzenja||Elvir Thaqi"
+    assert p[0]["zadnja_voznja"] == {"datum": "2026-12-15", "km": 477}
+    assert p[1]["zaduzen"] == {"ime": "Kuten Miroslav", "od": "2026-12-08"} and p[1]["mobilisis"] is None
+    assert p[1]["isti_vozac_na"] == ["375"] and p[1]["uzmi_vozac"] is None
     assert flota.normaliziraj_provjeru([{"kamion_gb": "5"}])[0]["gb"] == "5"
     assert flota.normaliziraj_provjeru(None) == []
 
@@ -51,25 +58,46 @@ def test_ruta_vraca_popis_i_503_bez_flote(monkeypatch):
     assert e.value.status_code == 503
 
 
-def test_ostavi_kako_je(monkeypatch):
+def test_ishod_ide_u_flotu_s_potpisom_i_autorom(monkeypatch):
     poslano = []
 
-    async def ostavi(gb):
-        poslano.append(gb)
+    async def ishod(gb, ish, potpis, autor):
+        poslano.append((gb, ish, potpis, autor))
         return 200
-    monkeypatch.setattr(flota, "provjeri_zaduzenja_ostavi", ostavi)
-    r = asyncio.run(vozila.provjeri_zaduzenja_ostavi(vozila.ProvjeraOstaviUnos(kamion_gb=" 430 "), _=KARTHICK))
-    assert r == {"ok": True} and poslano == ["430"]
-    with pytest.raises(HTTPException) as e:
-        asyncio.run(vozila.provjeri_zaduzenja_ostavi(vozila.ProvjeraOstaviUnos(kamion_gb=" "), _=KARTHICK))
-    assert e.value.status_code == 400
+    monkeypatch.setattr(flota, "provjeri_zaduzenja_ishod", ishod)
+    r = asyncio.run(vozila.provjeri_zaduzenja_ishod(
+        vozila.ProvjeraIshodUnos(kamion_gb=" 430 ", potpis="razlicito|A|B"), korisnik=KARTHICK))
+    assert r == {"ok": True} and poslano == [("430", "ostavio", "razlicito|A|B", "Karthik Raju")]
+    asyncio.run(vozila.provjeri_zaduzenja_ishod(
+        vozila.ProvjeraIshodUnos(kamion_gb="430", ishod="prikazano"), korisnik=KARTHICK))
+    assert poslano[-1][1] == "prikazano"
+    for krivo in (vozila.ProvjeraIshodUnos(kamion_gb=" "), vozila.ProvjeraIshodUnos(kamion_gb="1", ishod="obrisi")):
+        with pytest.raises(HTTPException) as e:
+            asyncio.run(vozila.provjeri_zaduzenja_ishod(krivo, korisnik=KARTHICK))
+        assert e.value.status_code == 400
 
-    async def pada(gb):
+    async def pada(*a):
         return 503
-    monkeypatch.setattr(flota, "provjeri_zaduzenja_ostavi", pada)
+    monkeypatch.setattr(flota, "provjeri_zaduzenja_ishod", pada)
     with pytest.raises(HTTPException) as e:
-        asyncio.run(vozila.provjeri_zaduzenja_ostavi(vozila.ProvjeraOstaviUnos(kamion_gb="430"), _=KARTHICK))
+        asyncio.run(vozila.provjeri_zaduzenja_ishod(vozila.ProvjeraIshodUnos(kamion_gb="430"), korisnik=KARTHICK))
     assert e.value.status_code == 503
+
+
+def test_ishod_ostavio_ide_na_ostavi_ostalo_na_ishod(monkeypatch):
+    pozivi = []
+
+    class R:
+        status_code = 200
+
+    async def zahtjev(metoda, put, **kw):
+        pozivi.append((put, kw["json"]))
+        return R()
+    monkeypatch.setattr(flota, "_flota_zahtjev", zahtjev)
+    asyncio.run(flota.provjeri_zaduzenja_ishod("430", "ostavio", "p", "Karthik Raju"))
+    asyncio.run(flota.provjeri_zaduzenja_ishod("430", "uzeo", "p", "Karthik Raju"))
+    assert pozivi[0][0].endswith("/provjeri-zaduzenja/ostavi") and pozivi[1][0].endswith("/provjeri-zaduzenja/ishod")
+    assert pozivi[0][1] == {"kamion_gb": "430", "ishod": "ostavio", "potpis": "p", "autor": "Karthik Raju"}
 
 
 def test_spremanje_s_kartice_salje_razrijesi(monkeypatch):

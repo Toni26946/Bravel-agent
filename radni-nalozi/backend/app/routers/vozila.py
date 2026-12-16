@@ -386,7 +386,7 @@ class VozacKamionaUnos(BaseModel):
     vozac: str | None = None
     potvrdi: bool = False          # vozač je već na drugom kamionu — spremi svejedno
     premjesti: bool = True         # uz potvrdu: makni ga s drugog kamiona (False = vozi oba)
-    razrijesi: bool = False        # spremljeno s kartice 🔎 Provjeri zaduženja → Flota kamion makne s popisa
+    razrijesi: bool = False        # kartica 🔎 Provjeri zaduženja: ime iz Mobilisisa → Flota prepozna puno ime
 
 
 @router.get("/vozaci-izbor")
@@ -424,8 +424,10 @@ async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(p
     raise HTTPException(status_code=400, detail=str(det or "Spremanje u Flota OS nije uspjelo"))
 
 
-class ProvjeraOstaviUnos(BaseModel):
+class ProvjeraIshodUnos(BaseModel):
     kamion_gb: str
+    ishod: str = "ostavio"         # prikazano | uzeo | upisao | ostavio
+    potpis: str | None = None      # iz stavke popisa — koji slučaj (Flota ga pamti kod „ostavio”)
 
 
 @router.get("/provjeri-zaduzenja")
@@ -438,12 +440,16 @@ async def provjeri_zaduzenja(_: Korisnik = Depends(prikapcanje_pristup)) -> dict
     return {"kamioni": v}
 
 
-@router.post("/provjeri-zaduzenja/ostavi")
-async def provjeri_zaduzenja_ostavi(podaci: ProvjeraOstaviUnos, _: Korisnik = Depends(prikapcanje_pristup)) -> dict:
-    """„Ostavi kako je” — taj kamion se više ne nudi na provjeru (pamti Flota)."""
+@router.post("/provjeri-zaduzenja/ishod")
+async def provjeri_zaduzenja_ishod(podaci: ProvjeraIshodUnos, korisnik: Korisnik = Depends(prikapcanje_pristup)) -> dict:
+    """Dnevnik kartice u Floti (prikazano / uzeo / upisao); „ostavio” = „Ostavi kako je” — taj
+    slučaj se više ne nudi. Autor je prijavljeni korisnik RN-a."""
     if not (podaci.kamion_gb or "").strip():
         raise HTTPException(status_code=400, detail="Odaberi kamion")
-    kod = await flota.provjeri_zaduzenja_ostavi(podaci.kamion_gb.strip())
+    if podaci.ishod not in flota.PROVJERA_ISHODI:
+        raise HTTPException(status_code=400, detail="Spremanje u Flota OS nije uspjelo")
+    kod = await flota.provjeri_zaduzenja_ishod(podaci.kamion_gb.strip(), podaci.ishod, podaci.potpis,
+                                               korisnik.ime)
     if kod == 503:
         raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
     if kod >= 400:
