@@ -139,7 +139,18 @@ _R3D_IZMJENE: list[tuple[str, str]] = [
      "  return v; }\n"
      "var RN_DEMO_SANDUK={dizalicar:[-2.45,5.2,2.55,1.27],slepa:[-6.8,6.8,2.6,1.3],prikolica:[-3.8,3.8,2.55,1.22]};   // [od, do, visina, dno]\n"
      "function napraviIzvorno(o){"),
+    # izmišljena okolica (Toni 16.12.2026.): dvorište, ograda, ulaz, parkirana vozila, upravna zgrada, cesta.
+    # Prava okolica je sken stvarnog dvorišta i u demu se ne koristi. Crtež je u data/radiona3d_demo_okolica.js;
+    # greška u njemu ne smije srušiti 3D prikaz (try).
+    ("slozi(); petlja();",
+     "__RN_DEMO_OKOLICA__\nif(window.RN_DEMO){ try{ rnDemoOkolica(); }catch(e){ console.error(e); } }\nslozi(); petlja();"),
+    # pogled na cijelo dvorište (kamera se smije odmaknuti dalje nego u pravoj radioni, da stane i na mobitel)
+    ("var POGLEDI={pregled:", "var POGLEDI={dvoriste:{p:[50,46,104],t:[0,0,16]},pregled:"),
+    ("controls.maxDistance=120;", "controls.maxDistance=window.RN_DEMO?170:120;"),
+    ('        <button class="vbtn" id="tg-okolica"',
+     '        <button class="vbtn" data-v="dvoriste">Dvorište</button>\n        <button class="vbtn" id="tg-okolica"'),
 ]
+_R3D_OKOLICA = Path(__file__).resolve().parent / "data" / "radiona3d_demo_okolica.js"
 
 
 def radiona3d(html: str) -> str:
@@ -151,6 +162,7 @@ def radiona3d(html: str) -> str:
         if html.count(staro) != 1:
             raise RuntimeError(f"3D demo: mjesto za izmjenu nije jedinstveno ({html.count(staro)}×): {staro[:50]}")
         html = html.replace(staro, novo)
+    html = html.replace("__RN_DEMO_OKOLICA__", _R3D_OKOLICA.read_text(encoding="utf-8"))
     html = _R3D_KOMENTAR_RED.sub("", html)
     html = _R3D_KOMENTAR_KRAJ.sub("", html)
     glava, skripta, ostalo = html.partition("<script")      # komentari u CSS-u i HTML-u (prije prve skripte)
