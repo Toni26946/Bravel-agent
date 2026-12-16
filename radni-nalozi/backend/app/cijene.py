@@ -4,19 +4,28 @@ Izvori:
   - primke (stavke otpremnica) — stvarne nabavne cijene po dobavljaču i datumu,
   - uvezeni cjenici dobavljača (`CjenikStavka`) — npr. ugovorni cjenik Ciaka.
 
+Primke korisnika iz `BEZ_PRIMKI_KORISNIKA` NE ulaze u usporedbu (Toni 16.12.2026.) — vidi `zapisi`.
+
 Isti dio se prepoznaje po NORMALIZIRANOM kataloškom broju (bez razmaka, crtica i točaka,
 velika slova), po Apross šifri artikla i po ručno spojenim zamjenskim brojevima
 (`ZamjenskiBroj`). Cijene su jedinične, bez PDV-a, u EUR.
 """
 from __future__ import annotations
 
+import os
 import re
 from collections import defaultdict
 from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from .models import CjenikStavka, Izdatnica, NabavaStavka, Nalog, NarudzbaDio, Primka, ZamjenskiBroj
+from .models import CjenikStavka, Izdatnica, Korisnik, NabavaStavka, Nalog, NarudzbaDio, Primka, ZamjenskiBroj
+
+# Čije primke NE ulaze u usporedbu cijena kod dobavljača (Toni 16.12.2026.: „Laurine primke ne
+# uzimati u obzir"). Korisnička imena odvojena zarezom; primke ostaju u skladištu, Aprossu i
+# zadnjoj nabavnoj cijeni — izostavljaju se samo iz usporedbe dobavljača i prijedloga za upit.
+BEZ_PRIMKI_KORISNIKA = tuple(x.strip().lower() for x in os.environ.get(
+    "CIJENE_BEZ_PRIMKI_KORISNIKA", "kraljicek.laura").split(",") if x.strip())
 
 # Poznati proizvođači dijelova — brand se pogađa iz naziva kad ga dokument ne navodi.
 BRANDOVI = (
@@ -123,9 +132,19 @@ def _veze_naloga(db: Session) -> dict[tuple[int, int], set[int]]:
     return veze
 
 
+def _izostavljeni_korisnici(db: Session) -> set[int]:
+    if not BEZ_PRIMKI_KORISNIKA:
+        return set()
+    return {i for i, ime in db.query(Korisnik.id, Korisnik.korisnicko_ime).all()
+            if str(ime or "").strip().lower() in BEZ_PRIMKI_KORISNIKA}
+
+
 def zapisi(db: Session) -> list[dict]:
-    """Svi zapisi cijena (primke + cjenici), svaki s ključevima dijela za spajanje."""
+    """Svi zapisi cijena (primke + cjenici), svaki s ključevima dijela za spajanje.
+    Primke korisnika iz `BEZ_PRIMKI_KORISNIKA` se izostavljaju — i ista kupnja iz uvezene
+    povijesti nabave (inače bi se vratila na stražnja vrata)."""
     out: list[dict] = []
+    bez = _izostavljeni_korisnici(db)
     veze = _veze_naloga(db)
     brojevi = dict(db.query(Nalog.id, Nalog.broj).all()) if veze else {}
     primke = db.query(Primka).all()
@@ -168,6 +187,7 @@ def zapisi(db: Session) -> list[dict]:
                 "rabat": _broj(s.get("rabat")), "gb": gbs,
                 "nalozi": [{"id": n, "broj": brojevi.get(n)} for n in nalozi],
                 "primka_id": p.id, "idx": idx, "broj_otpremnice": p.broj_otpremnice,
+                "izostavi": p.kreirao_id in bez,
             })
     # Uvezena povijest nabave (Apross) — preskoči retke koji su ista kupnja kao primka u RN-u
     # (isti artikl, dobavljač, ±10 dana, ista vrijednost), da se ne broje dvaput.
@@ -207,7 +227,8 @@ def zapisi(db: Session) -> list[dict]:
             "kolicina": None, "jedinica": c.jmj or "kom", "rabat": c.rabat, "gb": [], "nalozi": [],
             "uvoz_id": c.uvoz_id, "izvor_datoteka": c.izvor,
         })
-    return out
+    # izostavljene primke su gore poslužile samo da se ista kupnja ne vrati iz povijesti nabave
+    return [z for z in out if not z.pop("izostavi", False)]
 
 
 def _grupiraj(db: Session, svi: list[dict]) -> dict[str, list[dict]]:

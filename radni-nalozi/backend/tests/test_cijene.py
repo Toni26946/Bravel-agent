@@ -235,3 +235,36 @@ def test_ciak_procjena_nespojive_kolicine():
     ]))
     C.spremi_povijest(db, st, "a.xls", k.id)
     assert C.dijelovi(db)[0]["ciak"] is None
+
+
+def test_primke_izostavljenog_korisnika_ne_ulaze_u_usporedbu():
+    """Toni 16.12.2026.: Laurine primke se ne uzimaju u obzir u usporedbi cijena kod dobavljača."""
+    db, k = _osnova()
+    laura = Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(laura)
+    db.commit()
+    _primka(db, k, "CIAK TRUCK d.o.o.", date(2026, 11, 2), [{"artikl": "Filter ulja (HU 12 140 x)", "kolicina": 2, "cijena": 30.0}])
+    # Laura: isti dio jeftinije kod Frenuma + dio koji je kupljen samo na njenoj primki
+    _primka(db, laura, "FRENUM d.o.o.", date(2026, 11, 20), [
+        {"artikl": "FILTER ULJA MANN (HU12140X)", "kolicina": 4, "cijena": 24.0, "sifra": 5001},
+        {"artikl": "Svjećica (WR7LT)", "kolicina": 4, "cijena": 3.0, "sifra": 5002}], sifra=75)
+    dd = C.dijelovi(db)
+    assert len(dd) == 1 and dd[0]["kupnji"] == 1 and dd[0]["dobavljaca"] == 1
+    assert dd[0]["najniza"] == 30.0 and dd[0]["ciak"] is None      # nema više „Ciak skuplji od Frenuma"
+    assert C.dijelovi(db, q="svjećica") == []
+    assert [a["dobavljac"] for a in C.dobavljaci(db)] == ["CIAK TRUCK d.o.o."]
+    assert all(z.get("primka_id") != 2 and "izostavi" not in z for z in C.zapisi(db))
+    # ista kupnja iz uvezene povijesti nabave (isti artikl, dobavljač, ±10 dana, ista vrijednost) ostaje vani,
+    # a starija kupnja istog dijela kod istog dobavljača i dalje ulazi
+    C.spremi_povijest(db, [
+        {"datum": date(2026, 11, 22), "dobavljac": "FRENUM d.o.o.", "dobavljac_sifra": 75, "artikl_sifra": 5001,
+         "naziv": "FILTER ULJA MANN", "kat": "HU12140X", "vrijednost": 96.0, "kolicina": 4.0, "cijena": 24.0, "procjena": False},
+        {"datum": date(2026, 3, 1), "dobavljac": "FRENUM d.o.o.", "dobavljac_sifra": 75, "artikl_sifra": 5001,
+         "naziv": "FILTER ULJA MANN", "kat": "HU12140X", "vrijednost": 52.0, "kolicina": 2.0, "cijena": 26.0, "procjena": False},
+    ], "artikli.xls", k.id)
+    d = C.dijelovi(db)[0]
+    assert d["kupnji"] == 2 and d["dobavljaca"] == 2
+    assert d["najniza"] == 26.0 and d["najniza_dobavljac"].startswith("FRENUM")
+    # primke drugih korisnika rade kao i prije
+    _primka(db, k, "FRENUM d.o.o.", date(2026, 12, 1), [{"artikl": "FILTER ULJA MANN (HU12140X)", "kolicina": 1, "cijena": 22.0}], sifra=75)
+    assert C.dijelovi(db)[0]["najniza"] == 22.0
