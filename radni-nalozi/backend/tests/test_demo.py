@@ -89,6 +89,18 @@ def test_radiona3d_demo_stranica_bez_firme_i_sumarstva():
     assert "RN_DEMO" not in izvor
 
 
+def test_radiona3d_demo_ima_izmisljenu_okolicu():
+    """Demo crta izmišljeno dvorište oko hale (ograda, ulaz, parkirana vozila, zgrada, cesta) i ima pogled
+    „Dvorište". Prava stranica to nema — tamo je okolica sken stvarnog dvorišta, koji se u demu ne koristi."""
+    izvor = _R3D_IZVOR.read_text(encoding="utf-8")
+    html = demo.brendiraj(demo.radiona3d(izvor))
+    assert "function rnDemoOkolica()" in html and "try{ rnDemoOkolica(); }" in html
+    assert "__RN_DEMO_OKOLICA__" not in html
+    assert 'data-v="dvoriste">Dvorište</button>' in html and "dvoriste:{p:[" in html
+    assert html.index("function rnDemoOkolica()") < html.index("slozi(); petlja();")
+    assert "rnDemoOkolica" not in izvor and "dvoriste" not in izvor
+
+
 def test_radiona3d_demo_stanje_vozila_na_mjestima():
     vozila = [
         {"gb": "107", "vozilo": "MAN TGS 26.400 SANDUK", "tip": "KAMION KAMION", "radu": True, "nalog": {"id": 1, "ops": []}},
