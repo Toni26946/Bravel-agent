@@ -83,7 +83,9 @@ export default function NoviNalog() {
   useEffect(() => {
     if (!prijavaId || vozila.length === 0) return
     api.prijava(prijavaId).then((p) => {
-      const v = vozila.find((x) => x.id === p.vozilo_id)
+      // API prijave vraća vozilo kao objekt (nema polja vozilo_id) — bez ovoga se GB nije predpopunio.
+      const vid = p.vozilo_id ?? p.vozilo?.id
+      const v = vozila.find((x) => x.id === vid)
       if (v) { setVozilo(v); setGb(v.gb) }
     }).catch(() => {})
   }, [prijavaId, vozila])

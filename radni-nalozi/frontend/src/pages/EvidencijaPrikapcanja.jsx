@@ -114,6 +114,7 @@ export default function EvidencijaPrikapcanja() {
           return (
             <div className="dnevnik-ispis">
               <h3 className="di-naslov">{t('spremne.evidencija')}</h3>
+              <div className="tab-klizi">
               <table className="di-tab">
                 <thead>
                   <tr><th>{t('spremne.kada')}</th><th>{t('spremne.dogadaj')}</th><th>{t('spremne.kamion')}</th>
@@ -132,6 +133,7 @@ export default function EvidencijaPrikapcanja() {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           )
         })()}

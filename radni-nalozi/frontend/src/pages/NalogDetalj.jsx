@@ -1302,7 +1302,7 @@ function IzdatniceBlok({ nalogId, gb, naGresku, korisnik }) {
                           </select>}
                     </div>}
                   </td>
-                  <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>{i.kolicina} {i.jmj}{vidiCijene && i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}
+                  <td className="nd-utr-iznos" style={{ padding: '4px 6px', textAlign: 'right' }}>{i.kolicina} {i.jmj}{vidiCijene && i.cijena != null ? ` × ${eur(i.cijena)} = ${eur(i.iznos)}` : ''}
                     {vidiCijene && i.cijena_izvor && <div className="meta" style={{ fontSize: 11 }}>{t('Skladiste.izvorCijene.' + i.cijena_izvor)}</div>}</td>
                   <td style={{ padding: '4px 6px', textAlign: 'right', whiteSpace: 'nowrap' }}>
                     {i.apross_broj

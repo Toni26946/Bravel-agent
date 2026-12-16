@@ -25,15 +25,18 @@ export default function Zaduzenja() {
   // Zaduženja koja već imaju razduženje (vozilo vraćeno).
   const razduzena = new Set((redovi || []).filter((z) => z.vrsta === 'razduzenje' && z.zaduzenje_id).map((z) => z.zaduzenje_id))
 
-  const akcija = (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+  // Na mobitelu dva gumba ne stanu u zaglavlje (istisnu naslov) — tamo su na vrhu stranice (.zad-akcije-mob).
+  const gumbi = (
+    <>
       <button className="btn mali" onClick={() => nav('/zaduzenja/novo')}>+ {t('zad.novo')}</button>
       <button className="btn mali sekund" onClick={() => nav('/zaduzenja/novo-razduzenje')}>↩️ {t('zad.novoRazduzenje')}</button>
-    </div>
+    </>
   )
+  const akcija = <div className="mob-skrij" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{gumbi}</div>
 
   return (
     <Layout naslov={t('tab.zaduzenja')} akcija={akcija}>
+      <div className="zad-akcije-mob">{gumbi}</div>
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('zad.opis')}</p>
       <input
         className="pretraga-input"
@@ -45,7 +48,7 @@ export default function Zaduzenja() {
       {redovi === null ? <Spinner /> : filt.length === 0 ? (
         <Prazno emo="🧾" tekst={upit ? t('zad.nemaRezultata') : t('zad.nema')} />
       ) : (
-        <div className="karta">
+        <div className="karta tab-klizi">
           <table className="di-tab">
             <thead>
               <tr>

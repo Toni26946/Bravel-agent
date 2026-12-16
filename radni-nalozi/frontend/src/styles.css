@@ -699,6 +699,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 }
 /* Dnevnik prikapčanja — na ekranu tablica, i za ispis */
 .di-naslov { margin: 4px 0 10px; font-size: 16px; }
+/* Široka tablica klizi unutar svoje kartice — na mobitelu ne gura cijelu stranicu u stranu (16.12.2026.) */
+.tab-klizi { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+/* Zaduženja: gumbi „Novo zaduženje / razduženje” na vrhu stranice — samo na mobitelu (inače su u zaglavlju) */
+.zad-akcije-mob { display: none; }
+@media print { .tab-klizi { overflow: visible; } }
+/* Nalog → utrošeni dijelovi: „količina × cijena = iznos” u jednom redu, na uskom ekranu smije u dva */
+.nd-utr-iznos { white-space: nowrap; }
+@media (max-width: 640px) { .nd-utr-iznos { white-space: normal; } }
 .di-tab { width: 100%; border-collapse: collapse; }
 .di-tab th, .di-tab td { border: 1px solid var(--rub); padding: 6px 8px; text-align: left; font-size: 12.5px; }
 .di-tab th { background: #f1f5f9; }
@@ -1481,6 +1489,10 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 
   /* Opisni tekst na vrhu stranice — na mobitelu skriven (sadržaj prvi) */
   .app.mob-ured .mob-skrij { display: none !important; }
+  .app.mob-ured .zad-akcije-mob { display: flex; gap: 8px; margin-bottom: 10px; }
+  .app.mob-ured .zad-akcije-mob .btn { flex: 1 1 0; margin: 0; }
+  /* Zaduženje: 5 gumba ne stane u jedan red (natpis „Razduženje” se rezao) — po tri u redu */
+  .app.mob-ured .zad-gumbi .btn { flex: 1 1 30%; min-width: 30%; }
   /* Pregledi vozila: tablica → kartica po vozilu (bez vodoravnog pomicanja); zaglavlje = gumbi za sortiranje */
   .pv-alati .mob-filteri { flex: 1 1 100%; margin-bottom: 0; }
   .app.mob-ured .pv-wrap { overflow: visible; }
