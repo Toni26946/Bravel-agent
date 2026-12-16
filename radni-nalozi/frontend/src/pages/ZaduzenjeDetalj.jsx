@@ -5,6 +5,7 @@ import { api } from '../api'
 import { useAuth } from '../auth'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
+import GbPolje from '../GbPolje'
 
 // Novi ili postojeći obrazac zaduženja kamiona/prikolice.
 // Zaglavlje (registracije, datum, potpisnici) + popis opreme s +/- oznakama.
@@ -24,6 +25,9 @@ export default function ZaduzenjeDetalj({ novo = false, vrsta = 'zaduzenje' }) {
   useEffect(() => {
     api.zaduzenjeVozaci().then((v) => setVozaci(v || [])).catch(() => setVozaci([]))
   }, [])
+  // Popis vozila (GB → registracija, naziv) za polja Kamion / Prikolica
+  const [vozila, setVozila] = useState(null)
+  useEffect(() => { api.vozilaRegistar().then((v) => setVozila(v || [])).catch(() => setVozila([])) }, [])
 
   useEffect(() => {
     let ziv = true
@@ -151,16 +155,12 @@ export default function ZaduzenjeDetalj({ novo = false, vrsta = 'zaduzenje' }) {
         {/* Zaglavlje */}
         <div className="karta no-print-sjena">
           <div className="zad-glava">
-            <div>
-              <label>{t('zad.kamionReg')} <span className="zad-ob">*</span></label>
-              <input className={'pretraga-input' + (!(z.kamion_registracija || '').trim() ? ' zad-prazno-ob' : '')} value={z.kamion_registracija || ''}
-                onChange={(e) => postavi('kamion_registracija', e.target.value)} placeholder={t('zad.regPh')} />
-            </div>
-            <div>
-              <label>{t('zad.prikolicaReg')} <span className="zad-ob">*</span></label>
-              <input className={'pretraga-input' + (!(z.prikolica_registracija || '').trim() ? ' zad-prazno-ob' : '')} value={z.prikolica_registracija || ''}
-                onChange={(e) => postavi('prikolica_registracija', e.target.value)} placeholder={t('zad.regPh')} />
-            </div>
+            <GbPolje id="zad-kamion" naslov={t('zad.kamionGb')} kategorija="kamion" vozila={vozila}
+              gb={z.kamion_gb} registracija={z.kamion_registracija}
+              onPromjena={(v) => setZ((s) => ({ ...s, kamion_gb: v.gb, kamion_registracija: v.registracija }))} />
+            <GbPolje id="zad-prikolica" naslov={t('zad.prikolicaGb')} kategorija="prikolica" vozila={vozila}
+              gb={z.prikolica_gb} registracija={z.prikolica_registracija}
+              onPromjena={(v) => setZ((s) => ({ ...s, prikolica_gb: v.gb, prikolica_registracija: v.registracija }))} />
             <div>
               <label>{t('zad.vozac')} <span className="zad-ob">*</span></label>
               {(rucniVozac || vozaci.length === 0) ? (
