@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..aktivnost import zabiljezi_viden
 from ..auth import hash_lozinka, kreiraj_token, provjeri_lozinku, trenutni_korisnik
+from ..config import settings
 from ..database import get_db
 from ..models import Korisnik
 from ..ogranicenje import klijent_ip, ocisti, provjeri, zabiljezi_neuspjeh
@@ -42,6 +43,26 @@ def login(
     if not korisnik.aktivan:
         raise HTTPException(status_code=403, detail="Korisnički račun je deaktiviran")
     ocisti(kljuc)
+    zabiljezi_viden(db, korisnik)
+    return Token(access_token=kreiraj_token(korisnik), korisnik=KorisnikOut.model_validate(korisnik))
+
+
+class DemoUlazIn(BaseModel):
+    uloga: str = "voditelj"
+
+
+@router.post("/demo-ulaz", response_model=Token)
+def demo_ulaz(p: DemoUlazIn, db: Session = Depends(get_db)):
+    """SAMO DEMO instanca (prodaja, Toni 16.12.2026.): ulaz bez lozinke kao demo korisnik odabrane
+    uloge — demo se otvara odmah kao voditelj, a izbornik „Prikaži kao" mijenja ulogu.
+    Na živom portalu (DEMO nije postavljen) ove rute NEMA (404) i ulazi se samo prijavom."""
+    if not settings.demo:
+        raise HTTPException(status_code=404)
+    from ..demo import prijave
+    ime = next((k["korisnicko_ime"] for k in prijave()["korisnici"] if k["uloga"] == p.uloga), None)
+    korisnik = db.query(Korisnik).filter(Korisnik.korisnicko_ime == ime).first() if ime else None
+    if not korisnik or not korisnik.aktivan:
+        raise HTTPException(status_code=404)
     zabiljezi_viden(db, korisnik)
     return Token(access_token=kreiraj_token(korisnik), korisnik=KorisnikOut.model_validate(korisnik))
 

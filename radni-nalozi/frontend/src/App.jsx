@@ -4,6 +4,7 @@ import { Spinner } from './ui'
 import { jeSamoEvidencija, MODUL_SAMO_EVIDENCIJA } from './moduli'
 
 import Login from './pages/Login'
+import DemoUloga from './DemoUloga'
 import Profil from './pages/Profil'
 import Prijave from './pages/Prijave'
 import NovaPrijava from './pages/NovaPrijava'
@@ -97,6 +98,8 @@ export default function App() {
   if (ucitavanje) return <Spinner />
 
   return (
+    <>
+    <DemoUloga />
     <Routes>
       <Route path="/prijava" element={korisnik ? <Navigate to={pocetna(korisnik)} replace /> : <Login />} />
 
@@ -194,5 +197,6 @@ export default function App() {
 
       <Route path="*" element={<Navigate to={korisnik ? pocetna(korisnik) : '/prijava'} replace />} />
     </Routes>
+    </>
   )
 }

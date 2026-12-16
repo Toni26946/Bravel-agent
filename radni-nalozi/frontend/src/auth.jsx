@@ -4,16 +4,29 @@ import { useT } from './i18n'
 
 const AuthCtx = createContext(null)
 
+// DEMO build (prodaja, Toni 16.12.2026.): bez ekrana prijave — ulazi se odmah kao voditelj, a ulogu
+// mijenja izbornik „Prikaži kao” (DemoUloga.jsx). Živi portal (obični build) i dalje traži prijavu.
+export const DEMO = import.meta.env.MODE === 'demo'
+
 export function AuthProvider({ children }) {
   const [korisnik, setKorisnik] = useState(null)
   const [ucitavanje, setUcitavanje] = useState(true)
 
+  const demoUlaz = async (uloga) => {
+    const r = await api.demoUlaz(uloga)
+    setToken(r.access_token)
+    setKorisnik(r.korisnik)
+    return r.korisnik
+  }
+  // U demu bez prijave: nema tokena (ili je istekao) → ulaz kao voditelj. Ne uspije li, ostaje ekran prijave.
+  const bezPrijave = () => (DEMO ? demoUlaz('voditelj').catch(() => {}) : Promise.resolve())
+
   useEffect(() => {
     const t = localStorage.getItem('token')
-    if (!t) { setUcitavanje(false); return }
+    if (!t) { bezPrijave().finally(() => setUcitavanje(false)); return }
     api.me()
       .then(setKorisnik)
-      .catch(() => setToken(null))
+      .catch(() => { setToken(null); return bezPrijave() })
       .finally(() => setUcitavanje(false))
   }, [])
 
@@ -35,10 +48,11 @@ export function AuthProvider({ children }) {
   const odjava = () => {
     setToken(null)
     setKorisnik(null)
+    bezPrijave()   // u demu „odjava” vraća na voditelja
   }
 
   return (
-    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, odjava }}>
+    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, odjava, demoUlaz }}>
       {children}
     </AuthCtx.Provider>
   )
