@@ -386,6 +386,7 @@ class VozacKamionaUnos(BaseModel):
     vozac: str | None = None
     potvrdi: bool = False          # vozač je već na drugom kamionu — spremi svejedno
     premjesti: bool = True         # uz potvrdu: makni ga s drugog kamiona (False = vozi oba)
+    razrijesi: bool = False        # spremljeno s kartice 🔎 Provjeri zaduženja → Flota kamion makne s popisa
 
 
 @router.get("/vozaci-izbor")
@@ -411,7 +412,8 @@ async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(p
     kod, tijelo = await flota.spremi_zaduzenje({
         "kamion_gb": podaci.kamion_gb, "vrsta": podaci.vrsta,
         "vozac": (podaci.vozac or "").strip() or None, "potvrdi": podaci.potvrdi,
-        "premjesti": podaci.premjesti, "autor": f"Radni nalozi · {korisnik.ime}"})
+        "premjesti": podaci.premjesti, "autor": f"Radni nalozi · {korisnik.ime}",
+        **({"razrijesi": True} if podaci.razrijesi else {})})
     if kod == 200:
         return tijelo
     det = tijelo.get("detail")
@@ -420,6 +422,33 @@ async def vozac_kamiona(podaci: VozacKamionaUnos, korisnik: Korisnik = Depends(p
     if kod == 503:
         raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
     raise HTTPException(status_code=400, detail=str(det or "Spremanje u Flota OS nije uspjelo"))
+
+
+class ProvjeraOstaviUnos(BaseModel):
+    kamion_gb: str
+
+
+@router.get("/provjeri-zaduzenja")
+async def provjeri_zaduzenja(_: Korisnik = Depends(prikapcanje_pristup)) -> dict:
+    """🔎 Provjeri zaduženja (Toni 16.12.2026.): kamioni gdje se zaduženje u Floti ne slaže s
+    Mobilisisom — kartica na vrhu Prikapčanja, jedan po jedan, ništa ne blokira."""
+    v = await flota.provjeri_zaduzenja()
+    if v is None:
+        raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
+    return {"kamioni": v}
+
+
+@router.post("/provjeri-zaduzenja/ostavi")
+async def provjeri_zaduzenja_ostavi(podaci: ProvjeraOstaviUnos, _: Korisnik = Depends(prikapcanje_pristup)) -> dict:
+    """„Ostavi kako je” — taj kamion se više ne nudi na provjeru (pamti Flota)."""
+    if not (podaci.kamion_gb or "").strip():
+        raise HTTPException(status_code=400, detail="Odaberi kamion")
+    kod = await flota.provjeri_zaduzenja_ostavi(podaci.kamion_gb.strip())
+    if kod == 503:
+        raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
+    if kod >= 400:
+        raise HTTPException(status_code=400, detail="Spremanje u Flota OS nije uspjelo")
+    return {"ok": True}
 
 
 def _trenutno(db: Session, zad: dict | None) -> list[dict]:

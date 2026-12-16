@@ -4,12 +4,17 @@ import { api } from '../api'
 import { Spinner, useAutoOsvjezi } from '../ui'
 import { useT } from '../i18n'
 import { useAuth } from '../auth'
+import ProvjeriZaduzenja from '../ProvjeriZaduzenja'
+
+// Vozača kamiona mijenja svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom bude Karthick”).
+const SMIJE_VOZACA = ['voditelj', 'poslovodja', 'skladistar']
 
 // Evidencija prikapčanja — vlastita stranica.
 //  1) „Trenutno" — tko vozi koju prikolicu (zadnji događaj = prikačeno)
 //  2) Dnevnik svih događaja (prikačeno/otkačeno) s filterima i ispisom
 export default function EvidencijaPrikapcanja() {
   const { t } = useT()
+  const { korisnik } = useAuth()
   const [trenutno, setTrenutno] = useState(null)
   const [rows, setRows] = useState(null)
   const [vrsta, setVrsta] = useState('')
@@ -30,6 +35,9 @@ export default function EvidencijaPrikapcanja() {
   return (
     <Layout naslov={t('tab.prikapcanje')}>
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('prikapcanje.opis')}</p>
+
+      {/* 🔎 Provjeri zaduženja — tko smije mijenjati vozača kamiona (Karthick, Toni 16.12.2026.) */}
+      {SMIJE_VOZACA.includes(korisnik?.uloga) && <ProvjeriZaduzenja onPromjena={ucitajTrenutno} />}
 
       <NovaPromjena trenutno={trenutno} parkinzi={parkinzi} onGotovo={() => { ucitajTrenutno(); ucitajDnevnik(vrsta) }} />
 
@@ -247,7 +255,7 @@ function RedakTrenutno({ x, parkinzi, datumKratko, otvoreno, onOtvori, onGotovo 
   const { t } = useT()
   const { korisnik } = useAuth()
   // Vozača kamiona mijenja svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom bude Karthick”).
-  const smijeVozaca = ['voditelj', 'poslovodja', 'skladistar'].includes(korisnik?.uloga)
+  const smijeVozaca = SMIJE_VOZACA.includes(korisnik?.uloga)
   const vozacOtvoren = otvoreno === 'vozac'
   const otvoren = otvoreno === 'parking'
   const setOtvoren = (v) => onOtvori(v ? 'parking' : null)

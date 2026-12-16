@@ -721,6 +721,15 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
     border-radius: 0 0 10px 10px; padding: 10px 12px; background: #f8fafc; }
   .pk-trenutno tr.pk-uredi td { display: block; border: none; padding: 0; }
 }
+/* 🔎 Provjeri zaduženja (Karthick, 16.12.2026.) — žuta kartica na vrhu Prikapčanja; ništa ne blokira */
+.provjeri-zad { background: #fffbeb; border: 2px solid #eab308; border-radius: 12px; margin-bottom: 12px; }
+.provjeri-zad-glava { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.provjeri-zad-tekst { margin-top: 6px; font-size: 15px; line-height: 1.45; }
+.provjeri-zad-gumbi { margin-top: 10px; flex-wrap: wrap; }
+@media screen and (max-width: 640px) {
+  .provjeri-zad-gumbi { flex-direction: column; align-items: stretch; }
+  .provjeri-zad-gumbi .btn { width: 100%; }
+}
 .parking-ispis .np-head { display: flex; border-bottom: 2px solid #000; padding-bottom: 8px; }
 .parking-ispis .np-logo-img { height: 46px; width: auto; display: block; }
 .parking-ispis .np-adresa { font-size: 11px; margin-top: 2px; }

@@ -192,6 +192,7 @@ EN: dict[str, str] = {
     "Vrsta mora biti stalno ili bez": "Type must be assigned or none",
     "Odaberi vozača": "Choose a driver",
     "Spremanje u Flota OS nije uspjelo": "Saving to Flota OS failed",
+    "Odaberi kamion": "Choose a truck",
     "Za status Spremno upišite gdje je šlepa parkirana (lokacija).": "For the Ready status enter where the semi-trailer is parked (location).",
     "Garažni broj je samo broj (npr. 498) — opis upiši u „Vozilo”.": "The garage number is just a number (e.g. 498) — enter the description in “Vehicle”.",
     "Garažni broj je predug.": "The garage number is too long.",
