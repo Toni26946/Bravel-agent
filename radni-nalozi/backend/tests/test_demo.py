@@ -122,6 +122,80 @@ def test_radiona3d_demo_stanje_vozila_na_mjestima():
     assert {i: m.get("gb") for i, m in s2["zauzetost"]["mjesta"].items()} == {i: m.get("gb") for i, m in mj.items()}
 
 
+def test_radiona3d_demo_ima_razine_prikaza():
+    """Demo ima izbor razine Krov / Radiona / Dvorište i oznake vozila s nalogom i stanjem u boji. Sve je u
+    data/radiona3d_demo_razine.js, a stranica ga zove samo uz window.RN_RAZ — prava stranica to nema."""
+    izvor = _R3D_IZVOR.read_text(encoding="utf-8")
+    html = demo.brendiraj(demo.radiona3d(izvor))
+    assert "function rnDemoRazine()" in html and "window.RN_RAZ=rnDemoRazine();" in html
+    assert "__RN_DEMO_RAZINE__" not in html
+    assert html.index("function rnDemoRazine()") < html.index("slozi(); petlja();")
+    for poziv in ("RN_RAZ.oznaka(t,o,izvan)", "RN_RAZ.prije()", "RN_RAZ.poslije()", "RN_RAZ.klik()",
+                  "RN_RAZ.kartica(g)", "RN_RAZ.dvoriste(z&&z.dvoriste)", 'RN_RAZ.razina()!=="radiona"'):
+        assert poziv in html, poziv
+    for tekst in ("Krov", "Radiona", "Dvorište", "U radu", "Čeka dio", "Stoji", "Gotovo", "Na redu", "Otvori nalog"):
+        assert tekst in html, tekst
+    assert "vozila:PARKIRANA" in html                       # okolica javlja gdje su parkirana vozila (za oznake)
+    assert "RN_RAZ" not in izvor and "rnDemoRazine" not in izvor
+
+
+def test_radiona3d_demo_dvoriste_i_vozilo_koje_stoji():
+    """Razine: vozila „u radioni" ostaju na istim mjestima; od ostalih jedno (prvo hitno) stoji u hali bez
+    posla u tijeku, a ostala su u dvorištu — ona koja čekaju red, čekaju dio i ona sa zatvorenim nalogom."""
+    def nalog(i, status, **jos):
+        return dict({"id": i, "rang": i, "hitno": False, "cekaDijelove": False, "ops": [{"naziv": "x", "kat": "SERVIS", "status": status}]}, **jos)
+    u_radioni = [
+        {"gb": "107", "vozilo": "MAN TGS", "tip": "KAMION KAMION", "radu": True, "nalog": nalog(1, "radu")},
+        {"gb": "101", "vozilo": "VOLVO FH", "tip": "TEGLJAČ KAMION", "radu": True, "nalog": nalog(2, "radu")},
+    ]
+    ostala = [
+        {"gb": "105", "vozilo": "DAF XF", "tip": "TEGLJAČ KAMION", "radu": False, "nalog": nalog(5, "plan")},
+        {"gb": "213", "vozilo": "KRONE SD", "tip": "ŠLEPA PRIKLJUČNO VOZILO", "radu": False, "nalog": nalog(9, "plan", hitno=True)},
+        {"gb": "121", "vozilo": "VOLVO FH", "tip": "TEGLJAČ KAMION", "radu": False, "nalog": nalog(3, "dijelovi", cekaDijelove=True)},
+        {"gb": "118", "vozilo": "SCANIA R", "tip": "TEGLJAČ KAMION", "radu": False, "zatvoren": "15.12.2026. u 14:10", "nalog": nalog(7, "gotovo")},
+    ]
+    bez = demo.radiona3d_stanje(u_radioni)["zauzetost"]
+    s = demo.radiona3d_stanje(u_radioni, ostala)["zauzetost"]
+    u_hali = {m["gb"]: ime for ime, m in s["mjesta"].items() if m["zauzeto"]}
+    assert set(u_hali) == {"107", "101", "213"}                                   # hitno vozilo stoji u hali
+    assert all(u_hali[gb] == ime for ime, m in bez["mjesta"].items() if m["zauzeto"] for gb in [m["gb"]])   # ostala se ne sele
+    assert bez["dvoriste"] == []
+    assert [v["gb"] for v in s["dvoriste"]] == ["121", "105", "118"]              # po planu, zatvoreni na kraju
+    assert s["dvoriste"][2]["zatvoren"] and s["dvoriste"][0]["tip"] == "tegljač"
+    assert all(v["nalog"]["id"] for v in s["dvoriste"])
+    # redoslijed popisa ne mijenja raspored
+    s2 = demo.radiona3d_stanje(list(reversed(u_radioni)), list(reversed(ostala)))["zauzetost"]
+    assert [v["gb"] for v in s2["dvoriste"]] == ["121", "105", "118"]
+    assert {i: m.get("gb") for i, m in s2["mjesta"].items()} == {i: m.get("gb") for i, m in s["mjesta"].items()}
+
+
+def test_radiona3d_demo_stanje_iz_demo_naloga(monkeypatch):
+    """GET /api/radiona3d/stanje u demu: hala + dvorište iz demo naloga, s brojem naloga; ništa se ne mijenja."""
+    from app.config import settings
+    from app.routers import radiona3d as r3d
+    c, app, get_db = _klijent_s_demo_podacima()
+    try:
+        monkeypatch.setattr(settings, "demo", True)
+        demo._R3D_KES["svi"] = None
+        r3d._plan_kes["vozila"] = None
+        zagl = {"Authorization": "Bearer " + c.post("/api/auth/demo-ulaz", json={"uloga": "voditelj"}).json()["access_token"]}
+        r = c.get("/api/radiona3d/stanje", headers=zagl)
+        assert r.status_code == 200, r.text
+        z = r.json()["zauzetost"]
+        u_hali = [m for m in z["mjesta"].values() if m["zauzeto"]]
+        assert u_hali and all(m["nalog"]["broj"].startswith("RN-") for m in u_hali)
+        dv = z["dvoriste"]
+        assert dv and all(v["nalog"]["broj"].startswith("RN-") and v["tip"] for v in dv)
+        assert any(v["zatvoren"] for v in dv) and any(not v["zatvoren"] for v in dv)
+        assert not ({m["gb"] for m in u_hali} & {v["gb"] for v in dv})            # vozilo je ili u hali ili vani
+        zatv = [v for v in dv if v["zatvoren"]]
+        assert all(o["status"] == "gotovo" for v in zatv for o in v["nalog"]["ops"])
+    finally:
+        demo._R3D_KES["svi"] = None
+        r3d._plan_kes["vozila"] = None
+        app.dependency_overrides.pop(get_db, None)
+
+
 # --- Demo bez lozinke (Toni 16.12.2026.): ulaz odmah kao voditelj + izbornik „Prikaži kao" ---
 def _klijent_s_demo_podacima():
     from fastapi.testclient import TestClient

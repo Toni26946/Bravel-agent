@@ -110,14 +110,15 @@ function rnDemoOkolica(){
       var me=sjena(new THREE.Mesh(RBL[k],m)); me.position.set(x||0,y||0,z||0); if(par) par.add(me); return me; };
     cyl=function(rt,rb,h,m,seg,par){ return cylPun(rt,rb,h,m,Math.min(seg||20,10),par); };
     gumaGeo=gumaLaka; felgaGeo=felgaLaka; naplatakGeo=naplatakLaki; }
-  var VRSTE={}, TROKUTA=0;
+  var VRSTE={}, TROKUTA=0, PARKIRANA=[];
   function vrsta(t,c){ var key=t+"|"+(c||""); if(VRSTE[key]) return VRSTE[key];
     var g; laki(true); try{ g=napravi(c?{t:t,c:c}:{t:t}).g; } finally{ laki(false); }
     g.traverse(function(o){ if(o.userData.dyn) o.userData.dyn=false; }); ispeci(g); g.updateMatrixWorld(true);
     return VRSTE[key]={g:g,m:[],bb:new THREE.Box3().setFromObject(g)}; }
-  function stavi(t,c,x,z,rot){ var e=vrsta(t,c), M=new THREE.Matrix4().makeRotationY(rot||0); M.setPosition(x,0,z); e.m.push(M);
-    var bb=e.bb.clone().applyMatrix4(M); sjenka(bb.min.x-.2,bb.min.z-1.5,bb.max.x+1.2,bb.max.z+.2); }
-  function komb(x,z,rot,c){ stavi("tegljac",c,x,z,rot); stavi("slepa",null,x+Math.sin(rot)*7.45,z+Math.cos(rot)*7.45,rot); }
+  function stavi(t,c,x,z,rot,uKomb){ var e=vrsta(t,c), M=new THREE.Matrix4().makeRotationY(rot||0); M.setPosition(x,0,z); e.m.push(M);
+    var bb=e.bb.clone().applyMatrix4(M); sjenka(bb.min.x-.2,bb.min.z-1.5,bb.max.x+1.2,bb.max.z+.2);
+    if(z<Z1) PARKIRANA.push({t:t,bb:bb,komb:!!uKomb}); }
+  function komb(x,z,rot,c){ stavi("tegljac",c,x,z,rot); stavi("slepa",null,x+Math.sin(rot)*7.45,z+Math.cos(rot)*7.45,rot,true); }
   var BOJE=["#2c5d8f","#e8e6df","#b3261e","#5d6368"], nb=0;
   ["K","K","","K","S","","K","K","T","","K","","S","K","","K","K","P","","K","K",""].forEach(function(v,j){ if(!v||(MOB&&j%2)) return;
     var x=RED_X0+SIR*(j+.5), c=BOJE[(nb++)%4];
@@ -138,7 +139,7 @@ function rnDemoOkolica(){
     e.m.forEach(function(M,j){ im.setMatrixAt(j,L4.multiplyMatrices(M,o.matrixWorld)); });
     im.castShadow=false; im.receiveShadow=true; im.frustumCulled=false; VG.add(im);
     TROKUTA+=(o.geometry.index?o.geometry.index.count:o.geometry.attributes.position.count)/3*e.m.length; }); })(VRSTE[key]); }
-  window.RN_DEMO_OKOLICA={vrsta:Object.keys(VRSTE).length,crtanja:VG.children.length,trokuta:Math.round(TROKUTA)};
+  window.RN_DEMO_OKOLICA={vrsta:Object.keys(VRSTE).length,crtanja:VG.children.length,trokuta:Math.round(TROKUTA),vozila:PARKIRANA};
 
   G.traverse(function(o){ if(o.isMesh) o.castShadow=false; });
   ispeci(G); ispeci(SJ);

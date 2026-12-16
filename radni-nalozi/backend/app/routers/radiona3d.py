@@ -138,8 +138,8 @@ async def primi_datoteku(ime: str, request: Request, _: None = Depends(_kljuc)):
 def stanje(_: Korisnik = Depends(gleda), db: Session = Depends(get_db)):
     """Zadnje primljeno stanje + koliko je staro (računalo u uredu šalje svakih ~20 s)."""
     if settings.demo:   # demo nema kamere: vozila s demo naloga u radu stoje na mjestima u hali
-        from ..demo import radiona3d_stanje
-        return radiona3d_stanje(_plan_iz_kesa(db))
+        from ..demo import radiona3d_uzivo
+        return radiona3d_uzivo(db, _plan_iz_kesa(db))
     m = _mapa()
     try:
         d = json.loads((m / "stanje.json").read_text(encoding="utf-8"))
@@ -171,7 +171,8 @@ PLAN_KES_S = 30        # stranica pita svakih ~30 s po gledatelju; plan se slaž
 _plan_kes: dict = {"t": 0.0, "vozila": None}
 
 
-def _vozila_po_planu(db: Session) -> list[dict]:
+def _vozila_po_planu(db: Session, svi: bool = False) -> list[dict]:
+    """`svi` = sva vozila s otvorenim nalogom, i ona koja nisu kod radione (demo: razina „Dvorište")."""
     from .plan import plan as plan_sve
     po_gb: dict[str, dict] = {}
     for n in plan_sve(None, db)["nalozi"]:
@@ -203,7 +204,7 @@ def _vozila_po_planu(db: Session) -> list[dict]:
             return False
         return v["radu"] or (u is not None and u <= BLIZU_M)
 
-    tu = [v for v in po_gb.values() if _tu(v)]
+    tu = [v for v in po_gb.values() if svi or _tu(v)]
     if tu:   # vrsta vozila iz registra (dizalica / tegljač / šlepa / prikolica) — da 3D nacrta pravi oblik
         kljucevi = {v["gb"] for v in tu} | {v["gb"].lstrip("0") or v["gb"] for v in tu}
         reg = {}
