@@ -66,3 +66,45 @@ def test_brendiraj_interni_sustavi():
     interno = re.compile(r"Apross|APROSS|Mobilisis|fleet2|Zagreb Data")
     for t in ["izApross", "posaljiUApross()", "MOBILISIS GPS", "fleet2 vožnje"]:
         assert not interno.search(demo.brendiraj(t)), (t, demo.brendiraj(t))
+
+
+# --- 3D radiona u demu (Toni 16.12.2026.: 3D se vidi i u demu, s općenitim vozilima) ---
+_R3D_IZVOR = Path(__file__).resolve().parents[1] / "app" / "data" / "radiona3d.html"
+_R3D_OSOBNO = re.compile(r"bravel|jendri|\btoni\b|ratkaj|vrbovec|zg\d{4}[a-z]{2}\b", re.I)
+
+
+def test_radiona3d_demo_stranica_bez_firme_i_sumarstva():
+    """Stranica kakvu demo poslužuje (izmjene + zamjena naziva): nema loga ni slika pravih vozila, nema
+    naziva firme, imena ni šumarskih pojmova — ni u komentarima izvornog koda. Ako se izvorna stranica
+    promijeni pa neko mjesto izmjene nestane, demo.radiona3d baca grešku i ovaj test pada."""
+    izvor = _R3D_IZVOR.read_text(encoding="utf-8")
+    html = demo.brendiraj(demo.radiona3d(izvor))
+    assert len(html) < len(izvor) // 2            # ugrađene slike (logo, fotografije kabine) su maknute
+    assert "data:image" not in html
+    for uzorak in (SUMA, _R3D_OSOBNO):
+        nadeno = uzorak.search(html)
+        assert not nadeno, html[max(0, nadeno.start() - 60):nadeno.end() + 40]
+    assert "window.RN_DEMO" in html and "napraviIzvorno" in html and "RN_DEMO_SANDUK" in html
+    # izvan dema stranica ostaje netaknuta: izmjene rade samo uz window.RN_DEMO (postavlja ga ruta u demu)
+    assert "RN_DEMO" not in izvor
+
+
+def test_radiona3d_demo_stanje_vozila_na_mjestima():
+    vozila = [
+        {"gb": "107", "vozilo": "MAN TGS 26.400 SANDUK", "tip": "KAMION KAMION", "radu": True, "nalog": {"id": 1, "ops": []}},
+        {"gb": "101", "vozilo": "VOLVO FH 500", "tip": "TEGLJAČ KAMION", "radu": True, "nalog": {"id": 2, "ops": []}},
+        {"gb": "203", "vozilo": "KRONE SD", "tip": "ŠLEPA PRIKLJUČNO VOZILO", "radu": False, "nalog": None},
+        {"gb": "104", "vozilo": "SCANIA R 450", "tip": "TEGLJAČ KAMION", "radu": False, "nalog": None},
+    ]
+    s = demo.radiona3d_stanje(vozila)
+    mj = s["zauzetost"]["mjesta"]
+    assert set(mj) == {"L1", "L2", "L3", "T1", "T2", "T3", "T4", "D1", "D2"}
+    po_gb = {m["gb"]: (ime, m) for ime, m in mj.items() if m["zauzeto"]}
+    assert set(po_gb) == {"101", "104", "107", "203"}
+    assert po_gb["107"][0].startswith("T") and po_gb["203"][0].startswith("T")      # duga vozila u trake
+    assert not po_gb["101"][0].startswith("T")                                       # tegljač na mjesto sa strane
+    assert po_gb["107"][1]["sifrarnik"]["tip"] == "kamion" and po_gb["203"][1]["sifrarnik"]["tip"] == "poluprikolica"
+    assert s["starost_s"] == 0 and s["slike"] == {} and all(k["radi"] for k in s["kamere"].values())
+    # raspored ne ovisi o redoslijedu popisa (plan ga slaže po GPS udaljenosti koja se stalno mijenja)
+    s2 = demo.radiona3d_stanje(list(reversed(vozila)))
+    assert {i: m.get("gb") for i, m in s2["zauzetost"]["mjesta"].items()} == {i: m.get("gb") for i, m in mj.items()}

@@ -135,8 +135,11 @@ async def primi_datoteku(ime: str, request: Request, _: None = Depends(_kljuc)):
 
 # --- gledanje u portalu (prijava) ---------------------------------------------
 @router.get("/stanje")
-def stanje(_: Korisnik = Depends(gleda)):
+def stanje(_: Korisnik = Depends(gleda), db: Session = Depends(get_db)):
     """Zadnje primljeno stanje + koliko je staro (računalo u uredu šalje svakih ~20 s)."""
+    if settings.demo:   # demo nema kamere: vozila s demo naloga u radu stoje na mjestima u hali
+        from ..demo import radiona3d_stanje
+        return radiona3d_stanje(_plan_iz_kesa(db))
     m = _mapa()
     try:
         d = json.loads((m / "stanje.json").read_text(encoding="utf-8"))
@@ -216,13 +219,18 @@ def _vozila_po_planu(db: Session) -> list[dict]:
     return tu
 
 
-@router.get("/plan")
-def po_planu(_: Korisnik = Depends(gleda), db: Session = Depends(get_db)):
-    """Vozila za prikaz „po planu, bez kamere": u radu po planu ili do 200 m od radione po GPS-u."""
+def _plan_iz_kesa(db: Session) -> list[dict]:
     sad = time.time()
     if _plan_kes["vozila"] is None or sad - _plan_kes["t"] > PLAN_KES_S:
         _plan_kes["vozila"], _plan_kes["t"] = _vozila_po_planu(db), sad
-    return {"vrijeme": int(_plan_kes["t"] * 1000), "granicaM": BLIZU_M, "vozila": _plan_kes["vozila"]}
+    return _plan_kes["vozila"]
+
+
+@router.get("/plan")
+def po_planu(_: Korisnik = Depends(gleda), db: Session = Depends(get_db)):
+    """Vozila za prikaz „po planu, bez kamere": u radu po planu ili do 200 m od radione po GPS-u."""
+    vozila = _plan_iz_kesa(db)
+    return {"vrijeme": int(_plan_kes["t"] * 1000), "granicaM": BLIZU_M, "vozila": vozila}
 
 
 @router.get("/slika/{kam}")
@@ -250,11 +258,19 @@ def datoteka(ime: str, _: Korisnik = Depends(gleda)):
 @router.get("/stranica")
 def stranica(_: Korisnik = Depends(gleda)):
     """3D stranica (HTML iz repoa). Portal je stavi u okvir; podatke dohvaća s /api/radiona3d uz prijavu."""
-    # DEMO (prodaja): 3D model je izrađen po pravoj radioni i vozilima (stupovi, dizalice) — u demu ga nema.
-    if settings.demo or not STRANICA.is_file():
+    if not STRANICA.is_file():
         raise HTTPException(status_code=404, detail="3D stranica nije objavljena")
+    html = STRANICA.read_text(encoding="utf-8")
+    demo_js = demo_css = ""
+    if settings.demo:
+        # DEMO (prodaja; Toni 16.12.2026.: 3D se vidi i u demu): ista hala, ali općenita vozila sa sandukom,
+        # bez loga i naziva firme, bez opreme za posebni teret — vidi demo.radiona3d().
+        from ..demo import radiona3d as _demo_stranica
+        html = _demo_stranica(html)
+        demo_js = "window.RN_DEMO=true;"
+        # demo nema slika kamera ni snimke dvorišta: te kartice i gumbi se ne prikazuju
+        demo_css = "#tg-kam,#tg-okolica,section.card:has(#kgrid){display:none!important}"
     glava = ('<!doctype html><meta charset="utf-8">'
              '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
-             '<style>body{margin:0}</style><script>window.RN_BAZA="/api/radiona3d";</script>')
-    return Response(content=glava + STRANICA.read_text(encoding="utf-8"), media_type="text/html",
-                    headers={"Cache-Control": "no-store"})
+             '<style>body{margin:0}' + demo_css + '</style><script>window.RN_BAZA="/api/radiona3d";' + demo_js + '</script>')
+    return Response(content=glava + html, media_type="text/html", headers={"Cache-Control": "no-store"})
