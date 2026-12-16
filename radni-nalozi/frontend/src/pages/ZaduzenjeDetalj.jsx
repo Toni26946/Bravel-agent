@@ -235,7 +235,7 @@ export default function ZaduzenjeDetalj({ novo = false, vrsta = 'zaduzenje' }) {
         {greska && <div className="greska">{greska}</div>}
         {poruka && <div className="uspjeh">{poruka}</div>}
 
-        <div className="btn-red no-print" style={{ flexWrap: 'wrap', gap: 8 }}>
+        <div className="btn-red zad-gumbi no-print" style={{ flexWrap: 'wrap', gap: 8 }}>
           <button className="btn" disabled={radi} onClick={() => spremi()}>💾 {t('zad.spremi')}</button>
           {!novo && !zavrseno && (
             <button className="btn" disabled={radi} onClick={() => spremi('zavrseno')}>✅ {t('zad.zavrsi')}</button>
@@ -274,6 +274,7 @@ function ZadGrupa({ naslov, stavke, grupa, stavkeSve, postaviStavku, oznaciSve, 
           </div>
         )}
       </div>
+      <div className="tab-klizi">
       <table className="zad-tab">
         <thead>
           <tr>
@@ -326,6 +327,7 @@ function ZadGrupa({ naslov, stavke, grupa, stavkeSve, postaviStavku, oznaciSve, 
           })}
         </tbody>
       </table>
+      </div>
     </div>
   )
 }
