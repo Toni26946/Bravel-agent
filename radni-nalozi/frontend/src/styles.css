@@ -1566,3 +1566,17 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 @media (max-width: 760px) { .app .tr-odjava-jednog, .app.mob-ured .sadrzaj .tr-odjava-jednog { width: 40px; height: 40px; min-height: 40px; } }
 .tr-odjava-jednog:hover:not(:disabled) { background: #f9d6d6; }
 .tr-odjava-jednog:disabled { opacity: .6; cursor: default; }
+/* DEMO build (prodaja): mali izbornik „Prikaži kao” — u običnom buildu se ne prikazuje (DemoUloga.jsx) */
+.demo-uloga {
+  position: fixed; z-index: 33; right: 88px; bottom: calc(84px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 6px;
+  background: #fff; color: var(--tekst, #1c2733); border: 1px solid var(--rub); border-radius: 999px;
+  padding: 5px 6px 5px 12px; box-shadow: var(--sjena); font-size: 13px;
+}
+.demo-uloga select {
+  border: none; background: transparent; font: inherit; font-weight: 700; color: var(--plava);
+  padding: 3px 2px; cursor: pointer; width: auto; min-height: 0; margin: 0;
+}
+@media (max-width: 760px) {
+  .demo-uloga { right: auto; left: 10px; bottom: calc(70px + env(safe-area-inset-bottom)); }
+}

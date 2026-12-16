@@ -108,3 +108,67 @@ def test_radiona3d_demo_stanje_vozila_na_mjestima():
     # raspored ne ovisi o redoslijedu popisa (plan ga slaže po GPS udaljenosti koja se stalno mijenja)
     s2 = demo.radiona3d_stanje(list(reversed(vozila)))
     assert {i: m.get("gb") for i, m in s2["zauzetost"]["mjesta"].items()} == {i: m.get("gb") for i, m in mj.items()}
+
+
+# --- Demo bez lozinke (Toni 16.12.2026.): ulaz odmah kao voditelj + izbornik „Prikaži kao" ---
+def _klijent_s_demo_podacima():
+    from fastapi.testclient import TestClient
+    from sqlalchemy.pool import StaticPool
+    from app.database import get_db
+    from app.main import app
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(eng)
+    S = sessionmaker(bind=eng, autoflush=False)
+    db = S()
+    demo.napuni(db)
+    db.close()
+
+    def _db():
+        d = S()
+        try:
+            yield d
+        finally:
+            d.close()
+
+    app.dependency_overrides[get_db] = _db
+    return TestClient(app), app, get_db
+
+
+_DEMO_ULOGE = ["voditelj", "poslovodja", "skladistar", "radnik", "vozac"]
+
+
+def test_demo_ulaz_bez_lozinke_za_svaku_ulogu(monkeypatch):
+    from app.config import settings
+    c, app, get_db = _klijent_s_demo_podacima()
+    try:
+        monkeypatch.setattr(settings, "demo", True)
+        for uloga in _DEMO_ULOGE:
+            r = c.post("/api/auth/demo-ulaz", json={"uloga": uloga})
+            assert r.status_code == 200, (uloga, r.text)
+            assert r.json()["korisnik"]["uloga"] == uloga
+            ja = c.get("/api/auth/me", headers={"Authorization": "Bearer " + r.json()["access_token"]})
+            assert ja.status_code == 200 and ja.json()["uloga"] == uloga
+        assert c.post("/api/auth/demo-ulaz", json={}).json()["korisnik"]["uloga"] == "voditelj"   # bez izbora = voditelj
+        assert c.post("/api/auth/demo-ulaz", json={"uloga": "vlasnik"}).status_code == 404
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_zivi_portal_i_dalje_trazi_prijavu(monkeypatch):
+    """Izvan dema (DEMO nije postavljen) ulaza bez lozinke NEMA — čak i da u bazi postoje demo korisnici."""
+    from app.config import settings
+    c, app, get_db = _klijent_s_demo_podacima()
+    try:
+        monkeypatch.setattr(settings, "demo", False)
+        for uloga in _DEMO_ULOGE:
+            assert c.post("/api/auth/demo-ulaz", json={"uloga": uloga}).status_code == 404, uloga
+        for put in ("/api/auth/me", "/api/nalozi", "/api/vozila", "/api/radiona3d/stranica"):
+            assert c.get(put).status_code == 401, put
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    # sučelje: ulaz bez prijave i izbornik uloge postoje samo u demo buildu (vite --mode demo)
+    src = Path(__file__).resolve().parents[2] / "frontend" / "src"
+    auth = (src / "auth.jsx").read_text(encoding="utf-8")
+    assert "export const DEMO = import.meta.env.MODE === 'demo'" in auth
+    assert auth.count("demoUlaz('voditelj')") == 1 and "(DEMO ? demoUlaz('voditelj')" in auth
+    assert "if (!DEMO || !korisnik) return null" in (src / "DemoUloga.jsx").read_text(encoding="utf-8")

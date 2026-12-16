@@ -78,6 +78,8 @@ export const api = {
     return res.json()
   },
   me: () => zahtjev('/auth/me'),
+  // samo DEMO build: ulaz bez lozinke kao demo korisnik odabrane uloge (na živom portalu ruta ne postoji)
+  demoUlaz: (uloga) => zahtjev('/auth/demo-ulaz', { method: 'POST', body: { uloga } }),
   // 🗺 Karta radione (07.12.2026.) — pozicije bez novca + prozorčić kamiona
   karta: () => zahtjev('/karta'),
   kartaVozilo: (gb) => zahtjev(`/karta/vozilo/${encodeURIComponent(gb)}`),
