@@ -457,6 +457,45 @@ async def provjeri_zaduzenja_ishod(podaci: ProvjeraIshodUnos, korisnik: Korisnik
     return {"ok": True}
 
 
+class PitajBrojUnos(BaseModel):
+    kamion_gb: str
+    broj: str
+
+
+@router.get("/pitaj-broj")
+def pitaj_broj_popis(_: Korisnik = Depends(prikapcanje_pristup), db: Session = Depends(get_db)) -> dict:
+    """📱 Kartica na Prikapčanju: vozači koje treba pitati za broj na kojem imaju WhatsApp."""
+    from .. import pitaj_broj
+    pitanja = pitaj_broj.otvorena(db)
+    for p in pitanja:          # ime kako ga trenutno vodi Flota (zaduženje), inače zapisano
+        _, vozac = flota.vozac_po_zaduzenju(p["gb"])
+        p["vozac"] = vozac or p.get("vozac")
+    return {"pitanja": pitanja}
+
+
+@router.post("/pitaj-broj")
+async def pitaj_broj_upis(podaci: PitajBrojUnos, korisnik: Korisnik = Depends(prikapcanje_pristup),
+                          db: Session = Depends(get_db)) -> dict:
+    """Upis broja → Flotin Imenik (vozači). Vozaču se iz sustava ne šalje ništa."""
+    from .. import pitaj_broj
+    broj = pitaj_broj.normaliziraj_broj(podaci.broj)
+    if not broj:
+        raise HTTPException(status_code=400, detail="Upiši cijeli broj s pozivnim brojem, npr. 091 123 4567 ili +385 91 123 4567")
+    try:
+        return await pitaj_broj.upisi(db, podaci.kamion_gb, broj, korisnik.ime)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Ovo pitanje je već riješeno")
+    except PermissionError:
+        raise HTTPException(status_code=400, detail="Upiši cijeli broj s pozivnim brojem, npr. 091 123 4567 ili +385 91 123 4567")
+
+
+@router.get("/pitaj-broj/stanje")
+def pitaj_broj_stanje(_: Korisnik = Depends(zahtijevaj_uloge(Uloga.voditelj)), db: Session = Depends(get_db)) -> dict:
+    """Pregled za voditelja: što je upisano (broj samo zadnje 3 znamenke)."""
+    from .. import pitaj_broj
+    return {"pitanja": pitaj_broj.stanje(db)}
+
+
 def _trenutno(db: Session, zad: dict | None) -> list[dict]:
     svi = (
         db.query(DnevnikPrikapcanja)

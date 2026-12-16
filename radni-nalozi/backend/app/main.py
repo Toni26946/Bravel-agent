@@ -206,6 +206,9 @@ async def lifespan(app: FastAPI):
     # Samoučenje pragova prijedloga skladišta: probni račun noću 22–05 h (Toni 14.12.2026.).
     from . import samoucenje
     samoucenje_task = asyncio.create_task(samoucenje.petlja())
+    # 📱 Broj vozača koji čeka Flotu (kartica „Pitaj vozača za broj") — ponovni pokušaj svakih 10 min.
+    from . import pitaj_broj
+    pitaj_broj_task = asyncio.create_task(pitaj_broj.petlja())
     log.info("Bravel Radni Nalozi backend spreman.")
     yield
     if flota_task:
@@ -222,6 +225,7 @@ async def lifespan(app: FastAPI):
     inventura_task.cancel()
     neizdano_task.cancel()
     samoucenje_task.cancel()
+    pitaj_broj_task.cancel()
 
 
 # Bez javnih /docs, /redoc i /openapi.json — popis svih ruta ne treba biti javan.

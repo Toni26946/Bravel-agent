@@ -154,6 +154,9 @@ export const api = {
   urediVozacaKamiona: (b) => zahtjev('/vozila/vozac-kamiona', { method: 'PUT', body: b }),
   provjeriZaduzenja: () => zahtjev('/vozila/provjeri-zaduzenja'),
   provjeriZaduzenjaIshod: (b) => zahtjev('/vozila/provjeri-zaduzenja/ishod', { method: 'POST', body: b }),
+  // 📱 Pitaj vozača za broj na kojem ima WhatsApp (kartica na Prikapčanju) → Flotin Imenik
+  pitajBroj: () => zahtjev('/vozila/pitaj-broj'),
+  pitajBrojUpisi: (b) => zahtjev('/vozila/pitaj-broj', { method: 'POST', body: b }),
   servisi: () => zahtjev('/vozila/servisi'),
   servisiUvoz: (stavke) => zahtjev('/vozila/servisi/uvoz', { method: 'POST', body: stavke }),
   servisiKmUvoz: (stavke) => zahtjev('/vozila/servisi/km-uvoz', { method: 'POST', body: stavke }),
