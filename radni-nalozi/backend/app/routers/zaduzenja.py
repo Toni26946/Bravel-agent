@@ -58,7 +58,7 @@ _KAMION: list[tuple[int, str, int]] = [
     (19, "Teretni list", 1),
     (20, "Putni list", 1),
     (21, "CMR prazni", 1),
-    (22, "IQ Card", 1),
+    # 22 „IQ Card" — kartica ukinuta 09.12.2026., maknuta iz novih zaduženja (stara je i dalje imaju)
     (23, "Petrol na registraciju", 1),
     (24, "Kartica tifon (MOL GOLD)", 1),
     (25, "Kartica BP", 1),

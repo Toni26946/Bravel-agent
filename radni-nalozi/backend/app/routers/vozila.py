@@ -982,11 +982,13 @@ def obrisi_parking(parking_id: int, _: Korisnik = Depends(samo_voditelj), db: Se
 async def registar(
     kategorija: str | None = None,
     status: str | None = None,
-    korisnik: Korisnik = Depends(voditelj_ili_poslovodja),
+    korisnik: Korisnik = Depends(prikapcanje_pristup),
     db: Session = Depends(get_db),
 ):
     """Matični popis svih vozila sa statusom (mjerodavno). Popis se osvježava iz
-    Flota OS-a (best-effort), a status je ručni. Opcijski filtri kategorija/status."""
+    Flota OS-a (best-effort), a status je ručni. Opcijski filtri kategorija/status.
+    ČITATI smije i skladištar (Toni 16.12.2026.) — bez popisa su mu na Prikapčanju → „Nova
+    promjena" izbornici Kamion i Priključno vozilo prazni. Mijenjati i dalje samo voditelj/poslovođa."""
     await _sync_registar(db)
     return await run_in_threadpool(_registar_popis, db, kategorija, status)
 

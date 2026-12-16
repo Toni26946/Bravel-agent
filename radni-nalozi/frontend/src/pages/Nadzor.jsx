@@ -4,6 +4,7 @@ import Layout from '../Layout'
 import { api, medijUrl } from '../api'
 import { Spinner, datum } from '../ui'
 import { useT } from '../i18n'
+import { useAuth } from '../auth'
 import ZadnjiVozac from '../ZadnjiVozac'
 
 function msVremena(s) {
@@ -79,7 +80,7 @@ function odsutnostSada(r) {
 }
 
 // Oblačić radnika s padajućim izbornikom: dostupan / godišnji / bolovanje (+ razdoblje).
-function RadnikChip({ r, onPromjena }) {
+function RadnikChip({ r, onPromjena, smije = true }) {
   const { t } = useT()
   const [otvoren, setOtvoren] = useState(false)
   const [nacin, setNacin] = useState(null)   // null | 'godisnji' | 'bolovanje'
@@ -104,10 +105,12 @@ function RadnikChip({ r, onPromjena }) {
 
   return (
     <span className="chip-wrap">
-      <button type="button" className={'slobodni-chip ' + boja} title={naslov} onClick={() => setOtvoren((o) => !o)}>
+      {/* Odsutnost smiju mijenjati samo voditelj i poslovođa — ostalima je ime samo natpis. */}
+      <button type="button" className={'slobodni-chip ' + boja} title={naslov} style={smije ? undefined : { cursor: 'default' }}
+        onClick={smije ? () => setOtvoren((o) => !o) : undefined}>
         {emo}{r.ime}
       </button>
-      {otvoren && (
+      {smije && otvoren && (
         <div className="chip-menu">
           {!nacin ? (
             <>
@@ -142,6 +145,8 @@ export function GlavniIzbornik() {
   const { t } = useT()
   const nav = useNavigate()
   const { nalozi, greska, sada, osvjezi } = useNadzor()
+  const { korisnik } = useAuth()
+  const smijeOdsutnost = ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
   const [radiId, setRadiId] = useState(0)
   const [radnici, setRadnici] = useState([])
 
@@ -208,7 +213,7 @@ export function GlavniIzbornik() {
         <div className="karta"><p className="meta" style={{ margin: 0 }}>{t('nadzor.sviZauzeti')}</p></div>
       ) : (
         <div className="slobodni-grid">
-          {slobodni.map((r) => <RadnikChip key={r.id} r={r} onPromjena={ucitajRadnike} />)}
+          {slobodni.map((r) => <RadnikChip key={r.id} r={r} onPromjena={ucitajRadnike} smije={smijeOdsutnost} />)}
         </div>
       )}
       <div className="sekcija-naslov">{tekuci.length} {t('nadzor.uTijeku')}</div>
