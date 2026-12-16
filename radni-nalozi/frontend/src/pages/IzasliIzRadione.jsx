@@ -4,11 +4,13 @@ import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner, useAutoOsvjezi } from '../ui'
 import { useT } from '../i18n'
+import { useAuth } from '../auth'
 import ZadnjiVozac from '../ZadnjiVozac'
 
 // Kamioni koji su napustili radionu (GPS), a nalog je još u radu — s gumbom za završavanje.
 export default function IzasliIzRadione() {
   const { t } = useT()
+  const { korisnik } = useAuth()
   const nav = useNavigate()
   const [nalozi, setNalozi] = useState(null)
   const [greska, setGreska] = useState('')
@@ -74,7 +76,8 @@ export default function IzasliIzRadione() {
           </div>
         ))
       )}
-      <FlotaStatus />
+      {/* GPS dijagnostika je na serveru samo za voditelja — ostalima bi javila „Nemate ovlasti”. */}
+      {korisnik?.uloga === 'voditelj' && <FlotaStatus />}
     </Layout>
   )
 }
