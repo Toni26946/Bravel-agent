@@ -53,3 +53,17 @@ def test_izbornik_odsutnosti_samo_voditelj_i_poslovodja():
     s = (FRONT / "pages" / "Nadzor.jsx").read_text(encoding="utf-8")
     assert "['voditelj', 'poslovodja'].includes(korisnik?.uloga)" in s
     assert "smije={smijeOdsutnost}" in s and "{smije && otvoren && (" in s
+
+
+def test_zaduzenje_se_upisuje_po_gb_u():
+    """Vozilo = GB (Toni 17.11. i 16.12.2026.): obrazac zaduženja traži GB, registracija dolazi iz popisa vozila."""
+    obrazac = (FRONT / "pages" / "ZaduzenjeDetalj.jsx").read_text(encoding="utf-8")
+    assert obrazac.count("<GbPolje ") == 2 and "kamion_gb: v.gb" in obrazac and "prikolica_gb: v.gb" in obrazac
+    assert "zad.kamionReg" not in obrazac and "zad.prikolicaReg" not in obrazac
+    popis = (FRONT / "pages" / "Zaduzenja.jsx").read_text(encoding="utf-8")
+    assert "gbK(z)" in popis and "gbP(z)" in popis
+    polje = (FRONT / "GbPolje.jsx").read_text(encoding="utf-8")
+    assert "zad.gbNema" in polje                       # nepoznat GB ne blokira — ručna registracija
+    # backend sprema GB uz registraciju
+    izvor = inspect.getsource(zaduzenja)
+    assert "kamion_gb=(podaci.kamion_gb" in izvor and "prikolica_gb=(podaci.prikolica_gb" in izvor

@@ -1592,3 +1592,8 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 @media (max-width: 760px) {
   .demo-uloga { right: auto; left: 10px; bottom: calc(70px + env(safe-area-inset-bottom)); }
 }
+
+/* Zaduženje: vozilo po GB-u — veliki broj, ispod registracija i naziv iz popisa vozila */
+.gb-polje { font-size: 18px; font-weight: 700; }
+.gb-polje-opis { font-size: 13px; color: var(--sivo); margin-top: 3px; }
+.gb-polje-upoz { color: #92400e; }

@@ -4,6 +4,7 @@ import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner, Prazno, datum } from '../ui'
 import { useT } from '../i18n'
+import { gbPoRegistraciji } from '../GbPolje'
 
 // Popis zaduženja kamiona/prikolica (primopredajni obrasci).
 export default function Zaduzenja() {
@@ -14,11 +15,16 @@ export default function Zaduzenja() {
 
   const ucitaj = () => api.zaduzenja().then(setRedovi).catch(() => setRedovi([]))
   useEffect(() => { ucitaj() }, [])
+  // GB je glavna oznaka vozila; stara zaduženja imaju samo registraciju → GB iz popisa vozila
+  const [vozila, setVozila] = useState([])
+  useEffect(() => { api.vozilaRegistar().then((v) => setVozila(v || [])).catch(() => {}) }, [])
+  const gbK = (z) => z.kamion_gb || gbPoRegistraciji(vozila, z.kamion_registracija)
+  const gbP = (z) => z.prikolica_gb || gbPoRegistraciji(vozila, z.prikolica_registracija)
 
   const upit = q.trim().toLowerCase()
   const filt = (redovi || []).filter((z) => {
     if (!upit) return true
-    return [z.kamion_registracija, z.prikolica_registracija, z.vozac, z.preuzeo]
+    return [gbK(z), gbP(z), z.kamion_registracija, z.prikolica_registracija, z.vozac, z.preuzeo]
       .some((v) => (v || '').toString().toLowerCase().includes(upit))
   })
 
@@ -69,8 +75,8 @@ export default function Zaduzenja() {
                       ? <span className="zad-znak zad-razd">↩️ {t('zad.razduzenje')}</span>
                       : <span>{t('zad.naslov')}{razduzena.has(z.id) && <span className="zad-znak zad-ok" style={{ marginLeft: 6 }}>{t('zad.razduzeno')}</span>}</span>}
                   </td>
-                  <td><strong>🚚 {z.kamion_registracija || '—'}</strong></td>
-                  <td>🛻 {z.prikolica_registracija || '—'}</td>
+                  <td><strong>🚚 {gbK(z) || '—'}</strong>{z.kamion_registracija && <span className="meta"> · {z.kamion_registracija}</span>}</td>
+                  <td><strong>🛻 {gbP(z) || '—'}</strong>{z.prikolica_registracija && <span className="meta"> · {z.prikolica_registracija}</span>}</td>
                   <td>{z.vozac || z.preuzeo || '—'}</td>
                   <td>
                     <span className={'zad-znak ' + (z.status === 'zavrseno' ? 'zad-ok' : 'zad-tijek')}>
