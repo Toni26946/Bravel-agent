@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import { useAuth } from './auth'
+import { DEMO, useAuth } from './auth'
 import { Spinner } from './ui'
 import { jeSamoEvidencija, MODUL_SAMO_EVIDENCIJA } from './moduli'
 
@@ -63,6 +63,9 @@ function pocetna(korisnik) {
   if (uloga === 'vozac') return '/prijave'
   // Skladištar: njegov ekran su primke otpremnica (Skladište → Primke).
   if (uloga === 'skladistar') return '/skladiste/primke'
+  // DEMO (prodaja, Toni 16.12.2026.): na računalu se voditelju odmah otvara Plan radione (široki prikaz);
+  // na mobitelu ostaje popis naloga. Živi portal se ne mijenja.
+  if (DEMO && uloga === 'voditelj' && korisnik?.ai_poslovodja && window.innerWidth > 760) return '/plan'
   return '/nalozi'
 }
 

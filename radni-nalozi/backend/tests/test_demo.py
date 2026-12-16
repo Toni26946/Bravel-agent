@@ -172,3 +172,9 @@ def test_zivi_portal_i_dalje_trazi_prijavu(monkeypatch):
     assert "export const DEMO = import.meta.env.MODE === 'demo'" in auth
     assert auth.count("demoUlaz('voditelj')") == 1 and "(DEMO ? demoUlaz('voditelj')" in auth
     assert "if (!DEMO || !korisnik) return null" in (src / "DemoUloga.jsx").read_text(encoding="utf-8")
+
+
+def test_demo_na_racunalu_otvara_plan_radione():
+    """Samo demo build: voditelju se na širokom zaslonu prvo otvara Plan radione; inače (i na živom portalu) nalozi."""
+    app = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "App.jsx").read_text(encoding="utf-8")
+    assert "if (DEMO && uloga === 'voditelj' && korisnik?.ai_poslovodja && window.innerWidth > 760) return '/plan'" in app
