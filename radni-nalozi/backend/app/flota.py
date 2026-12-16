@@ -477,6 +477,22 @@ async def provjeri_zaduzenja_ishod(kamion_gb: str, ishod: str, potpis: str | Non
         return 503
 
 
+async def upisi_broj_vozaca(kamion_gb: str, broj: str, autor: str) -> tuple[int, dict]:
+    """📱 Broj vozača (na kojem ima WhatsApp) u Flotin Imenik, odjel VOZAČI — vozača Flota nađe po
+    GB-u kamiona. Vraća (HTTP status, tijelo); 503 = Flota ne odgovara. Poruka vozaču se NE šalje."""
+    try:
+        r = await _flota_zahtjev("POST", "/api/imenik/vozac-broj",
+                                 json={"kamion_gb": kamion_gb, "broj": broj, "autor": autor})
+        try:
+            tijelo = r.json()
+        except ValueError:
+            tijelo = {}
+        return r.status_code, tijelo if isinstance(tijelo, dict) else {}
+    except Exception as e:  # noqa: BLE001
+        log.warning("Flota imenik vozac-broj: %s", e)
+        return 503, {}
+
+
 def vozac_po_zaduzenju(gb) -> tuple[bool, str | None]:
     """Iz keša, bez mreže: (Flota zna kamion?, vozač po zaduženju). Keš puni petlja `nadzor`."""
     mapa = _zaduzenja_kes["podaci"]

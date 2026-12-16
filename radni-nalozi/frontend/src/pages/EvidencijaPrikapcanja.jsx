@@ -5,6 +5,7 @@ import { Spinner, useAutoOsvjezi } from '../ui'
 import { useT } from '../i18n'
 import { useAuth } from '../auth'
 import ProvjeriZaduzenja from '../ProvjeriZaduzenja'
+import PitajBroj from '../PitajBroj'
 
 // Vozača kamiona mijenja svatko tko radi prikapčanje (Toni 08.12.2026.: „uglavnom bude Karthick”).
 const SMIJE_VOZACA = ['voditelj', 'poslovodja', 'skladistar']
@@ -38,6 +39,8 @@ export default function EvidencijaPrikapcanja() {
 
       {/* 🔎 Provjeri zaduženja — tko smije mijenjati vozača kamiona (Karthick, Toni 16.12.2026.) */}
       {SMIJE_VOZACA.includes(korisnik?.uloga) && <ProvjeriZaduzenja onPromjena={ucitajTrenutno} />}
+      {/* 📱 Vozač bez WhatsAppa na službenom broju — pitaj ga i upiši broj (Toni 16.12.2026.) */}
+      {SMIJE_VOZACA.includes(korisnik?.uloga) && <PitajBroj />}
 
       <NovaPromjena trenutno={trenutno} parkinzi={parkinzi} onGotovo={() => { ucitajTrenutno(); ucitajDnevnik(vrsta) }} />
 

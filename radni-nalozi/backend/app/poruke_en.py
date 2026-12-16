@@ -193,6 +193,8 @@ EN: dict[str, str] = {
     "Odaberi vozača": "Choose a driver",
     "Spremanje u Flota OS nije uspjelo": "Saving to Flota OS failed",
     "Odaberi kamion": "Choose a truck",
+    "Upiši cijeli broj s pozivnim brojem, npr. 091 123 4567 ili +385 91 123 4567": "Enter the full number with the dialling code, e.g. 091 123 4567 or +385 91 123 4567",
+    "Ovo pitanje je već riješeno": "This question has already been answered",
     "Za status Spremno upišite gdje je šlepa parkirana (lokacija).": "For the Ready status enter where the semi-trailer is parked (location).",
     "Garažni broj je samo broj (npr. 498) — opis upiši u „Vozilo”.": "The garage number is just a number (e.g. 498) — enter the description in “Vehicle”.",
     "Garažni broj je predug.": "The garage number is too long.",
