@@ -149,11 +149,18 @@ export default function Nalozi() {
   const naslov = korisnik.uloga === 'radnik' ? t('nalozi.title.radnik') : t('nalozi.title.ostalo')
 
   const nq = _norm(q.trim())
+  // #920 (Veljko): upisan samo broj koji je GARAŽNI BROJ nekog vozila („314") → samo nalozi tog
+  // vozila. Prije je „314" pogađao i broj naloga RN-2026-0314 (vozilo 347), pa se činilo da 314
+  // ima nalog viška. Broj koji nije ničiji GB (npr. „0314") i dalje traži po svemu, i po broju naloga.
+  const gbTrazi = /^\d+$/.test(nq) && lista && lista.some((n) => _norm(String(n.vozilo?.gb ?? '')) === nq)
+    ? nq : null
   const prikazana = !lista ? null : lista.filter((n) =>
-    poStatusu(n) && (!nq || _norm(
-      `${n.broj} ${n.naslov} ${n.vozilo?.gb || ''} ${n.vozilo?.registracija || ''} `
-      + `${n.vozilo?.marka || ''} ${n.vozilo?.model || ''} ${n.voditelj?.ime || ''} ${n.vozac?.ime || ''}`
-    ).includes(nq)))
+    poStatusu(n) && (!nq || (gbTrazi
+      ? _norm(String(n.vozilo?.gb ?? '')) === gbTrazi
+      : _norm(
+        `${n.broj} ${n.naslov} ${n.vozilo?.gb || ''} ${n.vozilo?.registracija || ''} `
+        + `${n.vozilo?.marka || ''} ${n.vozilo?.model || ''} ${n.voditelj?.ime || ''} ${n.vozac?.ime || ''}`
+      ).includes(nq))))
   if (prikazana && filter === 'sporo') {
     prikazana.sort((a, b) => (tezinaSporo(b) - tezinaSporo(a)) || ((b.sporo.sati_bez_rada || 0) - (a.sporo.sati_bez_rada || 0)))
   }
