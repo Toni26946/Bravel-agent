@@ -96,8 +96,8 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
   const redni = ukupno - popis.length + 1
   const mob = k.mobilisis && k.mobilisis.ime
   const zad = k.zaduzen && k.zaduzen.ime
-  const mobVozac = nadjiVozaca(vozaci, mob)
-  const nudiMob = !!mob && (!zad || kljucRijeci(zad) !== kljucRijeci(mob))
+  // „Uzmi” samo kad Flota da ime (uzmi_vozac); prazno → samo „Upiši vozača” / „Ostavi kako je”
+  const nudiMob = !!mob && !!k.uzmi_vozac && (!zad || kljucRijeci(zad) !== kljucRijeci(mob))
   const izbor = drugi || !nudiMob
   const napomena = napomenaKartice(t, jezik, k, vozaci)
 
@@ -175,7 +175,7 @@ export default function ProvjeriZaduzenja({ onPromjena }) {
         </>
       ) : (
         <div className="btn-red provjeri-zad-gumbi">
-          <button className="btn" disabled={radi} onClick={() => spremi(k.uzmi_vozac || (mobVozac ? mobVozac.ime : mob))}>
+          <button className="btn" disabled={radi} onClick={() => spremi(k.uzmi_vozac)}>
             ✓ {t('provZad.uzmi', { vozac: mob })}
           </button>
           <button className="btn sekund" disabled={radi} onClick={() => setDrugi(true)}>{t('provZad.drugi')}</button>
