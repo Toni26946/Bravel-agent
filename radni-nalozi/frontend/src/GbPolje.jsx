@@ -39,9 +39,10 @@ export default function GbPolje({ id, naslov, kategorija, vozila, gb, registraci
       </datalist>
       {v && <div className="gb-polje-opis">{[v.registracija, v.vozilo].filter(Boolean).join(' · ') || '—'}</div>}
       {!v && !gb && registracija && <div className="gb-polje-opis">{registracija}</div>}
-      {nepoznat && (
+      {/* GB nije u popisu ili vozilo u popisu nema registraciju → registracija ručno (ništa ne blokira) */}
+      {(nepoznat || (v && !v.registracija)) && (
         <>
-          <div className="gb-polje-opis gb-polje-upoz">⚠ {t('zad.gbNema', { gb })}</div>
+          {nepoznat && <div className="gb-polje-opis gb-polje-upoz">⚠ {t('zad.gbNema', { gb })}</div>}
           <input className="pretraga-input" style={{ marginTop: 4 }} value={registracija || ''} disabled={zakljucano}
             placeholder={t('zad.regPh')} aria-label={t('zad.registracija')}
             onChange={(e) => onPromjena({ gb, registracija: e.target.value })} />
