@@ -107,6 +107,93 @@ def brendiraj(tekst: str) -> str:
     return tekst
 
 
+# --- 3D radiona u demu (Toni 16.12.2026.) ---------------------------------------------------
+# Stranica (app/data/radiona3d.html) dolazi iz projekta vizualizacije i crta pravu radionu. Za demo se
+# pri posluživanju prilagodi: bez loga i slika pravih vozila, bez komentara iz izvornog koda, vozila su
+# općenita (kamion / poluprikolica / prikolica sa sandukom). Svaka izmjena traži točno JEDNO mjesto u
+# stranici — ako se stranica promijeni pa mjesta više nema, baca grešku (hvata je test_demo), umjesto
+# da demo tiho pokaže pravo stanje.
+_R3D_SLIKE = re.compile(r'var (LOGO_SRC|DAF13_D|DAF13_L)="data:image/[a-z]+;base64,[^"]*"')
+_R3D_KOMENTAR_RED = re.compile(r"^[ \t]*//[^\n]*\n", re.M)
+_R3D_KOMENTAR_CSS = re.compile(r"/\*.*?\*/|<!--.*?-->", re.S)
+_R3D_KOMENTAR_KRAJ = re.compile(r"[ \t]+//[ \t][^\n\"']*$", re.M)
+_R3D_IZMJENE: list[tuple[str, str]] = [
+    # bez stupova, dizalice i čelne rešetke
+    ("function stupovi(z,g,vis,yb){", "function stupovi(z,g,vis,yb){ if(window.RN_DEMO) return;"),
+    ("function dizalica(g,zc,boja){", "function dizalica(g,zc,boja){ if(window.RN_DEMO) return;"),
+    ("function celna(g,z){", "function celna(g,z){ if(window.RN_DEMO) return;"),
+    # natpis na kabini
+    ('g.fillText("www.bravel.hr",', 'g.fillText(window.RN_DEMO?"":"www.bravel.hr",'),
+    # kamion koji nije tegljač crta se kao kamion sa sandukom
+    ('  return vrstaIzNaziva(v.vozilo||""); }', '  if(window.RN_DEMO&&/^kamion/.test(tp)) return "dizalicar";\n  return vrstaIzNaziva(v.vozilo||""); }'),
+    ('var vr=/dizal/.test(tip)?"dizalicar":', 'var vr=(window.RN_DEMO&&/^kamion/.test(tip))?"dizalicar":/dizal/.test(tip)?"dizalicar":'),
+    # vrsta vozila iz naziva: općenite nadogradnje umjesto proizvođača posebne opreme
+    ("/DIZAL|KRAN|PALFINGER|EPSILON|LOGLIFT|JONSERED/i", "/SANDUK|CERADA|KIPER/i"),
+    # sanduk na šasiji (kamion, poluprikolica, prikolica)
+    ("function napravi(o){",
+     "function napravi(o){ if(!window.RN_DEMO) return napraviIzvorno(o); o.model=null; var v=napraviIzvorno(o), S=RN_DEMO_SANDUK[o.t];\n"
+     "  if(S){ var bj=o.plan?\"#aeb6bf\":(o.c&&o.t===\"dizalicar\"?o.c:\"#2c5d8f\");\n"
+     "    rbox(2.5,S[2],S[1]-S[0],.06,mat(\"#eceff1\",.7,0),0,S[3]+S[2]/2,(S[0]+S[1])/2,v.g);\n"
+     "    rbox(2.52,.22,S[1]-S[0]+.02,.03,mat(bj,.55,.1),0,S[3]+.11,(S[0]+S[1])/2,v.g);\n"
+     "    rbox(2.3,S[2]-.5,.05,.02,mat(\"#c9ced3\",.5,.4),0,S[3]+S[2]/2,S[1]+.01,v.g); }\n"
+     "  return v; }\n"
+     "var RN_DEMO_SANDUK={dizalicar:[-2.45,5.2,2.55,1.27],slepa:[-6.8,6.8,2.6,1.3],prikolica:[-3.8,3.8,2.55,1.22]};   // [od, do, visina, dno]\n"
+     "function napraviIzvorno(o){"),
+]
+
+
+def radiona3d(html: str) -> str:
+    """3D stranica za DEMO: vidi komentar iznad. Nazive dalje mijenja DemoBrend (brendiraj)."""
+    html, n = _R3D_SLIKE.subn(lambda m: f'var {m[1]}=""', html)
+    if n != 3:
+        raise RuntimeError(f"3D demo: očekivane 3 ugrađene slike, nađeno {n}")
+    for staro, novo in _R3D_IZMJENE:
+        if html.count(staro) != 1:
+            raise RuntimeError(f"3D demo: mjesto za izmjenu nije jedinstveno ({html.count(staro)}×): {staro[:50]}")
+        html = html.replace(staro, novo)
+    html = _R3D_KOMENTAR_RED.sub("", html)
+    html = _R3D_KOMENTAR_KRAJ.sub("", html)
+    glava, skripta, ostalo = html.partition("<script")      # komentari u CSS-u i HTML-u (prije prve skripte)
+    return _R3D_KOMENTAR_CSS.sub("", glava) + skripta + ostalo
+
+
+# Mjesta u hali (ista imena kao u stranici): trake primaju duga vozila, mjesta sa strane tegljače.
+_R3D_TRAKE = ["T2", "T3", "T1", "T4"]
+_R3D_SA_STRANE = ["L1", "D2", "D1", "L3"]
+_R3D_SVA = ["L1", "L2", "L3", "T4", "T3", "T2", "T1", "D1", "D2"]
+_R3D_KAMERA = {"L1": "CH09", "L2": "CH09", "T4": "CH16", "T3": "CH16", "T2": "CH16", "T1": "CH16", "D1": "CH10"}
+_R3D_BOJE = ["plava", "bijela", "crvena", "siva", "zelena", "narancasta"]
+
+
+def radiona3d_stanje(vozila: list[dict]) -> dict:
+    """Stanje hale za 3D u DEMU. Demo nema kamere, pa se vozila s demo naloga (prvo ona na kojima se
+    upravo radi) rasporede po mjestima u hali — isti oblik podataka kakav inače šalje računalo s kamerama."""
+    from zoneinfo import ZoneInfo
+    sad = datetime.now(ZoneInfo("Europe/Zagreb")).replace(tzinfo=None, microsecond=0)
+    jutro = datetime.combine(sad.date(), time(7, 0))
+    trake, strane, mjesta = list(_R3D_TRAKE), list(_R3D_SA_STRANE), {}
+    # uvijek isti redoslijed (prvo vozila u radu, pa po GB-u) — inače bi se vozila selila s mjesta na mjesto
+    for v in sorted(vozila, key=lambda x: (not x.get("radu"), x["gb"])):
+        tp = (v.get("tip") or "").lower()
+        vrsta = ("poluprikolica" if ("šlep" in tp or "polupri" in tp) else "prikolica" if "prikol" in tp
+                 else "tegljač" if "tegl" in tp else "kamion")
+        red = (strane, trake) if vrsta == "tegljač" else (trake, strane if vrsta == "kamion" else [])
+        slobodno = next((r for r in red if r), None)
+        if slobodno is None:
+            continue
+        mj, br = slobodno.pop(0), sum(ord(c) for c in v["gb"])
+        usao = min(jutro + timedelta(minutes=br * 37 % 400), sad - timedelta(minutes=5))
+        mjesta[mj] = {"zauzeto": True, "od": usao.isoformat(), "ulazak": usao.isoformat(), "gb": v["gb"],
+                      "kamera": _R3D_KAMERA.get(mj, ""), "nalog": v.get("nalog"),
+                      "sifrarnik": {"tip": vrsta, "boja": _R3D_BOJE[br % len(_R3D_BOJE)]}}
+    for mj in _R3D_SVA:
+        mjesta.setdefault(mj, {"zauzeto": False, "od": jutro.isoformat(), "kamera": _R3D_KAMERA.get(mj, "")})
+    sad_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+    return {"primljeno": sad_ms, "starost_s": 0, "kamere": {k: {"radi": True} for k in ("CH07", "CH09", "CH10", "CH16")},
+            "zauzetost": {"vrijeme": datetime.now(timezone.utc).isoformat(), "mjesta": mjesta, "vozila_pod": [], "dogadjaji": []},
+            "pogledi": {}, "slike": {}, "datoteke": []}
+
+
 # --- Blokada vanjskih veza ---------------------------------------------------------------
 class DemoBezVeze(RuntimeError):
     pass

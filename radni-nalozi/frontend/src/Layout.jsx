@@ -5,8 +5,9 @@ import { api } from './api'
 import { useT } from './i18n'
 import { jeSamoEvidencija, MODULI } from './moduli'
 
-// DEMO build (prodaja): 3D radiona je model prave radione i vozila — u demu je nema.
+// DEMO build (prodaja): „Tko što radi” i Imenik čitaju Flota OS, a demo nema nijednu vanjsku vezu — tih kartica u demu nema.
 const DEMO = import.meta.env.MODE === 'demo'
+
 
 // Jedinstven redoslijed kartica u izborniku — isti za SVE korisnike.
 const NAV_RED = [
@@ -171,7 +172,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'voditelj') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
-    if (!DEMO) tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
+    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push({ do: '/karta', ikona: '🗺', txt: t('Karta.tab') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(true))
@@ -186,7 +187,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
   if (korisnik?.uloga === 'poslovodja') {
     if (planPristup) tabovi.push({ do: '/plan', ikona: '📋', txt: t('tab.plan') })
-    if (!DEMO) tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
+    tabovi.push({ do: '/radiona-3d', ikona: '🏭', txt: t('tab.radiona3d') })
     tabovi.push({ do: '/karta', ikona: '🗺', txt: t('Karta.tab') })
     tabovi.push(grupaPlan())
     tabovi.push(grupaVozila(false))
@@ -215,7 +216,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
     }
   }
   // Imenik telefona (samo čitanje, iz Flota OS-a): vlasnik ILI tko ima dodijeljen modul '/imenik'.
-  if (korisnik?.imenik) tabovi.push({ do: '/imenik', ikona: '☎️', txt: t('tab.imenik') })
+  if (korisnik?.imenik && !DEMO) tabovi.push({ do: '/imenik', ikona: '☎️', txt: t('tab.imenik') })
   // Voditelju Profil ide gore desno (u zaglavlje), ostalima u izbornik.
   if (korisnik?.uloga !== 'voditelj') {
     tabovi.push({ do: '/profil', ikona: '👤', txt: t('tab.profil') })
@@ -252,7 +253,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   }
 
   // 👥 Tko što radi vide SVI korisnici (i uz vlastiti popis modula); mehaničarsko sučelje se ne dira.
-  if (korisnik && korisnik.uloga !== 'radnik' && !vidljiviTabovi.some((x) => x.do === '/tko-sto-radi')) {
+  if (!DEMO && korisnik && korisnik.uloga !== 'radnik' && !vidljiviTabovi.some((x) => x.do === '/tko-sto-radi')) {
     vidljiviTabovi = [...vidljiviTabovi, { do: '/tko-sto-radi', ikona: '👥', txt: t('tab.tkoStoRadi') }]
   }
   // 🕒 „Samo radno vrijeme" (gledanje, npr. plaće — Toni 09.12.2026.): SAMO evidencija + Profil.
