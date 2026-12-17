@@ -74,9 +74,9 @@ def test_ruta_prijedloga_i_pamcenje_ispravka(monkeypatch):
     monkeypatch.setattr(E, "svi_redovi", lambda db, sada=None: redovi)
     monkeypatch.setattr(E, "bez_izuzetih", lambda r, b: r)
     # bez Aprossa se ništa ne predlaže
-    monkeypatch.setattr(E, "_stanje_apross", lambda db: None)
+    monkeypatch.setattr(E, "_stanje_apross", lambda db, skladiste=None: None)
     assert N.prijedlog_za_skladiste(_=skl, db=db) == {"apross": False, "pravilo": {"dana": 90, "min_dana": 2, "min_vozila": 2}, "prijedlozi": []}
-    monkeypatch.setattr(E, "_stanje_apross", lambda db: {7: 1.0})
+    monkeypatch.setattr(E, "_stanje_apross", lambda db, skladiste=None: {7: 1.0} if skladiste == "Roba" else {7: 81.0})
     assert N.prijedlog_za_skladiste(_=skl, db=db)["prijedlozi"] == []          # jedan dan, jedno vozilo
     # skladištar upiše „inače držimo 6" → predlaže se 5; naručeno za skladište se odbija
     N.spremi_drzimo(N.DrzimoIn(sifra=7, drzimo=6, naziv="Antifriz", jmj="l"), korisnik=skl, db=db)
@@ -93,3 +93,11 @@ def test_ruta_prijedloga_i_pamcenje_ispravka(monkeypatch):
     with pytest.raises(HTTPException) as e:
         N.spremi_drzimo(N.DrzimoIn(sifra=7, drzimo=-1), korisnik=skl, db=db)
     assert e.value.status_code == 400
+
+
+def test_stanje_samo_glavnog_skladista(monkeypatch):
+    """Toni 17.12.2026.: prijedlog gleda samo skladište Roba (minus na Robi + plus u Njemačkoj nije „ima")."""
+    from app.routers import evidencija_artikala as E
+    monkeypatch.setattr(N, "_apross_stanje", lambda db: {16877: [("Roba", -27.0), ("Njemačka", 80.0)], 5: [("Znojmo Češka", 3.0)]})
+    assert E._stanje_apross(None) == {16877: 53.0, 5: 3.0}
+    assert E._stanje_apross(None, "Roba") == {16877: -27.0, 5: 0}

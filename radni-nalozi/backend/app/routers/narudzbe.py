@@ -608,7 +608,7 @@ def prijedlog_za_skladiste(_: Korisnik = Depends(za_skladiste), db: Session = De
     from ..models import ZalihaPrag
     from .evidencija_artikala import _stanje_apross, bez_izuzetih, svi_redovi
     pravilo = {"dana": ZP.DANA, "min_dana": ZP.MIN_DANA, "min_vozila": ZP.MIN_VOZILA}
-    stanje = _stanje_apross(db)
+    stanje = _stanje_apross(db, ZP.SKLADISTE)
     if stanje is None:      # bez Aprossa nema stanja → ništa se ne predlaže (ne pogađamo)
         return {"apross": False, "pravilo": pravilo, "prijedlozi": []}
     pragovi = {p.sifra: {"drzimo": p.drzimo, "naziv": p.naziv, "kataloski": p.kataloski, "jmj": p.jmj}

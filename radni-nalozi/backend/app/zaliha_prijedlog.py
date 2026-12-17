@@ -12,7 +12,9 @@ from datetime import date, timedelta
 DANA = 90          # „zadnja 3 mjeseca"
 MIN_DANA = 2       # izdano barem toliko različitih dana …
 MIN_VOZILA = 2     # … na barem toliko vozila (inače nije roba za policu)
-NAJVISE = 12       # prijedloga odjednom
+NAJVISE = 12
+# Gleda se samo glavno skladište radione (Toni 17.12.2026.): zaliha u Njemačkoj/Znojmu ne pokriva policu ovdje.
+SKLADISTE = "Roba"       # prijedloga odjednom
 
 
 def _cijelo(x: float) -> float:
