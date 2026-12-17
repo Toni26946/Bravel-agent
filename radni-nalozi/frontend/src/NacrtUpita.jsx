@@ -65,7 +65,7 @@ export default function NacrtUpita({ dobavljac, dijelovi, email, onZatvori, onPr
         </span>
       </div>
       {tekst === null ? <Spinner /> : (
-        <textarea readOnly value={tekst} rows={Math.min(14, 6 + dijelovi.length * 2)} onFocus={(e) => e.target.select()} />
+        <textarea readOnly value={tekst} rows={Math.min(20, 9 + dijelovi.length * 3)} onFocus={(e) => e.target.select()} />
       )}
       {tekst && tekst.length > MAILTO_NAJVISE && <div className="meta">{t('Pon.nacrtDug')}</div>}
       <div className="btn-red">
