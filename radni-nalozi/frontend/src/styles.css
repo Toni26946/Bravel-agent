@@ -1250,6 +1250,18 @@ tr.os-red td { background: #f1f3f7; }
 .bn-mini { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px dashed var(--rub, #ccc); border-radius: 8px; }
 .sp-panel { border: 2px solid #7c3aed; background: #f7f2ff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .sp-panel h4 { margin: 0 0 6px; color: #5b21b6; }
+/* 📦 Naruči za skladište (17.12.2026.) */
+.zs-forma { margin-bottom: 12px; border: 2px solid #0f766e; }
+.zs-red { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #e5e7eb); overflow-wrap: anywhere; }
+.zs-unos { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; margin-top: 8px; }
+.zs-unos .zs-jmj { align-self: flex-start; padding-top: 12px; color: inherit; }
+.zs-unos .zs-dio { flex: 1 1 240px; min-width: 0; }
+.zs-unos .zs-dio input, .zs-unos .zs-kol { margin: 0; }
+.zs-unos .zs-kol { width: 72px; flex: 0 0 72px; text-align: right; }
+@media (max-width: 640px) {
+  .zs-forma .btn-red { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .zs-forma .btn-red .btn { width: 100%; margin: 0; }
+}
 /* Za naručiti po dobavljaču + nacrt upita (17.12.2026.) */
 .dob-grupa { border: 1px solid var(--rub, #ddd); border-radius: 10px; padding: 6px; margin: 8px 0; background: rgba(15, 71, 161, .03); min-width: 0; }
 .dob-grupa.dob-nepoznat { border-style: dashed; background: none; }

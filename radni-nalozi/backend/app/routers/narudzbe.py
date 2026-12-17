@@ -548,6 +548,57 @@ def brza_narudzba(p: BrzaNarudzbaIn, korisnik: Korisnik = Depends(skladiste),
     return [_out(n) for n in novi]
 
 
+# --- 📦 Naruči za skladište (Toni 17.12.2026.) ---------------------------------
+# Dijelovi za policu: bez GB-a i bez naloga (nema lažnog GB-a ni naloga „Skladište"). Idu na
+# popis „Za naručiti" s oznakom 📦 Skladište; kad stigne primka, sami idu na skladište.
+# Gumb imaju samo skladištar i voditelj — mehaničar i poslovođa dio traže kroz nalog.
+za_skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj)
+
+
+class ZaSkladisteStavka(BaseModel):
+    naziv: str | None = None
+    kataloski: str | None = None
+    sifra: int | None = None            # Apross šifra artikla (ako je odabran s popisa)
+    kolicina: float = 1
+    jmj: str = "kom"
+    napomena: str | None = None
+    dobavljac: str | None = None        # ako je poznat (iz povijesti) — dio sjeda u njegovu grupu
+    dobavljac_sifra: int | None = None
+
+
+class ZaSkladisteIn(BaseModel):
+    stavke: list[ZaSkladisteStavka]
+
+
+@router.post("/za-skladiste", status_code=201)
+def naruci_za_skladiste(p: ZaSkladisteIn, korisnik: Korisnik = Depends(za_skladiste),
+                        db: Session = Depends(get_db)):
+    """Svaka stavka postaje red „za naručiti" za skladište (status „trazeno"). Ništa se ne
+    naručuje samo — skladištar dalje radi isto kao s dijelovima za vozilo (upit, naručeno, primka)."""
+    stavke = [s for s in p.stavke if (s.naziv or "").strip() or (s.kataloski or "").strip() or s.sifra]
+    if not stavke:
+        raise HTTPException(status_code=400, detail="Upiši barem jedan dio.")
+    novi = []
+    for s in stavke:
+        if (s.kolicina or 0) <= 0:
+            raise HTTPException(status_code=400, detail="Količina mora biti veća od 0.")
+        dob = (s.dobavljac or "").strip()[:200]
+        n = NarudzbaDio(
+            nalog_id=None, vozilo_gb="", skladiste=True,
+            naziv=(s.naziv or "").strip()[:200], kataloski=(s.kataloski or "").strip() or None,
+            sifra=s.sifra, kolicina=float(s.kolicina), jmj=(s.jmj or "kom").strip() or "kom",
+            napomena=(s.napomena or "").strip() or None,
+            dobavljac=dob or None, dobavljac_sifra=s.dobavljac_sifra if dob else None,
+            status="trazeno", trazio_id=korisnik.id,
+        )
+        db.add(n)
+        novi.append(n)
+    db.commit()
+    for n in novi:
+        db.refresh(n)
+    return [_out(n) for n in novi]
+
+
 class NarucenoIn(BaseModel):
     """„Naručeno" na već traženom dijelu (iz naloga) — s dobavljačem, načinom i rokom."""
     dobavljac: str | None = None

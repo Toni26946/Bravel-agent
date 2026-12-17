@@ -256,3 +256,42 @@ def test_upit_poslan_je_samo_oznaka_na_dijelovima_za_naruciti():
     db.refresh(a)
     assert a.upit_poslan is None
     assert P.upit_poslan(P.UpitPoslanIn(ids=[]), _=skl, db=db) == {"oznaceno": 0}
+
+
+# --- 📦 Naruči za skladište (Toni 17.12.2026.): bez GB-a i bez naloga ---
+def test_naruci_za_skladiste_bez_gb_i_naloga():
+    db = _db()
+    skl, _, _a, _b = _scena(db)
+    r = N.naruci_za_skladiste(N.ZaSkladisteIn(stavke=[
+        N.ZaSkladisteStavka(naziv="Filter ulja", kataloski="FU-1", sifra=5235, kolicina=7, dobavljac="Filteri d.o.o.", dobavljac_sifra=12),
+        N.ZaSkladisteStavka(naziv="Antifriz 10/1", kolicina=4, jmj="l"),
+        N.ZaSkladisteStavka(naziv="  ", kolicina=1),                       # prazna stavka se preskače
+    ]), korisnik=skl, db=db)
+    assert len(r) == 2
+    assert all(x["za_skladiste"] and x["status"] == "trazeno" and not x["vozilo_gb"] and x["nalog_id"] is None for x in r)
+    assert r[0]["dobavljac"] == "Filteri d.o.o." and r[0]["dobavljac_sifra"] == 12 and r[1]["dobavljac"] is None and r[1]["jmj"] == "l"
+    # dio sjeda u grupu svog dobavljača na „Za naručiti"
+    pd = P.po_dobavljacu(_=skl, db=db)["dijelovi"]
+    assert pd[r[0]["id"]]["dobavljac"] == "Filteri d.o.o." and pd[r[0]["id"]]["izvor"] == "odabran"
+    assert pd[r[1]["id"]]["dobavljac"] is None
+    # u tekstu upita nema vozila ni šasije (dio nije za vozilo)
+    t = P.upit(ids=str(r[0]["id"]), jezik="hr", _=skl, db=db)["tekst"]
+    assert "FU-1" in t and "7 kom" in t and "šasij" not in t.lower()
+    for los in ([], [N.ZaSkladisteStavka(naziv="Dio", kolicina=0)]):
+        with pytest.raises(HTTPException) as e:
+            N.naruci_za_skladiste(N.ZaSkladisteIn(stavke=los), korisnik=skl, db=db)
+        assert e.value.status_code == 400
+
+
+def test_naruci_za_skladiste_samo_skladistar_i_voditelj():
+    from fastapi.routing import APIRoute
+    ruta = next(r for r in N.router.routes if isinstance(r, APIRoute) and r.path == "/narudzbe/za-skladiste")
+    assert any(d.call is N.za_skladiste for d in ruta.dependant.dependencies)
+    for uloga, smije in ((Uloga.skladistar, True), (Uloga.voditelj, True), (Uloga.poslovodja, False), (Uloga.radnik, False)):
+        k = Korisnik(ime="X", korisnicko_ime="x", lozinka_hash="x", uloga=uloga)
+        if smije:
+            assert N.za_skladiste(korisnik=k) is k
+        else:
+            with pytest.raises(HTTPException) as e:
+                N.za_skladiste(korisnik=k)
+            assert e.value.status_code == 403

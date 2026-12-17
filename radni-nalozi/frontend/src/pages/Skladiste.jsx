@@ -593,6 +593,69 @@ function BrzaNarudzba({ pocetno, onSpremljeno, onOdustani }) {
 }
 
 // „Naručeno" na dijelu traženom iz naloga — kod koga, kako i do kada (rok → podsjetnik „kasni").
+// „📦 Naruči za skladište" (Toni 17.12.2026.): dijelovi za policu, bez GB-a i bez naloga. Idu na
+// popis „Za naručiti" s oznakom 📦 Skladište — ništa se ne naručuje samo.
+function NaruciZaSkladiste({ onSpremljeno, onOdustani }) {
+  const { t } = useT()
+  const prazno = { naziv: '', kataloski: '', sifra: null, jmj: 'kom', kolicina: '1', dobavljac: null, dobavljac_sifra: null }
+  const [stavke, setStavke] = useState([])
+  const [unos, setUnos] = useState(prazno)
+  const [kljuc, setKljuc] = useState(0)        // nova tražilica nakon svakog dodavanja
+  const [radi, setRadi] = useState(false)
+  const [greska, setGreska] = useState('')
+  const ref = useRef(null)
+  useEffect(() => { if (ref.current) ref.current.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [])
+  const imaUnos = (u) => !!(u.naziv.trim() || u.kataloski.trim() || u.sifra)
+  const dodaj = () => {
+    setGreska('')
+    if (!imaUnos(unos)) return setGreska(t('Skladiste.ndUpisiDio'))
+    if (!(brojKol(unos.kolicina) > 0)) return setGreska(t('Skladiste.ndKolicina'))
+    setStavke((s) => [...s, unos]); setUnos(prazno); setKljuc((k) => k + 1)
+  }
+  const spremi = async () => {
+    setGreska('')
+    const sve = imaUnos(unos) ? [...stavke, unos] : stavke      // i dio koji je još u polju
+    if (!sve.length) return setGreska(t('Skladiste.ndUpisiDio'))
+    if (sve.some((s) => !(brojKol(s.kolicina) > 0))) return setGreska(t('Skladiste.ndKolicina'))
+    setRadi(true)
+    try {
+      await api.naruciZaSkladiste({ stavke: sve.map((s) => ({ naziv: s.naziv.trim() || null, kataloski: s.kataloski.trim() || null, sifra: s.sifra,
+        kolicina: brojKol(s.kolicina), jmj: s.jmj || 'kom', dobavljac: s.dobavljac, dobavljac_sifra: s.dobavljac_sifra })) })
+      onSpremljeno(sve.length)
+    } catch (e) { setGreska(e.message) } finally { setRadi(false) }
+  }
+  const brojStavki = stavke.length + (imaUnos(unos) ? 1 : 0)
+  return (
+    <div className="karta zs-forma" ref={ref}>
+      <h3 style={{ margin: 0 }}>{t('Skladiste.btnZaSkladiste')}</h3>
+      <p className="meta" style={{ margin: '4px 0 8px' }}>{t('Skladiste.zsOpis')}</p>
+      {greska && <div className="greska">{greska}</div>}
+      {stavke.map((s, i) => (
+        <div key={i} className="zs-red">
+          <span><strong>{broj(brojKol(s.kolicina))} {s.jmj}</strong> · {s.naziv || s.kataloski}{s.kataloski && s.naziv ? <span className="meta"> · {s.kataloski}</span> : ''}{s.sifra ? <span className="meta"> · #{s.sifra}</span> : ''}</span>
+          <button type="button" className="btn sekund mali" onClick={() => setStavke((l) => l.filter((_, j) => j !== i))}>✕</button>
+        </div>
+      ))}
+      <div className="zs-unos">
+        <div className="zs-dio">
+          <Trazilica key={kljuc} umetnuto praznoTekst={(q) => t('Skladiste.zsNemaUSifrarniku', { q })} placeholder={t('Skladiste.zsDioPh')} pocetni="" trazi={(q) => api.artikliZaNarudzbu(q)}
+            opis={(x) => `${x.naziv}${x.kataloski ? ' · ' + x.kataloski : ''}${x.sifra ? ' · #' + x.sifra : ''}`} oznaka={(x) => x.naziv || x.kataloski || ''}
+            onPick={(x) => setUnos((u) => ({ ...u, naziv: x.naziv || '', kataloski: x.kataloski || '', sifra: x.sifra || null, jmj: (x.jmj || 'kom').toLowerCase(),
+              dobavljac: x.dobavljac || null, dobavljac_sifra: x.dobavljac_sifra || null }))}
+            onTipka={(v) => setUnos((u) => ({ ...prazno, kolicina: u.kolicina, naziv: v }))} />
+        </div>
+        <input className="zs-kol" inputMode="decimal" value={unos.kolicina} onChange={(e) => setUnos((u) => ({ ...u, kolicina: e.target.value }))} aria-label={t('Skladiste.zsKolicina')} />
+        <span className="meta zs-jmj">{unos.jmj}</span>
+        <button type="button" className="btn sekund" onClick={dodaj}>{t('Skladiste.zsDodaj')}</button>
+      </div>
+      <div className="btn-red" style={{ marginTop: 10 }}>
+        <button type="button" className="btn" onClick={spremi} disabled={radi || !brojStavki}>{radi ? t('common.spremam') : t('Skladiste.zsSpremi', { n: brojStavki })}</button>
+        <button type="button" className="btn sekund" onClick={onOdustani}>{t('common.odustani')}</button>
+      </div>
+    </div>
+  )
+}
+
 function NarucenoForma({ n, onSpremljeno, onOdustani }) {
   const { t } = useT()
   const [dob, setDob] = useState({ naziv: n.dobavljac || '', sifra: n.dobavljac_sifra || null })
@@ -626,6 +689,9 @@ function NarucenoForma({ n, onSpremljeno, onOdustani }) {
 // Gore i dijelovi zbog kojih mehaničar čeka (stisnuo „Nemam dijelova").
 export function SkladisteNarudzbe() {
   const { t } = useT()
+  const { korisnik } = useAuth()
+  const smijeZaSkladiste = ['skladistar', 'voditelj'].includes(korisnik?.uloga)
+  const [zaSkl, setZaSkl] = useState(false)          // obrazac „📦 Naruči za skladište"
   const [data, setData] = useState(null)
   const [vidiGotovo, setVidiGotovo] = useState(false)   // ugrađeni / u Aprossu (stupac Stiglo)
   const [q, setQ] = useState('')
@@ -861,10 +927,15 @@ export function SkladisteNarudzbe() {
       <div className="bn-alati">
         {!brza && <button className="btn" onClick={() => { setBrza({}); setNoviDio(null); setPoruka('') }}>{t('Skladiste.btnBrzaNarudzba')}</button>}
         {!noviDio && !brza && <button className="btn sekund" onClick={() => setNoviDio({})}>{t('Skladiste.btnNoviDio')}</button>}
+        {smijeZaSkladiste && !zaSkl && <button className="btn sekund" onClick={() => { setZaSkl(true); setPoruka('') }}>{t('Skladiste.btnZaSkladiste')}</button>}
         {!upitOtv && <button className="btn sekund" onClick={() => setUpitOtv(true)}>{t('Pon.btnUpit')}</button>}
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Skladiste.phTraziNarudzbe')} />
       </div>
       {upitOtv && <UpitDobavljacima key={(data || []).filter((n) => n.status === 'trazeno').length} onZatvori={() => setUpitOtv(false)} onSpremljeno={ucitajPonude} />}
+      {zaSkl && (
+        <NaruciZaSkladiste onOdustani={() => setZaSkl(false)}
+          onSpremljeno={(n) => { setZaSkl(false); setPoruka(t('Skladiste.zsSpremljeno', { n })); ucitaj() }} />
+      )}
       {brza && (
         <BrzaNarudzba key={brza.posao?.zadatak_id || 'nova'} pocetno={brza} onOdustani={() => setBrza(null)}
           onSpremljeno={(n) => { setBrza(null); setPoruka(t('Skladiste.bnSpremljeno', { n })); ucitaj(); ucitajDijelove() }} />
@@ -1246,7 +1317,9 @@ function TrosakPoVozilu() {
 
 // Generička tražilica s padajućim rezultatima (artikl / dobavljač iz Aprossa).
 // onKreiraj(q) — opcionalno: ponudi kreiranje novog zapisa (vrati kreirani objekt).
-function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka, oznaka, kreirajTekst }) {
+// `umetnuto`: popis rezultata NE lebdi preko sadržaja ispod (gura ga prema dolje) — za obrasce gdje su
+// gumbi odmah ispod polja; `praznoTekst(q)`: što piše kad nema rezultata (umjesto „Nema rezultata.").
+function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka, oznaka, kreirajTekst, umetnuto, praznoTekst }) {
   const { t } = useT()
   const [q, setQ] = useState(pocetni)
   const [rez, setRez] = useState([])
@@ -1274,9 +1347,9 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, 
         onFocus={() => { setOpen(true); if (!rez.length) run(q) }}
         style={{ width: '100%', boxSizing: 'border-box' }} />
       {open && (
-        <div style={{ position: 'absolute', zIndex: 20, background: 'var(--karta, #fff)', border: '1px solid var(--line, #ccc)', borderRadius: 8, width: '100%', maxHeight: 220, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,.12)' }}>
+        <div style={{ position: umetnuto ? 'static' : 'absolute', marginTop: umetnuto ? 4 : 0, zIndex: 20, background: 'var(--karta, #fff)', border: '1px solid var(--line, #ccc)', borderRadius: 8, width: '100%', boxSizing: 'border-box', maxHeight: 220, overflowY: 'auto', boxShadow: umetnuto ? 'none' : '0 4px 12px rgba(0,0,0,.12)' }}>
           {radi && <div className="meta" style={{ padding: 8 }}>{t('Skladiste.trazim')}</div>}
-          {!radi && rez.length === 0 && <div className="meta" style={{ padding: 8 }}>{t('Skladiste.nemaRezultata')}</div>}
+          {!radi && rez.length === 0 && <div className="meta" style={{ padding: 8 }}>{praznoTekst && q.trim() ? praznoTekst(q.trim()) : t('Skladiste.nemaRezultata')}</div>}
           {rez.map((it, i) => (
             <div key={i} onClick={() => { onPick(it); setQ((oznaka || opis)(it)); setOpen(false) }}
               style={{ padding: '6px 8px', cursor: 'pointer', borderTop: i ? '1px solid var(--line, #eee)' : 'none', fontSize: 13 }}>
