@@ -1453,6 +1453,28 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .sd-stanje { display: grid; gap: 4px; padding: 8px 10px; border: 1px dashed #1d4ed8; border-radius: 8px; max-width: 560px; }
 .sd-red { display: flex; justify-content: space-between; gap: 10px; }
 .sd-pod { padding-left: 10px; }
+/* Predloženi dijelovi za posao sa stanjem (17.12.2026.) */
+.sd-blok { grid-template-columns: minmax(0, 1fr); }
+.sd-blok > * { min-width: 0; }
+.pd-posao { max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-lista { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); }
+.pd-dio { display: grid; gap: 6px 12px; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 8px 10px; border: 1px solid var(--rub); border-left: 4px solid var(--rub); border-radius: 8px; background: var(--karta, #fff); min-width: 0; }
+.pd-dio.pd-ima { border-left-color: var(--zelena, #1f8a5b); }
+.pd-dio.sd-odabran { border-color: #1d4ed8; }
+.pd-gl { display: grid; gap: 2px; text-align: left; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.pd-gl b, .pd-gl span { overflow-wrap: anywhere; }
+.pd-st { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.pd-zeleno { color: var(--zelena, #1f8a5b); font-weight: 700; }
+.pd-radnje { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pd-kol { width: 58px; min-height: 36px; padding: 4px 6px; text-align: right; box-sizing: border-box; }
+.pd-radnje .btn { min-height: 36px; }
+.pd-dio .sd-stanje { max-width: none; grid-column: 1 / -1; min-width: 0; }
+.pd-dio .sd-red > * { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .pd-dio { grid-template-columns: minmax(0, 1fr); }
+  .pd-st { justify-content: space-between; }
+  .pd-posao { white-space: normal; text-align: left; }
+}
 
 /* ===== 📱 Mobilni prikaz (Toni 09.12.2026.: „sadržaj prvi") — samo ≤ 760 px; računalo ostaje isto. =====
    Donja navigacija (najčešće kartice + „☰ Više"), sklopivi filteri (MobFilteri), izbornik „⋯ Više"

@@ -376,3 +376,127 @@ def test_mehanicar_ne_moze_brisati_utroseni_dio_ni_mijenjati_mu_tip():
     assert NL.izdatnica_tip(n1.id, izd["id"], NL.IzdatnicaTipIn(tip="osnovno"), korisnik=skl, db=db)["tip"] == "osnovno"
     NL.izdatnica_obrisi(n1.id, izd["id"], korisnik=vod, db=db)
     assert db.get(Izdatnica, izd["id"]) is None
+
+
+# --- „Uzmi sa skladišta" / „Naruči" na samom nalogu (Toni 17.12.2026.) ---------
+def _skl_s_nalozima(db, skl):
+    """Skladištar otvara naloge samo ako mu je dodijeljen modul „/nalozi" (pravilo pristupa ostaje)."""
+    skl.moduli = ["/nalozi"]
+    db.commit()
+
+
+def test_ured_uzima_sa_skladista_s_naloga_odmah_izdatnica(monkeypatch):
+    """Skladištar / poslovođa / voditelj na nalogu: „Uzmi sa skladišta" = izdatnica na taj nalog."""
+    db = _db()
+    meh, vod, skl, n1, n2 = _scena(db)
+    _stanje(monkeypatch, {29087: [("Glavno", 5.0)]})
+    _skl_s_nalozima(db, skl)
+    # sve se uzima sa skladišta → slika skupog dijela se ne traži (ništa se ne naručuje)
+    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=2, sa_skladista=2, uzmi=True),
+                korisnik=vod, db=db)
+    assert [(x["status"], x["kolicina"]) for x in r["redovi"]] == [("izdano", 2.0)]
+    i = db.query(Izdatnica).one()
+    assert (i.nalog_id, i.vozilo_gb, i.artikl_sifra, i.kolicina) == (n1.id, "438", 29087, 2)
+    assert r["izdatnica_id"] == i.id and r["obradio"] == "Poslovođa"
+    # Apross to još nije skinuo sa stanja → drugom nalogu se nudi samo ostatak (5 − 2)
+    drugo = N.provjera_dijela(db, 29087, None, "Disk pločice", 4, n2.id)
+    assert drugo["stanje"] == 5 and drugo["izdano_ceka"] == 2 and drugo["slobodno"] == 3
+    assert drugo["sa_skladista"] == 3 and drugo["naruciti"] == 1 and drugo["uzeto"] == 0
+    assert N.provjera_dijela(db, 29087, None, "Disk pločice", 1, n1.id)["uzeto"] == 2
+    # kad izdatnica ode u Apross, Apross sam smanji stanje → više se ne oduzima dvaput
+    i.apross_broj = 777
+    db.commit()
+    assert N.provjera_dijela(db, 29087, None, "Disk pločice", 1, n2.id)["izdano_ceka"] == 0
+    # skladištar isto, jednim klikom
+    r2 = N.dodaj(n2.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=1, sa_skladista=1, uzmi=True),
+                 korisnik=skl, db=db)
+    assert r2["status"] == "izdano" and db.query(Izdatnica).count() == 2
+
+
+def test_uzmi_dio_a_ostatak_naruci_trazi_sliku(monkeypatch):
+    db = _db()
+    meh, vod, skl, n1, _ = _scena(db)
+    _stanje(monkeypatch, {29087: [("Glavno", 5.0)]})
+    _skl_s_nalozima(db, skl)
+    with pytest.raises(HTTPException) as e:      # 1 kom se naručuje → skupi dio traži sliku
+        N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=6, sa_skladista=5, uzmi=True),
+                korisnik=skl, db=db)
+    assert e.value.status_code == 400 and "sliku" in e.value.detail and db.query(Izdatnica).count() == 0
+    r = N.dodaj(n1.id, NarudzbaIn(naziv="Disk pločice", sifra=29087, kolicina=6, sa_skladista=5, uzmi=True,
+                                  fotografije=["/uploads/a.jpg"]), korisnik=skl, db=db)
+    assert sorted((x["status"], x["kolicina"]) for x in r["redovi"]) == [("izdano", 5.0), ("trazeno", 1.0)]
+    assert db.query(Izdatnica).one().kolicina == 5
+
+
+def test_uzmi_sa_skladista_granice(monkeypatch):
+    db = _db()
+    meh, vod, skl, n1, n2 = _scena(db)
+    _stanje(monkeypatch, {111: [("Glavno", 1.0)]})
+    # mehaničar: „uzmi" se ne uvažava — dio ide samo na popis za naručiti, izdatnice nema
+    r = N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=1, sa_skladista=1, uzmi=True),
+                korisnik=meh, db=db)
+    assert [x["status"] for x in r["redovi"]] == ["trazeno"] and db.query(Izdatnica).count() == 0
+    N.obrisi(r["id"], korisnik=vod, db=db)
+    # skladištar bez modula „/nalozi" i dalje ne može pisati u nalog
+    with pytest.raises(HTTPException) as e:
+        N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=1, sa_skladista=1, uzmi=True),
+                korisnik=skl, db=db)
+    assert e.value.status_code == 403
+    # više nego što je slobodno → 409, ništa se ne upisuje
+    with pytest.raises(HTTPException) as e:
+        N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=2, sa_skladista=2, uzmi=True),
+                korisnik=vod, db=db)
+    assert e.value.status_code == 409
+    with pytest.raises(HTTPException) as e:      # „uzmi" bez količine sa skladišta
+        N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=1, uzmi=True), korisnik=vod, db=db)
+    assert e.value.status_code == 409
+    # zatvoreni nalog: ne razdužuje se
+    n2.status = StatusNaloga.zatvoren
+    db.commit()
+    with pytest.raises(HTTPException) as e:
+        N.dodaj(n2.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, kolicina=1, sa_skladista=1, uzmi=True),
+                korisnik=vod, db=db)
+    assert e.value.status_code == 409 and "zatvoren" in e.value.detail
+    assert db.query(Izdatnica).count() == 0 and db.query(NarudzbaDio).count() == 0
+
+
+def test_dio_s_naloga_se_veze_na_posao_tog_naloga(monkeypatch):
+    from app.models import Operacija, Zadatak
+    db = _db()
+    meh, vod, skl, n1, n2 = _scena(db)
+    _stanje(monkeypatch, {})
+    _skl_s_nalozima(db, skl)
+    o1 = Operacija(nalog_id=n1.id, kategorija="KOČNICE")
+    o2 = Operacija(nalog_id=n2.id, kategorija="KOČNICE")
+    db.add_all([o1, o2])
+    db.flush()
+    z1 = Zadatak(operacija_id=o1.id, opis="zamjena pločica")
+    z2 = Zadatak(operacija_id=o2.id, opis="zamjena pločica")
+    db.add_all([z1, z2])
+    db.commit()
+    r = N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, zadatak_id=z1.id), korisnik=skl, db=db)
+    assert r["status"] == "trazeno" and r["zadatak_id"] == z1.id and "zamjena pločica" in r["zadatak_opis"]
+    # posao s drugog naloga se ne veže; mehaničaru se veza ne uvažava (njegov unos ostaje kakav je bio)
+    assert N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, zadatak_id=z2.id),
+                   korisnik=skl, db=db)["zadatak_id"] is None
+    assert N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111, zadatak_id=z1.id),
+                   korisnik=meh, db=db)["zadatak_id"] is None
+
+
+def test_prijedlozi_na_nalogu_nose_stanje(monkeypatch):
+    db = _db()
+    meh, vod, skl, n1, _ = _scena(db)
+    _stanje(monkeypatch, {29087: [("Glavno", 3.0)], 111: [("Glavno", -1.0)]})
+    lista = N._sa_stanjem(db, [
+        {"naziv": "Disk pločice", "sifra": 29087, "kataloski": None, "kolicina": 2, "cijena": None},
+        {"naziv": "Osigurač igle", "sifra": 111, "kataloski": None, "kolicina": 1, "cijena": None},
+        {"naziv": "Nepoznati dio", "sifra": None, "kataloski": "ZZ-1", "kolicina": 1, "cijena": None}], n1.id)
+    ima, nema, nepoznat = [x["st"] for x in lista]
+    assert ima["slobodno"] == 3 and ima["sa_skladista"] == 2 and ima["naruciti"] == 0 and ima["vec"] is False
+    assert lista[0]["cijena"] == 120.0 and ima["slika_obavezna"] is True
+    assert nema["slobodno"] == 0 and nema["sa_skladista"] == 0 and nema["naruciti"] == 1   # minus u Aprossu = nema
+    assert nepoznat["sa_skladista"] == 0 and nepoznat["naruciti"] == 1 and nepoznat["slika_obavezna"] is True
+    # već upisan za naručiti na ovom nalogu → oznaka „već na nalogu"
+    N.dodaj(n1.id, NarudzbaIn(naziv="Osigurač igle", sifra=111), korisnik=vod, db=db)
+    assert N._sa_stanjem(db, [{"naziv": "Osigurač igle", "sifra": 111, "kataloski": None, "kolicina": 1}],
+                         n1.id)[0]["st"]["vec"] is True

@@ -2,7 +2,8 @@ import { useT } from './i18n'
 
 // Tok dijelova (Toni 15.12.2026.): čim se u nalog upiše dio, sustav po KATALOŠKOM broju
 // provjeri skladište i odmah kaže ima li ga (količina, polica), koliko košta i treba li slika.
-// `info` = odgovor /narudzbe/stanje-dijela. Stanje skladišta vidi SAMO skladištar na Nabavi
+// `info` = odgovor /narudzbe/stanje-dijela. Stanje skladišta vide skladištar, poslovođa i voditelj
+// (na Nabavi i, od 17.12.2026., na samom nalogu); prije je to bio SAMO skladištar na Nabavi
 // (Toni 15.12.2026.); u nalogu (`samoSlika`) prikazuje se jedino treba li slika i — uredu — cijena.
 // Mehaničaru server ne šalje ni stanje ni cijenu.
 
