@@ -185,3 +185,169 @@ def test_razduzi_s_pregleda_ide_na_nalog():
     # GB bez naloga → greška (dio mora ići u Apross)
     with pytest.raises(HTTPException):
         dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="555", kolicina=1), korisnik=k, db=db)
+
+
+# --- Izdatnice BEZ NALOGA (Toni 17.12.2026.) ---------------------------------------------------
+def test_razduzi_ne_ide_na_zatvoreni_nalog():
+    """GB bez otvorenog naloga → izdatnica vezana samo uz GB (čeka ručno slanje), nikad na zatvoreni."""
+    from fastapi import HTTPException
+    from app.routers.primke import dodaj_razduzenje, izdatnice_bez_naloga, izdatnice_sve
+    from app.schemas import RazduzenjeIn
+    db = _db()
+    k, n, p = _osnova(db)
+    n.status = StatusNaloga.zatvoren
+    n.zatvoren = datetime.now(timezone.utc) - timedelta(days=40)
+    db.commit()
+    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="079", kolicina=1), korisnik=k, db=db)
+    i = db.query(Izdatnica).one()
+    assert (i.nalog_id, i.vozilo_gb, i.artikl_sifra, i.kolicina, i.tip) == (None, "79", 123, 1, "dijelovi")
+    db.refresh(p)
+    assert p.stavke[0]["razduzenja"] == [{"gb": "79", "kolicina": 1, "izdatnica_id": i.id, "bez_naloga": True}]
+    assert izdatnice_sve(_=k, db=db) == []                       # nije u popisu po nalogu
+    bn = izdatnice_bez_naloga(_=k, db=db)
+    assert [(x["id"], x["gb"], x["artikl"], x["tip"], x["iznos"]) for x in bn["ceka"]] == [(i.id, "79", "Akumulator", "dijelovi", 100)]
+    assert bn["poslano"] == [] and bn["os_gb"] is None           # vozila 400 ovdje nema
+    # čim GB dobije otvoren nalog, razduženje opet ide na nalog
+    n2 = Nalog(broj="RN-2", vozilo_id=n.vozilo_id, naslov="Novi", kreirao_id=k.id)
+    db.add(n2); db.commit()
+    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="79", kolicina=1, tip="osnovno"), korisnik=k, db=db)
+    i2 = db.query(Izdatnica).order_by(Izdatnica.id.desc()).first()
+    assert (i2.nalog_id, i2.tip) == (n2.id, "osnovno")
+    with pytest.raises(HTTPException):                           # nepoznat GB i dalje je greška
+        dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="555", kolicina=1), korisnik=k, db=db)
+    with pytest.raises(HTTPException):
+        dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="79", kolicina=1, tip="nesto"), korisnik=k, db=db)
+
+
+def test_primke_koje_se_vode_zasebno_uvijek_bez_naloga(monkeypatch):
+    """Stavke s primki osobe iz BEZ_PRIMKI_KORISNIKA idu bez naloga i kad GB ima otvoren nalog —
+    tko god kliknuo Razduži. Osnovno sredstvo bez upisanog GB-a → zadani GB radione."""
+    from fastapi import HTTPException
+    from app import cijene, izdatnice_auto as ia
+    from app.routers.primke import dodaj_razduzenje
+    from app.schemas import RazduzenjeIn
+    db = _db()
+    k, n, p = _osnova(db)                                        # otvoren nalog za GB 79
+    laura = Korisnik(ime="Laura", korisnicko_ime="laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(laura); db.commit()
+    p.kreirao_id = laura.id
+    db.commit(); db.refresh(p)
+    monkeypatch.setattr(cijene, "BEZ_PRIMKI_KORISNIKA", {"laura"})
+    assert p.izuzeta
+    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="79", kolicina=2), korisnik=k, db=db)   # klikne skladištar
+    i = db.query(Izdatnica).one()
+    assert (i.nalog_id, i.vozilo_gb, i.kreirao_id) == (None, "79", k.id)
+    assert ia.predvideni_dijelovi(db, n)[0]["artikl"] == "Filter"     # Akumulator za 79 je razdužen
+    # osnovno sredstvo bez GB-a: dok vozila 400 nema → traži GB; kad postoji → ide na 400
+    with pytest.raises(HTTPException):
+        dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="", kolicina=1, tip="osnovno"), korisnik=laura, db=db)
+    db.add(Vozilo(gb="400")); db.commit()
+    assert ia.os_gb(db) == "400"
+    dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="", kolicina=1, tip="osnovno"), korisnik=laura, db=db)
+    i2 = db.query(Izdatnica).order_by(Izdatnica.id.desc()).first()
+    assert (i2.nalog_id, i2.vozilo_gb, i2.tip) == (None, "400", "osnovno")
+    with pytest.raises(HTTPException):                           # obični dio bez GB-a ne prolazi
+        dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="", kolicina=1), korisnik=laura, db=db)
+
+
+def test_bez_naloga_uredi_vrati_i_posalji(monkeypatch):
+    from fastapi import HTTPException
+    from app import aross, izdatnice_auto as ia
+    from app.routers import integracije
+    from app.routers import primke as P
+    from app.schemas import IzdatnicaBezNalogaIn, IzdatniceSlanjeIn, RazduzenjeIn
+    db = _db()
+    k, n, p = _osnova(db)
+    n.status = StatusNaloga.zatvoren
+    db.add_all([Vozilo(gb="174"), Vozilo(gb="400")]); db.commit()
+    for idx, gb, kol in ((0, "79", 1), (0, "174", 2), (2, "79", 3), (1, "79", 1)):   # (1 = Filter bez šifre)
+        P.dodaj_razduzenje(p.id, idx, RazduzenjeIn(gb=gb, kolicina=kol), korisnik=k, db=db)
+    a79, a174, ulje, filt = db.query(Izdatnica).order_by(Izdatnica.id).all()
+    assert all(i.nalog_id is None for i in (a79, a174, ulje, filt))
+
+    # tip i GB se mijenjaju dok nije poslano; GB mora postojati
+    r = P.izdatnica_bez_naloga_uredi(ulje.id, IzdatnicaBezNalogaIn(tip="osnovno", gb="400"), _=k, db=db)
+    assert (r["tip"], r["gb"]) == ("osnovno", "400")
+    db.refresh(p)
+    assert p.stavke[2]["razduzenja"][0]["gb"] == "400"
+    with pytest.raises(HTTPException):
+        P.izdatnica_bez_naloga_uredi(ulje.id, IzdatnicaBezNalogaIn(gb="999"), _=k, db=db)
+    with pytest.raises(HTTPException):
+        P.izdatnica_bez_naloga_uredi(ulje.id, IzdatnicaBezNalogaIn(tip="x"), _=k, db=db)
+
+    # „Vrati" briše izdatnicu i razduženje — dio opet čeka
+    P.izdatnica_bez_naloga_vrati(a174.id, _=k, db=db)
+    db.refresh(p)
+    assert [x["gb"] for x in p.stavke[0]["razduzenja"]] == ["79"] and db.get(Izdatnica, a174.id) is None
+
+    # slanje: bez Aprossa ne ide; ništa označeno ne ide
+    monkeypatch.setattr(aross, "konfigurirano", lambda db=None: False)
+    with pytest.raises(HTTPException):
+        P.izdatnice_bez_naloga_posalji(IzdatniceSlanjeIn(ids=[a79.id]), _=k, db=db)
+    monkeypatch.setattr(aross, "konfigurirano", lambda db=None: True)
+    with pytest.raises(HTTPException):
+        P.izdatnice_bez_naloga_posalji(IzdatniceSlanjeIn(ids=[]), _=k, db=db)
+
+    poslano = []
+    monkeypatch.setattr(integracije, "_mjesta_troska", lambda db, osvjezi=False: [{"sifra": 79}, {"sifra": 400}])
+    monkeypatch.setattr(ia, "_skladiste_roba", lambda db: 2)
+
+    def _kreiraj(broj, datum, skl, mt, stavke, napomena, db=None):
+        poslano.append({"broj": broj, "datum": datum, "mt": mt, "stavke": stavke, "napomena": napomena})
+        return [{"erpBrojIzdatnice": 900 + len(poslano)}]
+    monkeypatch.setattr(aross, "kreiraj_izdatnicu", _kreiraj)
+    a79.kreiran = datetime(2026, 12, 16, 23, 30, tzinfo=timezone.utc)      # 17.12. po Zagrebu
+    db.commit()
+    # označene: Akumulator (79), Ulje (400, osnovno), Filter bez šifre; n.id nije izdatnica bez naloga
+    rez = P.izdatnice_bez_naloga_posalji(IzdatniceSlanjeIn(ids=[a79.id, ulje.id, filt.id, 99999]), _=k, db=db)
+    assert [(x["gb"], x["tip"], x["apross_broj"], x["stavki"]) for x in rez["poslano"]] == [
+        ("79", "dijelovi", 901, 1), ("400", "osnovno", 902, 1)]
+    assert rez["poslano"][0]["datum"] == "2026-12-17" and poslano[0]["datum"] == "2026-12-17"   # dan razduživanja
+    assert (poslano[0]["mt"], poslano[0]["stavke"]) == (79, [{"sifraArtikla": 123, "kolicina": 1}])
+    assert poslano[1]["mt"] == 400 and poslano[1]["napomena"].startswith("Osnovno sredstvo · Bez radnog naloga")
+    assert len(rez["greske"]) == 1 and "šifru" in rez["greske"][0]["greska"]
+    for i in (a79, ulje, filt):
+        db.refresh(i)
+    assert (a79.apross_broj, ulje.apross_broj, filt.apross_broj) == (901, 902, None) and "šifru" in filt.apross_greska
+    bn = P.izdatnice_bez_naloga(_=k, db=db)
+    assert [x["id"] for x in bn["ceka"]] == [filt.id] and {x["apross_broj"] for x in bn["poslano"]} == {901, 902}
+    assert bn["os_gb"] == "400"
+    # poslano se više ne može mijenjati ni vratiti, ni poslati drugi put
+    with pytest.raises(HTTPException):
+        P.izdatnica_bez_naloga_uredi(a79.id, IzdatnicaBezNalogaIn(tip="osnovno"), _=k, db=db)
+    with pytest.raises(HTTPException):
+        P.izdatnica_bez_naloga_vrati(a79.id, _=k, db=db)
+    assert P.izdatnice_bez_naloga_posalji(IzdatniceSlanjeIn(ids=[a79.id]), _=k, db=db) == {"poslano": [], "greske": []}
+    assert len(poslano) == 2
+
+    # mjesto troška kojeg nema u Aprossu → greška ostaje na stavci, stavka i dalje čeka
+    P.dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="174", kolicina=1), korisnik=k, db=db)
+    nova = db.query(Izdatnica).order_by(Izdatnica.id.desc()).first()
+    rez = P.izdatnice_bez_naloga_posalji(IzdatniceSlanjeIn(ids=[nova.id]), _=k, db=db)
+    db.refresh(nova)
+    assert rez["poslano"] == [] and "mjesto troška" in nova.apross_greska and nova.apross_broj is None
+
+
+def test_sqlite_migracija_izdatnice_bez_naloga():
+    """Stara SQLite baza (nalog_id obavezan) se prepiše; podaci ostaju, a bez naloga se može upisati."""
+    from app.migrate import _sqlite_izdatnice_bez_naloga
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False})
+    Base.metadata.create_all(eng)
+    with eng.begin() as c:
+        for (ime,) in c.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='izdatnice' AND sql IS NOT NULL").fetchall():
+            c.exec_driver_sql(f'DROP INDEX "{ime}"')
+        c.exec_driver_sql("DROP TABLE izdatnice")
+        c.exec_driver_sql("CREATE TABLE izdatnice (id INTEGER PRIMARY KEY, nalog_id INTEGER NOT NULL, vozilo_gb VARCHAR(40) NOT NULL, "
+                          "artikl_naziv VARCHAR(200) NOT NULL, jmj VARCHAR(20), kolicina FLOAT, tip VARCHAR(20), kreirao_id INTEGER NOT NULL, "
+                          "kreiran DATETIME, stari_stupac TEXT)")
+        c.exec_driver_sql("CREATE INDEX ix_izdatnice_nalog_id ON izdatnice (nalog_id)")
+        c.exec_driver_sql("INSERT INTO izdatnice (id, nalog_id, vozilo_gb, artikl_naziv, jmj, kolicina, tip, kreirao_id, kreiran) "
+                          "VALUES (7, 3, '79', 'Stari dio', 'kom', 2, 'dijelovi', 1, '2026-12-01 10:00:00.000000')")
+    _sqlite_izdatnice_bez_naloga(eng)
+    _sqlite_izdatnice_bez_naloga(eng)          # drugi put ne radi ništa
+    db = sessionmaker(bind=eng, autoflush=False)()
+    stari = db.query(Izdatnica).one()
+    assert (stari.id, stari.nalog_id, stari.vozilo_gb, stari.artikl_naziv, stari.kolicina) == (7, 3, "79", "Stari dio", 2)
+    db.add(Izdatnica(nalog_id=None, vozilo_gb="79", artikl_naziv="Bez naloga", kolicina=1, kreirao_id=1))
+    db.commit()
+    assert db.query(Izdatnica).count() == 2

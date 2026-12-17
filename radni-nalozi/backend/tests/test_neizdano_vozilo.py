@@ -199,6 +199,8 @@ def test_sinkronizacija_sprema_kandidate_kad_je_pogadjanje_ukljuceno(monkeypatch
 
 def test_odabir_kandidata_razduzuje_na_tocno_taj_nalog_a_ne_na_najnoviji_otvoreni():
     db, k, stari, novi, p = _scena()
+    stari.status = StatusNaloga.gotov          # odabrani nalog još nije zatvoren
+    db.commit()
     ZP.sinkroniziraj(db)
     pr = db.query(NeizdanoPrijedlog).one()
     ZP.ispravi(pr.id, ZP.IspravakIn(vrsta="nalog", gb="438", nalog_id=stari.id), k, db)
@@ -206,6 +208,18 @@ def test_odabir_kandidata_razduzuje_na_tocno_taj_nalog_a_ne_na_najnoviji_otvoren
     assert izd.nalog_id == stari.id and izd.kolicina == 1 and izd.primka_id == p.id
     db.refresh(pr)
     assert pr.stanje == "ispravljeno" and pr.odluka_vrsta == "nalog" and pr.provjera == "provjereno"
+
+
+def test_odabrani_nalog_je_zatvoren_pa_dio_ide_bez_naloga_a_ne_na_drugi_nalog():
+    """Toni 17.12.2026.: nema razduživanja na zatvoreni nalog — izdatnica samo uz GB (čeka slanje)."""
+    db, k, stari, novi, p = _scena()
+    ZP.sinkroniziraj(db)
+    pr = db.query(NeizdanoPrijedlog).one()
+    ZP.ispravi(pr.id, ZP.IspravakIn(vrsta="nalog", gb="438", nalog_id=stari.id), k, db)
+    izd = db.query(Izdatnica).one()
+    assert izd.nalog_id is None and izd.vozilo_gb == "438" and izd.kolicina == 1 and izd.primka_id == p.id
+    db.refresh(pr)
+    assert pr.provjera == "provjereno" and "bez naloga" in pr.provjera_hr
 
 
 def test_nalog_id_drugog_vozila_se_ignorira_i_ostaje_nalog_tog_gb():

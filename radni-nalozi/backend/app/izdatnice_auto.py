@@ -6,10 +6,16 @@
    Mehaničar ništa ne potvrđuje.
 3. Kad se nalog zatvori (gotov/zatvoren), neposlane stavke idu SAME u Apross kao
    jedna izdatnica na mjesto troška = GB. Skladištar dobije obavijest samo za grešku.
+4. IZDATNICA BEZ NALOGA (Toni 17.12.2026.): „Razduži" nikad ne ide na ZATVORENI nalog. Kad GB
+   nema otvoren nalog — i UVIJEK za stavke s primki osoba iz `cijene.BEZ_PRIMKI_KORISNIKA`
+   (primke koje se vode zasebno) — nastaje izdatnica vezana samo uz GB (`nalog_id` prazan).
+   Ona u Apross NE ide sama: skladištar je označi na Skladište → Izdatnice → „Bez naloga" i
+   pošalje (`posalji_bez_naloga`); datum dokumenta = dan razduživanja.
 """
 import asyncio
 import copy
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -28,6 +34,9 @@ _ZAGREB = ZoneInfo("Europe/Zagreb")
 
 # Tip izdatnice → naziv koji ide u Apross (Toni 03.12.2026.)
 TIPOVI = {"dijelovi": "Utrošeni rezervni dijelovi", "osnovno": "Osnovno sredstvo"}
+# Osnovno sredstvo koje nije za vozilo (npr. dizalica) ide po zadanom na mjesto troška radione
+# (Toni 17.12.2026.: GB 400 „Radiona"); može se promijeniti prije slanja.
+OS_GB = os.getenv("IZDATNICA_OS_GB", "400").strip()
 
 
 def tip_izd(i) -> str:
@@ -159,8 +168,29 @@ def ugradi(db, nalog: Nalog, primka_id: int, idx: int, kolicina: float | None,
     return i
 
 
-def nalog_za_gb(db, gb: str) -> Nalog | None:
-    """Nalog na koji ide dio za taj GB: najnoviji koji nije „zatvoren", inače najnoviji."""
+def poznati_gb(db, gb: str) -> str | None:
+    """GB kako je zapisan kod nas (vozilo s nalogom ili matični registar); None = takvog vozila nema."""
+    from .models import RegistarVozila, Vozilo
+    kljuc = gb_kljuc(gb)
+    if not kljuc:
+        return None
+    for (g,) in db.query(Vozilo.gb).all():
+        if gb_kljuc(g) == kljuc:
+            return g
+    for (g,) in db.query(RegistarVozila.gb).all():
+        if gb_kljuc(g) == kljuc:
+            return g
+    return None
+
+
+def os_gb(db) -> str | None:
+    """Zadani GB za osnovno sredstvo — samo ako takvo vozilo/mjesto kod nas postoji."""
+    return poznati_gb(db, OS_GB) if OS_GB else None
+
+
+def nalog_za_gb(db, gb: str, samo_otvoren: bool = False) -> Nalog | None:
+    """Nalog na koji ide dio za taj GB: najnoviji koji nije „zatvoren", inače najnoviji.
+    `samo_otvoren`: zatvoreni se ne uzima (razduživanje — Toni 17.12.2026.)."""
     from .models import Vozilo
     kljuc = gb_kljuc(gb)
     vozila = [v.id for v in db.query(Vozilo).all() if gb_kljuc(v.gb) == kljuc]
@@ -169,35 +199,49 @@ def nalog_za_gb(db, gb: str) -> Nalog | None:
     red = (db.query(Nalog).filter(Nalog.vozilo_id.in_(vozila))
            .order_by(Nalog.kreiran.desc(), Nalog.id.desc()).all())
     otvoreni = [n for n in red if n.status != StatusNaloga.zatvoren]
-    return (otvoreni or red or [None])[0]
+    return (otvoreni or ([] if samo_otvoren else red) or [None])[0]
 
 
 def razduzi_na_nalog(db, p: Primka, idx: int, gb: str, kol: float, korisnik: Korisnik,
-                     nalog_id: int | None = None) -> Izdatnica:
-    """„Razduži" s pregleda skladišta: dio na vozilo GB → izdatnica na nalogu tog GB-a
-    + razduženje na primki (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište).
-    `nalog_id`: točno taj nalog (prijedlog „na koje je vozilo otišlo", 15.12.2026.) — mora biti nalog tog GB-a."""
-    nalog = nalog_za_gb(db, gb)
-    if nalog_id:
-        zadan = db.get(Nalog, nalog_id)
+                     nalog_id: int | None = None, tip: str | None = None) -> Izdatnica:
+    """„Razduži" s pregleda skladišta: dio na vozilo GB → izdatnica + razduženje na primki
+    (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište).
+    Izdatnica ide na OTVORENI nalog tog GB-a; nema li ga (ili je primka od osobe čije se primke
+    vode zasebno) → izdatnica BEZ NALOGA, samo uz GB (čeka ručno slanje). Nikad na zatvoreni nalog.
+    `nalog_id`: točno taj nalog tog GB-a (prijedlog „na koje je vozilo otišlo", 15.12.2026.);
+    ako je taj nalog već zatvoren, dio NE ide na neki drugi nalog nego bez naloga na taj GB.
+    `tip`: dijelovi | osnovno."""
+    tip = tip if tip in TIPOVI else "dijelovi"
+    nalog = None
+    if not p.izuzeta:
+        zadan = db.get(Nalog, nalog_id) if nalog_id else None
         if zadan is not None and zadan.vozilo and gb_kljuc(zadan.vozilo.gb) == gb_kljuc(gb):
-            nalog = zadan
-    if nalog is None:
-        raise ValueError(f"GB {gb} nema radni nalog — otvori nalog pa razduži (dio mora ići u Apross).")
+            nalog = zadan if zadan.status != StatusNaloga.zatvoren else None
+        else:
+            nalog = nalog_za_gb(db, gb, samo_otvoren=True)
+    if nalog is not None:
+        gb_n = (nalog.vozilo.gb if nalog.vozilo else gb) or gb
+    else:
+        gb_n = poznati_gb(db, gb)
+        if gb_n is None:
+            raise ValueError(f"GB nije u registru vozila: {gb}")
     stavke = copy.deepcopy(list(p.stavke or []))
     s = stavke[idx]
     za = [z for z in (s.get("za") or []) if isinstance(z, dict)]
     u_rasporedu = any(not z.get("skladiste") and gb_kljuc(z.get("gb")) == gb_kljuc(gb) for z in za)
     sa_skladista = (not u_rasporedu) and any(z.get("skladiste") for z in za)
-    gb_n = (nalog.vozilo.gb if nalog.vozilo else gb) or gb
-    i = Izdatnica(nalog_id=nalog.id, vozilo_gb=gb_n,
+    i = Izdatnica(nalog_id=(nalog.id if nalog is not None else None), vozilo_gb=gb_n,
                   artikl_sifra=(int(s["sifra"]) if s.get("sifra") else None),
                   artikl_naziv=str(s.get("artikl") or "")[:200] or "dio",
                   jmj=(s.get("jedinica") or "kom")[:20], kolicina=kol, cijena=s.get("cijena"),
-                  kreirao_id=korisnik.id, primka_id=p.id, primka_idx=idx)
+                  kreirao_id=korisnik.id, primka_id=p.id, primka_idx=idx, tip=tip)
     db.add(i)
     db.flush()
-    zapis = {"gb": gb_n, "kolicina": kol, "nalog_id": nalog.id, "izdatnica_id": i.id}
+    zapis = {"gb": gb_n, "kolicina": kol, "izdatnica_id": i.id}
+    if nalog is not None:
+        zapis["nalog_id"] = nalog.id
+    else:
+        zapis["bez_naloga"] = True
     if sa_skladista:
         zapis["sa_skladista"] = True
     stavke[idx] = {**s, "razduzenja": list(s.get("razduzenja") or []) + [zapis]}
@@ -315,6 +359,67 @@ def posalji_nalog(db, nalog: Nalog) -> int | None:
     return zadnji
 
 
+def dan_izdatnice(i: Izdatnica):
+    """Dan razduživanja po našem vremenu (datum dokumenta izdatnice bez naloga)."""
+    k = i.kreiran or datetime.now(timezone.utc)
+    if k.tzinfo is None:             # SQLite vraća bez zone — u bazi je UTC
+        k = k.replace(tzinfo=timezone.utc)
+    return k.astimezone(_ZAGREB).date()
+
+
+def posalji_bez_naloga(db, ids: list[int]) -> dict:
+    """Označene izdatnice bez naloga → Apross: jedna izdatnica po (GB, dan razduživanja, tip).
+    Vraća {"poslano": [{gb, tip, datum, apross_broj, stavki}], "greske": [{gb, greska}]};
+    greška ostaje zapisana na stavkama (`apross_greska`), stavke i dalje čekaju."""
+    from .routers.integracije import _mjesta_troska, _mjesto_po_gb
+    red = (db.query(Izdatnica)
+           .filter(Izdatnica.id.in_(ids or [-1]), Izdatnica.nalog_id.is_(None), Izdatnica.apross_broj.is_(None))
+           .order_by(Izdatnica.id).all())
+    poslano, greske = [], []
+
+    def greska(stavke, tekst):
+        for i in stavke:
+            i.apross_greska = tekst
+        greske.append({"gb": stavke[0].vozilo_gb, "greska": tekst, "stavki": len(stavke)})
+
+    grupe: dict[tuple, list[Izdatnica]] = {}
+    for i in red:
+        if not i.artikl_sifra:
+            greska([i], "čeka šifru — primka još nije poslana u Apross" if i.primka_id
+                   else "stavka nema Apross šifru artikla")
+            continue
+        grupe.setdefault((gb_kljuc(i.vozilo_gb), dan_izdatnice(i), tip_izd(i)), []).append(i)
+    mjesta = None
+    for (_, dan, tip), grupa in grupe.items():
+        gb = grupa[0].vozilo_gb
+        try:
+            if mjesta is None:
+                mjesta = _mjesta_troska(db)
+            mt = _mjesto_po_gb(gb, mjesta)
+            if not mt:
+                raise aross.ArossGreska("mjesto troška (GB) nije pronađeno u Aprossu")
+            rez = aross.kreiraj_izdatnicu(
+                f"B{grupa[0].id}", dan.isoformat(), _skladiste_roba(db), int(mt.get("sifra")),
+                [{"sifraArtikla": i.artikl_sifra, "kolicina": i.kolicina} for i in grupa],
+                napomena_izdatnice(tip, f"Bez radnog naloga, GB {gb}"), db=db)
+            erp = rez[0].get("erpBrojIzdatnice") if isinstance(rez, list) and rez and isinstance(rez[0], dict) else None
+            if erp is None:
+                raise aross.ArossGreska(f"Apross nije vratio broj izdatnice: {str(rez)[:150]}")
+        except Exception as e:  # noqa: BLE001
+            greska(grupa, str(e)[:250])
+            db.commit()
+            log.warning("Izdatnica bez naloga (GB %s) nije poslana: %s", gb, e)
+            continue
+        for i in grupa:
+            i.apross_broj = int(erp)
+            i.apross_greska = None
+        db.commit()
+        poslano.append({"gb": gb, "tip": tip, "datum": dan.isoformat(), "apross_broj": int(erp), "stavki": len(grupa)})
+        log.info("Izdatnica bez naloga (GB %s, %s) poslana u Apross: #%s (%d stavki)", gb, tip, erp, len(grupa))
+    db.commit()
+    return {"poslano": poslano, "greske": greske}
+
+
 def napomena_izdatnice(tip: str, tekst: str) -> str:
     """Tip izdatnice ide na početak napomene u Aprossu („Osnovno sredstvo · Radni nalog …")."""
     return f"{TIPOVI.get(tip, TIPOVI['dijelovi'])} · {tekst}"
@@ -326,8 +431,9 @@ def obradi() -> int:
         if not aross.konfigurirano(db):
             return 0
         granica = datetime.now(timezone.utc) - _ODGODA
+        # Izdatnice bez naloga ne idu same — šalje ih skladištar (posalji_bez_naloga).
         ids = {nid for (nid,) in db.query(Izdatnica.nalog_id)
-               .filter(Izdatnica.apross_broj.is_(None)).all()}
+               .filter(Izdatnica.apross_broj.is_(None), Izdatnica.nalog_id.isnot(None)).all()}
         poslano = 0
         for nid in ids:
             n = db.get(Nalog, nid)

@@ -178,6 +178,34 @@ def migrate(engine: Engine) -> None:
         # Narudžba dijela za skladište nema radni nalog (brza narudžba, 07.12.2026.).
         with engine.begin() as conn:
             conn.exec_driver_sql("ALTER TABLE narudzbe_dijelovi ALTER COLUMN nalog_id DROP NOT NULL")
+            # Izdatnica bez naloga — vezana samo uz GB (Toni 17.12.2026.).
+            conn.exec_driver_sql("ALTER TABLE izdatnice ALTER COLUMN nalog_id DROP NOT NULL")
+    elif dialect == "sqlite":
+        _sqlite_izdatnice_bez_naloga(engine)
+
+
+def _sqlite_izdatnice_bez_naloga(engine: Engine) -> None:
+    """SQLite (lokalno / demo) ne zna „ALTER COLUMN … DROP NOT NULL": ako je `izdatnice.nalog_id`
+    još obavezan, tablica se prepiše u novu po modelu. Na `izdatnice` ne pokazuje nijedan strani
+    ključ, pa je preimenovanje sigurno. Idempotentno."""
+    from .models import Izdatnica
+
+    with engine.begin() as conn:
+        info = conn.exec_driver_sql("PRAGMA table_info(izdatnice)").fetchall()
+        if not any(r[1] == "nalog_id" and r[3] for r in info):
+            return
+        stari = [r[1] for r in info]
+        for (ime,) in conn.exec_driver_sql(
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'izdatnice' "
+                "AND sql IS NOT NULL").fetchall():
+            conn.exec_driver_sql(f'DROP INDEX "{ime}"')
+        conn.exec_driver_sql("ALTER TABLE izdatnice RENAME TO izdatnice_stara")
+        Izdatnica.__table__.create(conn)
+        novi = {c.name for c in Izdatnica.__table__.columns}
+        zajednicki = ", ".join(c for c in stari if c in novi)
+        conn.exec_driver_sql(f"INSERT INTO izdatnice ({zajednicki}) SELECT {zajednicki} FROM izdatnice_stara")
+        conn.exec_driver_sql("DROP TABLE izdatnice_stara")
+        log.info("Migracija: izdatnice.nalog_id više nije obavezan (SQLite, tablica prepisana)")
 
 
 def _dodaj_enum_vrijednosti(engine: Engine) -> None:

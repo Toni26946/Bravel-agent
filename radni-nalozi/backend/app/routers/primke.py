@@ -1,4 +1,5 @@
 """Primke robe — skladištar fotografira otpremnicu dobavljača (1+ stranica), AI izvuče stavke."""
+import copy
 import os
 import threading
 import time
@@ -15,6 +16,8 @@ from ..config import settings
 from ..database import get_db
 from ..models import Izdatnica, Korisnik, Primka, Uloga
 from ..schemas import (
+    IzdatnicaBezNalogaIn,
+    IzdatniceSlanjeIn,
     KorisnikOut,
     OtpremnicaProcitana,
     OtpremnicaZahtjev,
@@ -401,7 +404,9 @@ def izdatnice_sve(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db
     """Sve izdatnice (utrošeni dijelovi na nalozima) skupno, po nalogu — za karticu
     Skladište → Izdatnice. Najnovije prvo."""
     from ..models import Nalog
-    red = db.query(Izdatnica).order_by(Izdatnica.kreiran.desc(), Izdatnica.id.desc()).all()
+    # Izdatnice bez naloga imaju svoj popis (/izdatnice-bez-naloga).
+    red = (db.query(Izdatnica).filter(Izdatnica.nalog_id.isnot(None))
+           .order_by(Izdatnica.kreiran.desc(), Izdatnica.id.desc()).all())
     nalozi = {n.id: n for n in db.query(Nalog).filter(Nalog.id.in_({i.nalog_id for i in red})).all()} if red else {}
     po_nalogu: dict[int, dict] = {}
     for i in red:
@@ -430,6 +435,103 @@ def izdatnice_sve(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db
             "kreiran": i.kreiran.isoformat() if i.kreiran else None,
         })
     return list(po_nalogu.values())
+
+
+# --- Izdatnice BEZ NALOGA (Toni 17.12.2026.) — vezane samo uz GB; skladištar ih označi i pošalje ---
+def _bez_naloga_out(i: Izdatnica, primke: dict) -> dict:
+    from ..izdatnice_auto import dan_izdatnice, tip_izd
+    p = primke.get(i.primka_id)
+    return {
+        "id": i.id, "gb": i.vozilo_gb, "artikl": i.artikl_naziv, "sifra": i.artikl_sifra,
+        "kolicina": i.kolicina, "jmj": i.jmj, "cijena": i.cijena,
+        "iznos": round((i.kolicina or 0) * i.cijena, 2) if i.cijena is not None else None,
+        "tip": tip_izd(i), "primka_id": i.primka_id,
+        "broj_otpremnice": (p.broj_otpremnice if p else None), "dobavljac": (p.dobavljac if p else None),
+        "kreirao": (i.kreirao.ime if i.kreirao else None),
+        "kreiran": i.kreiran.isoformat() if i.kreiran else None, "datum": dan_izdatnice(i).isoformat(),
+        "apross_broj": i.apross_broj, "apross_greska": i.apross_greska,
+    }
+
+
+def _bez_naloga(db: Session, izd_id: int) -> Izdatnica:
+    i = db.get(Izdatnica, izd_id)
+    if not i or i.nalog_id is not None:
+        raise HTTPException(status_code=404, detail="Izdatnica ne postoji")
+    return i
+
+
+@router.get("/izdatnice-bez-naloga")
+def izdatnice_bez_naloga(_: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Izdatnice koje nisu vezane uz radni nalog: `ceka` (još nisu u Aprossu — označe se i pošalju)
+    i zadnjih 200 poslanih. `os_gb` = zadani GB za osnovno sredstvo (ako takvo vozilo postoji)."""
+    from .. import aross
+    from ..izdatnice_auto import os_gb
+    red = (db.query(Izdatnica).filter(Izdatnica.nalog_id.is_(None))
+           .order_by(Izdatnica.kreiran.desc(), Izdatnica.id.desc()).all())
+    ids = {i.primka_id for i in red if i.primka_id}
+    primke = {p.id: p for p in db.query(Primka).filter(Primka.id.in_(ids)).all()} if ids else {}
+    return {
+        "os_gb": os_gb(db), "apross": bool(aross.konfigurirano(db)),
+        "ceka": [_bez_naloga_out(i, primke) for i in red if not i.apross_broj],
+        "poslano": [_bez_naloga_out(i, primke) for i in red if i.apross_broj][:200],
+    }
+
+
+@router.post("/izdatnice-bez-naloga/posalji")
+def izdatnice_bez_naloga_posalji(podaci: IzdatniceSlanjeIn, _: Korisnik = Depends(skladiste),
+                                 db: Session = Depends(get_db)):
+    """Označene izdatnice bez naloga → Apross (po vozilu, danu razduživanja i tipu)."""
+    from .. import aross
+    from ..izdatnice_auto import posalji_bez_naloga
+    if not podaci.ids:
+        raise HTTPException(status_code=400, detail="Označi barem jednu stavku.")
+    if not aross.konfigurirano(db):
+        raise HTTPException(status_code=400, detail="Apross nije povezan — izdatnice se ne mogu poslati.")
+    return posalji_bez_naloga(db, podaci.ids)
+
+
+@router.patch("/izdatnice-bez-naloga/{izd_id}")
+def izdatnica_bez_naloga_uredi(izd_id: int, podaci: IzdatnicaBezNalogaIn, _: Korisnik = Depends(skladiste),
+                               db: Session = Depends(get_db)):
+    """Tip (dijelovi / osnovno sredstvo) i GB izdatnice bez naloga — dok nije u Aprossu."""
+    from ..izdatnice_auto import TIPOVI, poznati_gb
+    i = _bez_naloga(db, izd_id)
+    if i.apross_broj:
+        raise HTTPException(status_code=409, detail="Već poslano u Apross — ne može se mijenjati.")
+    if podaci.tip is not None:
+        if podaci.tip not in TIPOVI:
+            raise HTTPException(status_code=400, detail="Nepoznat tip izdatnice.")
+        i.tip = podaci.tip
+    if podaci.gb is not None:
+        gb = poznati_gb(db, podaci.gb.strip())
+        if gb is None:
+            raise HTTPException(status_code=400, detail="GB nije u registru vozila: " + podaci.gb.strip())
+        i.vozilo_gb = gb
+        p = db.get(Primka, i.primka_id) if i.primka_id else None
+        if p is not None:       # i razduženje na primki pokazuje novi GB
+            stavke = copy.deepcopy(list(p.stavke or []))
+            for s in stavke:
+                for r in (s.get("razduzenja") or []) if isinstance(s, dict) else []:
+                    if isinstance(r, dict) and r.get("izdatnica_id") == i.id:
+                        r["gb"] = gb
+            p.stavke = stavke
+    i.apross_greska = None
+    db.commit()
+    db.refresh(i)
+    p = db.get(Primka, i.primka_id) if i.primka_id else None
+    return _bez_naloga_out(i, {p.id: p} if p else {})
+
+
+@router.delete("/izdatnice-bez-naloga/{izd_id}", status_code=204)
+def izdatnica_bez_naloga_vrati(izd_id: int, _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """„Vrati": izdatnica bez naloga se briše, a dio na primki opet čeka razduživanje."""
+    from ..izdatnice_auto import ukloni_razduzenje
+    i = _bez_naloga(db, izd_id)
+    if i.apross_broj:
+        raise HTTPException(status_code=409, detail="Već poslano u Apross — ne može se mijenjati.")
+    ukloni_razduzenje(db, i)
+    db.delete(i)
+    db.commit()
 
 
 @router.get("/dijelovi-po-vozilu")
@@ -771,9 +873,16 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
 @router.post("/{primka_id}/stavka/{idx}/razduzenje", response_model=PrimkaOut)
 def dodaj_razduzenje(primka_id: int, idx: int, podaci: RazduzenjeIn,
                      korisnik: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Dio je otišao na vozilo (GB) u nekoj količini → izdatnica na nalogu tog GB-a
-    (pa sama ide u Apross kad se nalog zatvori). Toni 02.12.2026.: bez rupe u lancu."""
+    """Dio je otišao na vozilo (GB) u nekoj količini → izdatnica na OTVORENOM nalogu tog GB-a
+    (pa sama ide u Apross kad se nalog zatvori). Toni 02.12.2026.: bez rupe u lancu.
+    Bez otvorenog naloga (i za primke koje se vode zasebno) → izdatnica bez naloga, čeka slanje
+    na Skladište → Izdatnice (Toni 17.12.2026.)."""
+    from ..izdatnice_auto import TIPOVI, os_gb
+    if podaci.tip is not None and podaci.tip not in TIPOVI:
+        raise HTTPException(status_code=400, detail="Nepoznat tip izdatnice.")
     gb = (podaci.gb or "").strip()
+    if not gb and podaci.tip == "osnovno":      # osnovno sredstvo koje nije za vozilo → radiona
+        gb = os_gb(db) or ""
     if not gb:
         raise HTTPException(status_code=400, detail="Upiši garažni broj (GB).")
     try:
@@ -788,7 +897,7 @@ def dodaj_razduzenje(primka_id: int, idx: int, podaci: RazduzenjeIn,
     _stavke_kopija(p, idx)   # provjera da stavka postoji (404)
     from ..izdatnice_auto import razduzi_na_nalog
     try:
-        razduzi_na_nalog(db, p, idx, gb, kol, korisnik)
+        razduzi_na_nalog(db, p, idx, gb, kol, korisnik, tip=podaci.tip)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     db.refresh(p)

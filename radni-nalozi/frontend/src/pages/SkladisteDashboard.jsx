@@ -56,7 +56,11 @@ export default function SkladisteDashboard() {
   const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
   const [unio, setUnio] = useState('')   // samo primke koje je unijela ta osoba (Toni 17.12.2026.)
   const [sort, setSort] = useState('dana')   // dana | naziv | iznos | preostalo | dobavljac
-  const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol} }
+  const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol, tip} }
+  // Izdatnica bez naloga (Toni 17.12.2026.): kad GB nema otvoren nalog (i za primke koje se vode
+  // zasebno) razduženje čeka slanje na Skladište → Izdatnice. osGb = zadani GB za osnovno sredstvo.
+  const [osGb, setOsGb] = useState('')
+  const [bezNaloga, setBezNaloga] = useState(null)   // { gb } — zadnje razduženje koje čeka slanje
   const [pridruzi, setPridruzi] = useState(null)   // { gb, ops:[...] } — prozorčić „Pridruži operaciji"
 
   const odaberiRazdoblje = (kljuc) => {
@@ -66,7 +70,10 @@ export default function SkladisteDashboard() {
   }
 
   const ucitaj = () => api.primke().then(setPrimke).catch((e) => setGreska(e.message))
-  useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
+  useEffect(() => {
+    ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {})
+    api.izdatniceBezNaloga().then((d) => setOsGb(d?.os_gb || '')).catch(() => {})
+  }, [])
 
   if (primke === null) return <Layout naslov={t('skl.dashNaslov')}><Spinner /></Layout>
 
@@ -118,13 +125,17 @@ export default function SkladisteDashboard() {
 
   const razduzi = async (x) => {
     const u = unos[kljuc(x)] || {}
-    const gb = (u.gb || '').trim() || x.prijedlogGb   // prazno → vozilo za koje je dio naručen (a još fali)
+    const tip = u.tip === 'osnovno' ? 'osnovno' : 'dijelovi'
+    // prazno → vozilo za koje je dio naručen (a još fali); osnovno sredstvo bez vozila → radiona
+    const gb = (u.gb || '').trim() || x.prijedlogGb || (tip === 'osnovno' ? osGb : '')
     const kol = parseFloat(String(u.kol || '').replace(',', '.'))
     if (!gb || !kol) { setGreska(t('skl.unesiGbKol')); return }
     setGreska('')
     try {
-      await api.dodajRazduzenje(x.pid, x.idx, { gb, kolicina: kol })
+      const p = await api.dodajRazduzenje(x.pid, x.idx, { gb, kolicina: kol, tip })
       setUnos((p) => ({ ...p, [kljuc(x)]: { gb: '', kol: '' } }))
+      const zadnje = (p?.stavke?.[x.idx]?.razduzenja || []).slice(-1)[0]
+      setBezNaloga(zadnje?.bez_naloga ? { gb: zadnje.gb } : null)
       ucitaj()
       // Dio je razdužen na GB — ima li taj GB operacija koje čekaju dijelove?
       try {
@@ -267,6 +278,13 @@ export default function SkladisteDashboard() {
         </div>
       )}
 
+      {bezNaloga && (
+        <div className="karta" style={{ padding: '8px 12px', margin: '8px 0 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#f4f8ff' }}>
+          <span style={{ flex: '1 1 220px', minWidth: 0 }}>📋 {t('SkladisteDashboard.bezNalogaInfo', { gb: bezNaloga.gb })}</span>
+          <Link className="btn sekund mali" to="/skladiste/izdatnice?bez=1">{t('SkladisteDashboard.bezNalogaOtvori')}</Link>
+        </div>
+      )}
+
       <p className="meta" style={{ marginTop: 8 }}>{t('skl.dijelova', { n: vidljivi.length })}</p>
 
       {vidljivi.length === 0 ? (
@@ -297,9 +315,15 @@ export default function SkladisteDashboard() {
             )}
             {!x.gotov && !x.os && (
               <>
-                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.prijedlogGb || t('skl.gb')} />
+                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)}
+                  placeholder={x.prijedlogGb || (u.tip === 'osnovno' && osGb) || t('skl.gb')} />
                 <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
                   onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.prijedlogKol ?? x.preostalo)} />
+                <select className={'sdr-tip' + (u.tip === 'osnovno' ? ' os' : '')} value={u.tip === 'osnovno' ? 'osnovno' : 'dijelovi'}
+                  title={t('SkladisteDashboard.tipTitle')} onChange={(e) => setU(x, 'tip', e.target.value)}>
+                  <option value="dijelovi">{t('SkladisteDashboard.tipDijelovi')}</option>
+                  <option value="osnovno">{t('SkladisteDashboard.tipOsnovno')}</option>
+                </select>
               </>
             )}
             {!x.os && (
@@ -331,6 +355,7 @@ export default function SkladisteDashboard() {
                 {x.razd.map((r, ri) => (
                   <span key={ri} className="sdr-chip">{r.sa_skladista ? '📦→' : ''}{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
                     {r.nalog_id ? <Link to={`/nalozi/${r.nalog_id}`} title={t('SkladisteDashboard.naNalogu')} style={{ marginLeft: 4 }}>📋</Link> : null}
+                    {r.bez_naloga ? <Link to="/skladiste/izdatnice?bez=1" title={t('SkladisteDashboard.bezNalogaChip')} style={{ marginLeft: 4 }}>📤</Link> : null}
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
                   </span>
                 ))}
