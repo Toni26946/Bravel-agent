@@ -211,7 +211,7 @@ export default function Nalozi() {
           {q.trim() ? t('sif.nemaRezultata', { q: q.trim() }) : t('nalozi.prazno')}
         </p></div>
       ) : (
-        prikazana.map((n) => (
+        <div className="nalozi-popis">{prikazana.map((n) => (
           <div
             key={n.id}
             className="karta klik"
@@ -246,7 +246,7 @@ export default function Nalozi() {
               </p>
             )}
           </div>
-        ))
+        ))}</div>
       )}
 
       {/* Potvrda brisanja */}
