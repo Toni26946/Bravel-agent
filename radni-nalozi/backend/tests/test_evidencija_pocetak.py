@@ -35,8 +35,8 @@ def klijent():
 
     app.dependency_overrides[get_db] = _db
     with S() as db:
-        akshay = Korisnik(ime="Akshay", korisnicko_ime="akshay", lozinka_hash="!", uloga=Uloga.skladistar)
-        ana = Korisnik(ime="Anamarija", korisnicko_ime="anamarija", lozinka_hash="!", uloga=Uloga.skladistar)
+        akshay = Korisnik(ime="Akshay", korisnicko_ime="akshay", lozinka_hash="!", uloga=Uloga.skladistar, u_evidenciji=True)
+        ana = Korisnik(ime="Anamarija", korisnicko_ime="anamarija", lozinka_hash="!", uloga=Uloga.skladistar, u_evidenciji=True)
         db.add_all([akshay, ana])
         db.commit()
         H = {"Authorization": "Bearer " + kreiraj_token(akshay)}
