@@ -22,6 +22,7 @@ export function medijUrl(putanja) {
 function upitEvArt(f = {}) {
   const p = new URLSearchParams()
   for (const k of ['status', 'gb', 'radnik', 'q', 'od', 'do']) if (f[k]) p.set(k, f[k])
+  if (f.bezPrimki === false) p.set('bez_primki', '0')   // zadano: bez primki izuzetih osoba
   const s = p.toString()
   return s ? `?${s}` : ''
 }
@@ -434,7 +435,7 @@ export const api = {
   neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
   // Skladište → Evidencija artikala (17.12.2026.): stavke na nalozima (rezervirano / izdano / zapelo)
   evidencijaArtikala: (f = {}) => zahtjev('/evidencija-artikala' + upitEvArt(f)),
-  evidencijaPoArtiklu: (q = '') => zahtjev(`/evidencija-artikala/po-artiklu?q=${encodeURIComponent(q)}`),
+  evidencijaPoArtiklu: (q = '', bezPrimki = true) => zahtjev(`/evidencija-artikala/po-artiklu?q=${encodeURIComponent(q)}${bezPrimki ? '' : '&bez_primki=0'}`),
   evidencijaRazduzi: (id) => zahtjev('/evidencija-artikala/razduzi', { method: 'POST', body: { izdatnica_id: id } }),
   preuzmiEvidencijuArtikalaExcel: async (f = {}) => {
     const headers = { 'X-Jezik': jezikAplikacije() }

@@ -65,6 +65,7 @@ export default function SkladisteEvidencijaArtikala() {
   const [q, setQ] = useState('')
   const [od, setOd] = useState('')
   const [doD, setDoD] = useState('')
+  const [bezPrimki, setBezPrimki] = useState(true)   // bez primki izuzetih osoba (Toni 17.12.2026.) — zadano uključeno
   const [data, setData] = useState(null)
   const [artikli, setArtikli] = useState(null)
   const [samoUpoz, setSamoUpoz] = useState(false)
@@ -75,7 +76,7 @@ export default function SkladisteEvidencijaArtikala() {
   const [osvjezi, setOsvjezi] = useState(0)
   const zahtjevBr = useRef(0)
   const vidiNalog = korisnik?.uloga === 'voditelj' || korisnik?.uloga === 'poslovodja'
-  const filtri = { status, gb: gb.trim(), radnik, q: q.trim(), od, do: doD }
+  const filtri = { status, gb: gb.trim(), radnik, q: q.trim(), od, do: doD, bezPrimki }
 
   // Filtri idu na server (Excel izvozi točno isto) — s malom odgodom dok se tipka.
   useEffect(() => {
@@ -87,21 +88,21 @@ export default function SkladisteEvidencijaArtikala() {
         .catch((e) => { if (br === zahtjevBr.current) setGreska(e.message) })
     }, 250)
     return () => clearTimeout(tm)
-  }, [kartica, status, gb, radnik, q, od, doD, osvjezi])
+  }, [kartica, status, gb, radnik, q, od, doD, bezPrimki, osvjezi])
   useEffect(() => {
     if (kartica !== 'artikli') return undefined
     const br = ++zahtjevBr.current
     const tm = setTimeout(() => {
-      api.evidencijaPoArtiklu(q.trim())
+      api.evidencijaPoArtiklu(q.trim(), bezPrimki)
         .then((d) => { if (br === zahtjevBr.current) setArtikli(d) })
         .catch((e) => { if (br === zahtjevBr.current) setGreska(e.message) })
     }, 250)
     return () => clearTimeout(tm)
-  }, [kartica, q, osvjezi])
+  }, [kartica, q, bezPrimki, osvjezi])
 
   const excel = async () => {
     setGreska('')
-    try { spremiBlob(await api.preuzmiEvidencijuArtikalaExcel(kartica === 'stavke' ? filtri : { q: q.trim() }), 'evidencija-artikala.xlsx') } catch (e) { setGreska(e.message) }
+    try { spremiBlob(await api.preuzmiEvidencijuArtikalaExcel(kartica === 'stavke' ? filtri : { q: q.trim(), bezPrimki }), 'evidencija-artikala.xlsx') } catch (e) { setGreska(e.message) }
   }
   const razduzi = async (r) => {
     if (salje) return
@@ -130,6 +131,7 @@ export default function SkladisteEvidencijaArtikala() {
     ? <Link to={`/nalozi/${r.nalog_id}`} className="meta" style={{ fontSize: 11 }}>{r.nalog_broj}</Link>
     : <span className="meta" style={{ fontSize: 11 }}>{r.nalog_broj}</span>) : null)
 
+  const izuzeti = (kartica === 'stavke' ? data?.izuzeti : artikli?.izuzeti) || []
   const listaArt = (artikli?.artikli || []).filter((a) => !samoUpoz || a.upozorenje)
   const brUpoz = (artikli?.artikli || []).filter((a) => a.upozorenje).length
 
@@ -142,6 +144,12 @@ export default function SkladisteEvidencijaArtikala() {
         <Cip akt={kartica === 'stavke'} onClick={() => setKartica('stavke')}>{t('EvArt.karticaStavke')}</Cip>
         <Cip akt={kartica === 'artikli'} onClick={() => setKartica('artikli')}>{t('EvArt.karticaArtikli')}</Cip>
         <span style={{ flex: 1 }} />
+        {izuzeti.length > 0 && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 6, margin: 0, fontSize: 14, cursor: 'pointer' }}>
+            <input type="checkbox" checked={bezPrimki} onChange={(e) => setBezPrimki(e.target.checked)} style={{ width: 'auto', margin: 0 }} />
+            {t('EvArt.bezPrimki', { tko: izuzeti.join(', ') })}
+          </label>
+        )}
         <button className="btn mali" onClick={excel} style={{ background: '#047857', whiteSpace: 'nowrap' }}>⬇ {t('EvArt.excel')}</button>
       </div>
 

@@ -18,7 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import aross
 from app.database import Base
-from app.models import Izdatnica, Korisnik, Nalog, StatusNaloga, Uloga, Vozilo
+from app.models import Izdatnica, Korisnik, Nalog, Primka, StatusNaloga, Uloga, Vozilo
 from app.routers import evidencija_artikala as E
 from app.routers import integracije as INT
 
@@ -88,6 +88,36 @@ def test_statusi_redoslijed_i_ukupno():
     assert rez["ukupno"] == {"stavki": 6, "kolicina": 23, "vrijednost": 60 + 40 + 20 + 6 + 80 + 6}
     assert rez["brojevi"] == {"sve": 6, "rezervirano": 4, "izdano": 1, "zapelo": 1}
     assert rez["radnici"] == ["Akshay", "Marina"]
+
+
+def test_bez_primki_izuzete_osobe_je_zadano():
+    """Toni 17.12.2026.: Laurine primke se ne uzimaju u obzir — kvačica je po zadanom uključena,
+    isto u pregledu po artiklu i u Excelu; isključena kvačica ih vraća."""
+    db, ak, ma, (a, b, c, d, e, f) = _primjer()
+    laura = Korisnik(ime="Laura Kraljiček", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(laura)
+    db.commit()
+    pl = Primka(dobavljac="X", kreirao_id=laura.id, stavke=[])
+    pa = Primka(dobavljac="Y", kreirao_id=ak.id, stavke=[])
+    db.add_all([pl, pa])
+    db.commit()
+    assert pl.izuzeta is True and pa.izuzeta is False
+    n = _nalog(db, ak, "88", "RN-88")
+    s_laure = _izd(db, n, ak, "Lanac", 2, 10.0, sifra=900, primka_id=pl.id, primka_idx=0)
+    s_ak = _izd(db, n, ak, "Lanac", 1, 10.0, sifra=900, primka_id=pa.id, primka_idx=0)
+
+    zadano = E.pregled(db, sada=SADA)
+    ids = {x["id"] for x in zadano["redovi"]}
+    assert s_laure.id not in ids and s_ak.id in ids
+    assert zadano["izuzeti"] == ["Laura Kraljiček"] and zadano["izuzeto"] == 1
+    assert zadano["brojevi"]["sve"] == 7 and zadano["ukupno"]["stavki"] == 7
+
+    sve = E.pregled(db, sada=SADA, bez_primki=False)
+    assert s_laure.id in {x["id"] for x in sve["redovi"]} and sve["izuzeto"] == 0 and sve["brojevi"]["sve"] == 8
+
+    lanac = lambda red: next(x for x in E.po_artiklu(red, None) if x["sifra"] == 900)   # noqa: E731
+    assert lanac(E.bez_izuzetih(E.svi_redovi(db, SADA)))["rezervirano"] == 1
+    assert lanac(E.bez_izuzetih(E.svi_redovi(db, SADA), False))["rezervirano"] == 3
 
 
 def test_zatvoren_nalog_bez_slanja_je_zapelo():

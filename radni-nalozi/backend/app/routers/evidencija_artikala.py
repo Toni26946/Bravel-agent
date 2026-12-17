@@ -24,7 +24,7 @@ from .. import aross
 from ..auth import zahtijevaj_uloge
 from ..database import get_db
 from ..izdatnice_auto import _skladiste_roba, gb_kljuc, napomena_izdatnice, tip_izd
-from ..models import Izdatnica, Korisnik, Nalog, StatusNaloga, Uloga
+from ..models import Izdatnica, Korisnik, Nalog, Primka, StatusNaloga, Uloga
 
 router = APIRouter(prefix="/evidencija-artikala", tags=["evidencija-artikala"])
 skladiste = zahtijevaj_uloge(Uloga.skladistar, Uloga.voditelj, Uloga.poslovodja)
@@ -68,6 +68,18 @@ def status_stavke(i: Izdatnica, nalog: Nalog | None, sada: datetime) -> tuple[st
     return "rezervirano", None
 
 
+def izuzete_primke(db: Session) -> tuple[set[int], list[str]]:
+    """(id-evi primki, imena osoba) čije se primke ne uzimaju u obzir — isto pravilo kao u
+    usporedbi cijena (`cijene.BEZ_PRIMKI_KORISNIKA`; Toni 17.12.2026.: „nisi maknul Laurine
+    primke, ili stavi opciju da se maknu")."""
+    from ..cijene import _izostavljeni_korisnici
+    kor = _izostavljeni_korisnici(db)
+    if not kor:
+        return set(), []
+    imena = sorted({ime for (ime,) in db.query(Korisnik.ime).filter(Korisnik.id.in_(kor)).all() if ime}, key=_norm)
+    return {pid for (pid,) in db.query(Primka.id).filter(Primka.kreirao_id.in_(kor)).all()}, imena
+
+
 def _gb_red(gb: str):
     k = gb_kljuc(gb)
     return (0, int(k), "") if k.isdigit() else (1, 0, k)
@@ -77,6 +89,7 @@ def svi_redovi(db: Session, sada: datetime | None = None) -> list[dict]:
     """Sve stavke na nalozima, poredane po GB pa artiklu (kao u Aprossu)."""
     sada = sada or datetime.now(timezone.utc)
     izd = db.query(Izdatnica).all()
+    izuzete, _imena = izuzete_primke(db)
     nalozi = {n.id: n for n in db.query(Nalog).filter(Nalog.id.in_({i.nalog_id for i in izd})).all()} if izd else {}
     out = []
     for i in izd:
@@ -92,6 +105,7 @@ def svi_redovi(db: Session, sada: datetime | None = None) -> list[dict]:
             "vrijeme": kreiran.isoformat() if kreiran else None,
             "datum": kreiran.astimezone(_ZAGREB).date().isoformat() if kreiran else None,
             "vanjski": vanjski,
+            "primka_izuzeta": bool(i.primka_id and i.primka_id in izuzete),
             "kolicina": i.kolicina, "jmj": i.jmj, "cijena": i.cijena,
             "vrijednost": round((i.kolicina or 0) * i.cijena, 2) if i.cijena is not None else None,
             "status": status, "apross_broj": i.apross_broj, "razlog": razlog,
@@ -133,9 +147,15 @@ def _ukupno(redovi: list[dict]) -> dict:
             "vrijednost": round(sum(r["vrijednost"] or 0 for r in redovi), 2)}
 
 
+def bez_izuzetih(redovi: list[dict], bez_primki: bool = True) -> list[dict]:
+    return [r for r in redovi if not r["primka_izuzeta"]] if bez_primki else redovi
+
+
 def pregled(db: Session, status: str = "", gb: str = "", radnik: str = "", q: str = "",
-            od: date | None = None, do: date | None = None, sada: datetime | None = None) -> dict:
-    svi = svi_redovi(db, sada)
+            od: date | None = None, do: date | None = None, sada: datetime | None = None,
+            bez_primki: bool = True) -> dict:
+    sve = svi_redovi(db, sada)
+    svi = bez_izuzetih(sve, bez_primki)
     bez_statusa = filtriraj(svi, "", gb, radnik, q, od, do)
     redovi = [r for r in bez_statusa if not status or r["status"] == status]
     brojevi = {"sve": len(bez_statusa)}
@@ -143,6 +163,8 @@ def pregled(db: Session, status: str = "", gb: str = "", radnik: str = "", q: st
         brojevi[s] = sum(1 for r in bez_statusa if r["status"] == s)
     return {"redovi": redovi, "ukupno": _ukupno(redovi), "brojevi": brojevi,
             "radnici": sorted({r["radnik"] for r in svi if r["radnik"]}, key=_norm),
+            # kvačica „bez primki …": čije se primke izostavljaju i koliko je stavki time skriveno
+            "izuzeti": izuzete_primke(db)[1], "izuzeto": len(sve) - len(svi),
             "apross": aross.konfigurirano(db)}
 
 
@@ -201,18 +223,20 @@ def _provjeri_status(status: str) -> str:
 @router.get("")
 def evidencija(status: str = Query(default="", max_length=20), gb: str = Query(default="", max_length=40),
                radnik: str = Query(default="", max_length=120), q: str = Query(default="", max_length=100),
-               od: date | None = None, do: date | None = None,
+               od: date | None = None, do: date | None = None, bez_primki: bool = True,
                _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Stavke na nalozima s filtrima (status, GB, radnik, artikl, datum od–do) + red Ukupno."""
-    return pregled(db, _provjeri_status(status), gb, radnik, q, od, do)
+    return pregled(db, _provjeri_status(status), gb, radnik, q, od, do, bez_primki=bez_primki)
 
 
 @router.get("/po-artiklu")
-def evidencija_po_artiklu(q: str = Query(default="", max_length=100),
+def evidencija_po_artiklu(q: str = Query(default="", max_length=100), bez_primki: bool = True,
                           _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Po artiklu: stanje iz Aprossa, rezervirano na nalozima, raspoloživo."""
     stanje = _stanje_apross(db)
-    return {"artikli": po_artiklu(filtriraj(svi_redovi(db), q=q), stanje), "apross": stanje is not None}
+    redovi = bez_izuzetih(svi_redovi(db), bez_primki)
+    return {"artikli": po_artiklu(filtriraj(redovi, q=q), stanje), "apross": stanje is not None,
+            "izuzeti": izuzete_primke(db)[1]}
 
 
 class RazduziIn(BaseModel):
@@ -324,11 +348,11 @@ def izgradi_excel(redovi: list[dict], artikli: list[dict], jezik: str = "hr"):
 @router.get("/izvoz.xlsx")
 def izvoz(request: Request, status: str = Query(default="", max_length=20), gb: str = Query(default="", max_length=40),
           radnik: str = Query(default="", max_length=120), q: str = Query(default="", max_length=100),
-          od: date | None = None, do: date | None = None,
+          od: date | None = None, do: date | None = None, bez_primki: bool = True,
           _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Excel onoga što je na ekranu (isti filtri): list „Evidencija" + list „Po artiklu"."""
+    """Excel onoga što je na ekranu (isti filtri i kvačica): list „Evidencija" + list „Po artiklu"."""
     from .primke import _xlsx_odgovor
-    redovi = pregled(db, _provjeri_status(status), gb, radnik, q, od, do)["redovi"]
+    redovi = pregled(db, _provjeri_status(status), gb, radnik, q, od, do, bez_primki=bez_primki)["redovi"]
     artikli = po_artiklu(redovi, _stanje_apross(db))
     wb = izgradi_excel(redovi, artikli, request.headers.get("x-jezik") or "hr")
     return _xlsx_odgovor(wb, "evidencija-artikala")
