@@ -130,3 +130,17 @@ def test_broj_iz_imenika_slicno_ime(monkeypatch):
     assert NZ.broj_korisnika(k) == "+385991234122"
     k2 = Korisnik(ime="Netko Drugi", korisnicko_ime="nd", lozinka_hash="x", uloga=Uloga.skladistar)
     assert NZ.broj_korisnika(k2) is None
+
+
+def test_red_nosi_oznaku_izuzete_primke():
+    """Primke osobe čije se primke ne uzimaju u obzir (cijene.BEZ_PRIMKI_KORISNIKA) nose
+    `izuzeta` — popis ih po zadanom skriva, uz kvačicu da se prikažu (Toni 17.12.2026.)."""
+    db, k = _db()
+    laura = Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(laura)
+    db.commit()
+    _primka(db, k, date(2026, 12, 1), [_st("Filter", 1, 10.0)], broj="OT-A")
+    _primka(db, laura, date(2026, 12, 1), [_st("Remen", 1, 20.0)], broj="OT-L")
+    r = {x["broj_otpremnice"]: x for x in NZ.neizdani_dijelovi(db, DANAS, stanje=None)["redovi"]}
+    assert r["OT-A"]["izuzeta"] is False and r["OT-A"]["upisao"] == "Konathukatiil Akshay"
+    assert r["OT-L"]["izuzeta"] is True and r["OT-L"]["upisao"] == "Kraljiček Laura"
