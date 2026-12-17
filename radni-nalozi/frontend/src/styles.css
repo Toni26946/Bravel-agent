@@ -1250,6 +1250,11 @@ tr.os-red td { background: #f1f3f7; }
 .bn-mini { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px dashed var(--rub, #ccc); border-radius: 8px; }
 .sp-panel { border: 2px solid #7c3aed; background: #f7f2ff; border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .sp-panel h4 { margin: 0 0 6px; color: #5b21b6; }
+.neug-karta { border: 2px solid #d97706; margin-bottom: 10px; }
+.neug-karta ul { margin: 6px 0 8px; padding-left: 20px; }
+.neug-karta li { margin: 2px 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .neug-karta .btn-red { flex-direction: column; } .neug-karta .btn-red .btn { width: 100%; } }
+.sp-nadjeno { display: grid; gap: 2px; border: 1px solid var(--zelena, #1f8a5b); border-left-width: 4px; background: rgba(31, 138, 91, .08); border-radius: 10px; padding: 8px 12px; margin: 10px 0 4px; font-size: 14px; }
 .sp-red { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px solid #e4d8fb; font-size: 14px; }
 .sp-red:first-of-type { border-top: 0; }
 .sp-red input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: 0 0 auto; }

@@ -89,6 +89,9 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
   const povezi = (i, n, prazan) => (prazan
     ? onChange([{ gb: n.vozilo_gb || '', skladiste: false, kolicina: ukupno || 1, narudzba_id: n.id }])
     : onChange(za.map((z, j) => (j === i ? { ...z, gb: n.vozilo_gb || z.gb, narudzba_id: n.id } : z))))
+  // Sve po narudžbi (17.12.2026.): GB / skladište je preuzeto iz narudžbe — nema se što birati.
+  const svePoNarudzbi = (za || []).length > 0 && za.every((z) => z.narudzba_id) && Math.abs(rasporedjeno - ukupno) < 1e-9
+  const naSkladiste = (z) => { const n = nar(z.narudzba_id); return !!(z.skladiste || (n ? n.za_skladiste : !z.gb)) }
   return (
     <div className="raspored-vozila" title={t('Skladiste.zaGbTitle')}>
       <div className="rv-naslov">
@@ -105,7 +108,10 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
         <Fragment key={i}>
         <div className="rv-red">
           {z.narudzba_id
-            ? <span className="rv-skl rv-nar" title={t('Skladiste.izNarudzbeTitle')}>🛒 GB {z.gb}{nar(z.narudzba_id) ? ` · ${nar(z.narudzba_id).naziv || nar(z.narudzba_id).kataloski || ''}` : ''}</span>
+            ? <span className="rv-skl rv-nar" title={t('Skladiste.izNarudzbeTitle')}>
+                🛒 {t('Skladiste.rvNaruceno')} → {naSkladiste(z) ? `📦 ${t('Skladiste.skladiste')}` : `🚚 GB ${z.gb}`}
+                {nar(z.narudzba_id) ? <span className="meta"> · {nar(z.narudzba_id).naziv || nar(z.narudzba_id).kataloski || ''}{nar(z.narudzba_id).broj_naloga ? ` · ${nar(z.narudzba_id).broj_naloga}` : ''}</span> : null}
+              </span>
             : z.skladiste
             ? <span className="rv-skl">📦 {t('Skladiste.skladiste')}</span>
             : <input value={z.gb || ''} placeholder="GB" maxLength={20} className="rv-gb"
@@ -128,7 +134,7 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
         )}
         </Fragment>
       ))}
-      <div className="rv-gumbi">
+      {!svePoNarudzbi && <div className="rv-gumbi">
         <button type="button" className="btn sekund mali" onClick={() => dodaj(false)}>{t('Skladiste.dodajVozilo')}</button>
         <button type="button" className="btn sekund mali" onClick={() => dodaj(true)}>{t('Skladiste.dodajSkladiste')}</button>
         {slobodne.length > 0 && (
@@ -136,8 +142,8 @@ export function RasporedVozila({ za, kolicina, onChange, narudzbe = [], artikl =
             {t('Skladiste.izNarudzbe', { n: slobodne.length })}
           </button>
         )}
-      </div>
-      {biram && (
+      </div>}
+      {biram && !svePoNarudzbi && (
         <div className="rv-narudzbe">
           {slobodne.map(({ n, s }) => (
             <button key={n.id} type="button" className={'rv-nar-opcija' + (s > 0 ? ' rv-nar-slicna' : '')} onClick={() => izNarudzbe(n)}>
@@ -1517,7 +1523,7 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
-  const zapocni = () => { pozPopisa.current = null; setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null) }
+  const zapocni = () => { pozPopisa.current = null; odbijene.current = new Set(); setGreska(''); setPoruka(''); setDetalj(null); setNova(praznaPrimka()); setSpajanje(null) }
   const odustani = () => { setNova(null); setCitam(false); setDodajem(false); setSpajanje(null) }
 
   // Jedna ili više stranica (kamera = 1, galerija = više odjednom, redom kako su odabrane).
@@ -1566,6 +1572,52 @@ export function SkladistePrimke() {
     setSpajanje(null)
   }
 
+  // PRIMKA SAMA VEŽE NARUDŽBE (Toni 17.12.2026., hodogram naručivanja): čim se stavke promijene
+  // (čitanje otpremnice ILI ručni upis), server kaže koja stavka pokriva koju otvorenu narudžbu.
+  // SIGURNO (ista šifra / kataloški broj) se veže SAMO — GB ili 📦 skladište dolaze iz narudžbe i za
+  // tu stavku se ništa ne upisuje. Nesigurno (sličan naziv) ostaje prijedlog s kvačicom.
+  // Ručni odabir skladištara se nikad ne dira; vezu koju makne više ne nudimo.
+  const odbijene = useRef(new Set())
+  const spRed = useRef(0)
+  const rucno = (s) => (s.za || []).filter((z) => !z._auto && (z.narudzba_id || (z.gb || '').trim() || z.skladiste))
+  const imaOtvorenih = narudzbe.some((n) => ['trazeno', 'naruceno', 'djelomicno'].includes(n.status))
+  const kljucSp = nova && imaOtvorenih ? JSON.stringify([nova.dobavljac_sifra || nova.dobavljac || '',
+    nova.stavke.map((s) => [s.artikl, s.sifra, s.kolicina, rucno(s).map((z) => z.narudzba_id || 'r')])]) : ''
+  useEffect(() => {
+    if (!kljucSp || !nova.stavke.some((s) => (s.artikl || '').trim() || s.sifra)) return undefined
+    const tm = setTimeout(() => {
+      const stavke = nova.stavke
+      const br = ++spRed.current
+      api.prijedlogSpajanja({
+        dobavljac: nova.dobavljac || nova.dobavljac_procitano || null, dobavljac_sifra: nova.dobavljac_sifra || null,
+        stavke: stavke.map((s) => ({ artikl: s.artikl || '', kolicina: brojKol(s.kolicina) || 1, sifra: s.sifra ? Number(s.sifra) : null })),
+        iskljuci: [...odbijene.current, ...stavke.flatMap((s) => rucno(s).map((z) => z.narudzba_id).filter(Boolean))],
+      }).then((l) => {
+        if (br !== spRed.current || !Array.isArray(l)) return
+        setNova((p) => (p ? {
+          ...p,
+          stavke: p.stavke.map((s, i) => {
+            if (rucno(s).length) return s
+            const sig = l.filter((x) => x.idx === i && x.sigurno)
+            const stari = (s.za || []).filter((z) => z._auto)
+            if (stari.length === sig.length && stari.every((z, j) => z.narudzba_id === sig[j].narudzba_id && brojKol(z.kolicina) === sig[j].kolicina)) return s
+            return { ...s, za: sig.map((x) => ({ gb: x.skladiste ? '' : (x.gb || ''), skladiste: !!x.skladiste, kolicina: x.kolicina, narudzba_id: x.narudzba_id, _auto: true })) }
+          }),
+        } : p))
+        const nes = l.filter((x) => !x.sigurno && stavke[x.idx] && !rucno(stavke[x.idx]).length)
+        setSpajanje(nes.length ? nes.map((x) => ({ ...x, da: true })) : null)
+      }).catch(() => {})
+    }, 900)
+    return () => clearTimeout(tm)
+  }, [kljucSp])
+  // Skladištar je dirnuo raspored stavke → više nije „automatski"; maknutu vezu ne nudimo ponovno.
+  const postaviZa = (i, za) => setNova((p) => {
+    (p.stavke[i]?.za || []).filter((z) => z._auto && z.narudzba_id && !za.some((y) => y.narudzba_id === z.narudzba_id))
+      .forEach((z) => odbijene.current.add(z.narudzba_id))
+    return { ...p, stavke: p.stavke.map((s, j) => (j === i ? { ...s, za: za.map(({ _auto, ...z }) => z) } : s)) }
+  })
+  const nadjeno = nova ? nova.stavke.filter((s) => (s.za || []).some((z) => z.narudzba_id)).length : 0
+
   const procitaj = async () => {
     if (!nova.fotografije.length) { setGreska(t('skl.bezStranica')); return }
     setGreska(''); setPoruka(''); setCitam(true)
@@ -1590,15 +1642,7 @@ export function SkladistePrimke() {
           sifra: p.stavke[i]?.sifra ?? '',
         })),
       }))
-      // Automatsko spajanje s otvorenim narudžbama (07.12.2026.): server predloži koja
-      // stavka otpremnice pokriva koju narudžbu; skladištar samo potvrdi.
-      if (r.stavke && r.stavke.length) {
-        api.prijedlogSpajanja({ dobavljac: r.dobavljac || r.dobavljac_procitano || nova.dobavljac || null,
-          dobavljac_sifra: r.dobavljac_sifra || nova.dobavljac_sifra || null,
-          stavke: r.stavke.map((s) => ({ artikl: s.artikl || '', kolicina: s.kolicina ?? 1, sifra: s.sifra || null })) })
-          .then((l) => setSpajanje(Array.isArray(l) && l.length ? l.map((x) => ({ ...x, da: true })) : null))
-          .catch(() => setSpajanje(null))
-      }
+      // Spajanje s otvorenim narudžbama radi efekt „primka sama veže narudžbe" čim se stavke upišu.
       // Duga otpremnica: reci koliko je stranica pročitano; ako neka fali — jasno upozorenje.
       if (r.upozorenje) setGreska(r.upozorenje)
       else if (r.stranica_ukupno > 1) {
@@ -1969,6 +2013,12 @@ export function SkladistePrimke() {
             </div>
           )}
 
+          {nadjeno > 0 && (
+            <div className="sp-nadjeno">
+              <b>🛒 {t('Skladiste.spNadjeno', { n: nadjeno, m: nova.stavke.length })}</b>
+              <span>{t('Skladiste.spNadjenoOpis')}</span>
+            </div>
+          )}
           <label>{t('skl.stavke')} ({nova.stavke.length})</label>
           {nova.stavke.map((s, i) => (
             <div key={i} className="karta" style={{ padding: 8, marginTop: 6 }}>
@@ -2006,7 +2056,7 @@ export function SkladistePrimke() {
                 {t('Skladiste.osOznaka')}
               </label>
               {s.os && <div className="meta" style={{ fontSize: 12 }}>{t('Skladiste.osNapomena')}</div>}
-              <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
+              <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviZa(i, za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
               )}
