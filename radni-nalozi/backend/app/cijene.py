@@ -19,7 +19,8 @@ from datetime import date, timedelta
 
 from sqlalchemy.orm import Session
 
-from .models import CjenikStavka, Izdatnica, Korisnik, NabavaStavka, Nalog, NarudzbaDio, Primka, ZamjenskiBroj
+from .models import (ArtiklCijena, CjenikStavka, Izdatnica, Korisnik, NabavaStavka, Nalog, NarudzbaDio, Primka,
+                     ZamjenskiBroj)
 
 # Čije primke NE ulaze u usporedbu cijena kod dobavljača (Toni 16.12.2026.: „Laurine primke ne
 # uzimati u obzir"). Korisnička imena odvojena zarezom; primke ostaju u skladištu, Aprossu i
@@ -139,12 +140,46 @@ def _izostavljeni_korisnici(db: Session) -> set[int]:
             if str(ime or "").strip().lower() in BEZ_PRIMKI_KORISNIKA}
 
 
+def _ime_kljuc(s) -> frozenset:
+    """„Laura Kraljiček" / „Kraljiček Laura" / „kraljicek.laura" → isti ključ (riječi bez kvačica)."""
+    return frozenset(x for x in re.split(r"[^a-z0-9]+", _bez_kvacica(s)) if x)
+
+
+def _izostavljena_imena(db: Session) -> set[frozenset]:
+    """Osobe čije se primke ne uzimaju u usporedbu — za uvezenu povijest (stupac „Korisnik obradio")."""
+    if not BEZ_PRIMKI_KORISNIKA:
+        return set()
+    out = {_ime_kljuc(k) for k in BEZ_PRIMKI_KORISNIKA}
+    for ime, kor in db.query(Korisnik.ime, Korisnik.korisnicko_ime).all():
+        if str(kor or "").strip().lower() in BEZ_PRIMKI_KORISNIKA and ime:
+            out.add(_ime_kljuc(ime))
+    return {k for k in out if k}
+
+
+def zadnji_dobavljaci(db: Session) -> dict[int, dict]:
+    """{šifra artikla: {dobavljac, dobavljac_sifra, datum}} — kod koga je artikl ZADNJI put kupljen po
+    uvezenoj povijesti nabave; bez primki izostavljenih osoba (isto pravilo kao usporedba cijena)."""
+    bez = _izostavljena_imena(db)
+    out: dict[int, tuple] = {}
+    for sif, dob, dsif, dat, obr in db.query(NabavaStavka.artikl_sifra, NabavaStavka.dobavljac, NabavaStavka.dobavljac_sifra,
+                                             NabavaStavka.datum, NabavaStavka.obradio).filter(
+            NabavaStavka.artikl_sifra.isnot(None)).all():
+        if not dob or (obr and _ime_kljuc(obr) in bez):
+            continue
+        k = dat or date.min
+        if sif not in out or k > out[sif][0]:
+            out[sif] = (k, dob, dsif)
+    return {s: {"dobavljac": d, "dobavljac_sifra": ds, "datum": k.isoformat() if k != date.min else None}
+            for s, (k, d, ds) in out.items()}
+
+
 def zapisi(db: Session) -> list[dict]:
     """Svi zapisi cijena (primke + cjenici), svaki s ključevima dijela za spajanje.
     Primke korisnika iz `BEZ_PRIMKI_KORISNIKA` se izostavljaju — i ista kupnja iz uvezene
     povijesti nabave (inače bi se vratila na stražnja vrata)."""
     out: list[dict] = []
     bez = _izostavljeni_korisnici(db)
+    bez_imena = _izostavljena_imena(db)
     veze = _veze_naloga(db)
     brojevi = dict(db.query(Nalog.id, Nalog.broj).all()) if veze else {}
     primke = db.query(Primka).all()
@@ -196,7 +231,16 @@ def zapisi(db: Session) -> list[dict]:
         for kk in z["kljucevi"]:
             if kk.startswith("S:") and z["datum"]:
                 primke_po_sifri[(kk, z["dob"])].append((date.fromisoformat(z["datum"]), z["cijena"] * (z["kolicina"] or 1)))
-    for n in db.query(NabavaStavka).all():
+    nabava = db.query(NabavaStavka).all()
+    # Stari izvoz bez količine zna imati JEDAN redak za više stavki istog dana; kad za isti artikl,
+    # dobavljača i dan postoje točni retci (novi izvoz s količinom), procjena se ne broji uz njih.
+    tocni = {(n.artikl_sifra, dk(n.dobavljac, n.dobavljac_sifra), n.datum)
+             for n in nabava if not n.procjena and n.artikl_sifra}
+    for n in nabava:
+        if n.obradio and _ime_kljuc(n.obradio) in bez_imena:
+            continue   # primku je u Aprossu obradila izostavljena osoba (Toni 16.12.2026.)
+        if n.procjena and n.artikl_sifra and (n.artikl_sifra, dk(n.dobavljac, n.dobavljac_sifra), n.datum) in tocni:
+            continue
         kljucevi = []
         if n.artikl_sifra:
             kljucevi.append(f"S:{n.artikl_sifra}")
@@ -589,7 +633,7 @@ _RE_SIFRA_KRAJ = re.compile(r"^(.*?)\s*\((\d+)\)\s*$")
 
 def _datum_celije(v) -> date | None:
     if isinstance(v, date):
-        return v
+        return v.date() if hasattr(v, "date") else v   # xlsx daje datetime → samo datum
     if isinstance(v, (int, float)) and 20000 < v < 80000:   # Excel serijski datum
         return date(1899, 12, 30) + timedelta(days=int(v))
     if isinstance(v, str) and v.strip():
@@ -608,9 +652,19 @@ def zaglavlje_povijesti(redovi: list[list]) -> tuple[int, dict] | None:
         u: dict[str, int] = {}
         for j, c in enumerate(red):
             h = _bez_kvacica(c) if isinstance(c, str) else ""
-            if not h:
+            if not h or h.startswith(("mjesto", "broj dok", "skladi")):
                 continue
-            if "datum" in h and "datum" not in u:
+            if "vrsta dok" in h:
+                u.setdefault("vrsta", j)
+            elif "obradio" in h:
+                u.setdefault("obr", j)
+            elif "sifra artikla" in h or h == "sifra":
+                u.setdefault("sif", j)
+            elif "katal" in h:
+                u.setdefault("kat", j)
+            elif h in ("jmj", "jm", "j.m."):
+                u.setdefault("jmj", j)
+            elif "datum" in h and "datum" not in u:
                 u["datum"] = j
             elif ("dobavlja" in h or "partner" in h) and "dob" not in u:
                 u["dob"] = j
@@ -651,6 +705,9 @@ def parse_povijest(redovi: list[list], preskoci: tuple[str, ...] = ()) -> tuple[
             j = u.get(k)
             return red[j] if j is not None and j < len(red) else None
         d = _datum_celije(pol("datum"))
+        if "otkup" in _bez_kvacica(pol("vrsta") or ""):   # otkup trupaca nije nabava dijelova
+            presk += 1
+            continue
         dob_txt, art_txt = str(pol("dob") or "").strip(), str(pol("art") or "").strip()
         nv, kol, cij = parse_broj(pol("nv")), parse_broj(pol("kol")), parse_broj(pol("cij"))
         if not d or not dob_txt or not art_txt or any(p.upper() in (art_txt + " " + dob_txt).upper() for p in preskoci):
@@ -661,12 +718,19 @@ def parse_povijest(redovi: list[list], preskoci: tuple[str, ...] = ()) -> tuple[
         if not nv or nv <= 0:   # povrat / storno / nula
             presk += 1
             continue
-        md, ma = _RE_SIFRA_KRAJ.match(dob_txt), _RE_SIFRA_KRAJ.match(art_txt)
-        naziv = ma.group(1).strip() if ma else art_txt
-        naziv_bez, kat = kat_iz_naziva(naziv)
+        md = _RE_SIFRA_KRAJ.match(dob_txt)
+        sif = parse_broj(pol("sif")) if "sif" in u else None
+        if sif:   # šifra je u svom stupcu → naziv ostaje cijeli (zagrada na kraju nije šifra)
+            ma, naziv, artikl_sifra = None, art_txt, int(sif)
+        else:
+            ma = _RE_SIFRA_KRAJ.match(art_txt)
+            naziv, artikl_sifra = (ma.group(1).strip() if ma else art_txt), (int(ma.group(2)) if ma else None)
+        kat = str(pol("kat") or "").strip() or kat_iz_naziva(naziv)[1]
         sirovi.append({"datum": d, "dobavljac": md.group(1).strip() if md else dob_txt,
                        "dobavljac_sifra": int(md.group(2)) if md else None,
-                       "artikl_sifra": int(ma.group(2)) if ma else None, "naziv": naziv[:300],
+                       "artikl_sifra": artikl_sifra, "naziv": naziv[:300],
+                       "obradio": (str(pol("obr") or "").strip()[:120] or None),
+                       "jmj": (str(pol("jmj") or "").strip().lower()[:20] or None),
                        "kat": norm_kat(kat) if kat else None, "vrijednost": round(nv, 2),
                        "kolicina": kol if kol and kol > 0 else None,
                        "cijena": cij if cij and cij > 0 else None})
@@ -686,15 +750,67 @@ def parse_povijest(redovi: list[list], preskoci: tuple[str, ...] = ()) -> tuple[
     return sirovi, presk
 
 
-def spremi_povijest(db: Session, stavke: list[dict], izvor: str | None, korisnik_id: int | None) -> str:
+def spoji_povijest(db: Session, stavke: list[dict], izvor: str | None, korisnik_id: int | None) -> dict:
+    """Uvoz povijesti nabave koji SPAJA s već uvezenim (Toni 17.12.2026.: samo dodaj novo i dopuni
+    prazno, ništa ne gazi i ne briši). Ista kupnja = isti artikl, dobavljač, datum i vrijednost retka:
+      - postoji s procijenjenom cijenom, a novi izvoz ima količinu → upiše se točna količina i cijena;
+      - prazan kataloški broj / tko je obradio / šifra artikla → dopuni se;
+      - ne postoji → doda se kao nova kupnja.
+    Artikl koji nema nikakvu nabavnu cijenu (`ArtiklCijena`) dobije cijenu zadnje kupnje; postojeće
+    cijene se ne diraju. Vraća {uvoz_id, novo, dopunjeno, isto, cijena_novih}."""
     import uuid
+
+    def kljuc(sifra, naziv, dat, dob, dob_sifra, vrijednost):
+        return (sifra or "N:" + _norm_naziv(naziv or ""), dat, dob_kljuc(dob, dob_sifra), round((vrijednost or 0) * 100))
+
+    postoji: dict[tuple, list[NabavaStavka]] = defaultdict(list)
+    for e in db.query(NabavaStavka).all():
+        postoji[kljuc(e.artikl_sifra, e.naziv, e.datum, e.dobavljac, e.dobavljac_sifra, e.vrijednost)].append(e)
     uvoz_id = uuid.uuid4().hex[:16]
-    db.bulk_save_objects([NabavaStavka(uvoz_id=uvoz_id, izvor=(izvor or "")[:300] or None, uvezao_id=korisnik_id,
-                                       **{k: s[k] for k in ("datum", "dobavljac", "dobavljac_sifra", "artikl_sifra",
-                                                             "naziv", "kat", "vrijednost", "kolicina", "cijena",
-                                                             "procjena")}) for s in stavke])
+    novi, dopunjeno, isto = [], 0, 0
+    for s in stavke:
+        k = kljuc(s.get("artikl_sifra"), s.get("naziv"), s["datum"], s["dobavljac"], s.get("dobavljac_sifra"), s["vrijednost"])
+        e = None
+        for pomak in (0, -1, 1):   # zaokruživanje na cent
+            lista = postoji.get(k[:3] + (k[3] + pomak,))
+            if lista:
+                e = lista.pop()
+                break
+        if e is None:
+            novi.append(NabavaStavka(uvoz_id=uvoz_id, izvor=(izvor or "")[:300] or None, uvezao_id=korisnik_id,
+                                     **{p: s.get(p) for p in ("datum", "dobavljac", "dobavljac_sifra", "artikl_sifra",
+                                                               "naziv", "kat", "vrijednost", "kolicina", "cijena",
+                                                               "procjena", "obradio")}))
+            continue
+        promjena = False
+        if e.procjena and not s.get("procjena") and s.get("kolicina") and s.get("cijena"):
+            e.kolicina, e.cijena, e.procjena, promjena = s["kolicina"], s["cijena"], False, True
+        for polje in ("kat", "obradio", "artikl_sifra", "dobavljac_sifra"):
+            if not getattr(e, polje) and s.get(polje):
+                setattr(e, polje, s[polje])
+                promjena = True
+        dopunjeno += 1 if promjena else 0
+        isto += 0 if promjena else 1
+    if novi:
+        db.bulk_save_objects(novi)
+    # artikli bez ikakve nabavne cijene → cijena zadnje kupnje (postojeće cijene ostaju)
+    zadnja: dict[int, dict] = {}
+    for s in stavke:
+        sif = s.get("artikl_sifra")
+        if sif and not s.get("procjena") and (s.get("cijena") or 0) > 0 and (sif not in zadnja or s["datum"] >= zadnja[sif]["datum"]):
+            zadnja[sif] = s
+    ima = {x for (x,) in db.query(ArtiklCijena.sifra).all()}
+    nove_cijene = [ArtiklCijena(sifra=sif, naziv=(s.get("naziv") or "")[:200] or None, jmj=s.get("jmj"), cijena=round(s["cijena"], 4))
+                   for sif, s in zadnja.items() if sif not in ima]
+    if nove_cijene:
+        db.bulk_save_objects(nove_cijene)
     db.commit()
-    return uvoz_id
+    return {"uvoz_id": uvoz_id if novi else None, "novo": len(novi), "dopunjeno": dopunjeno, "isto": isto,
+            "cijena_novih": len(nove_cijene)}
+
+
+def spremi_povijest(db: Session, stavke: list[dict], izvor: str | None, korisnik_id: int | None) -> str:
+    return spoji_povijest(db, stavke, izvor, korisnik_id)["uvoz_id"]
 
 
 def spremi_cjenik(db: Session, stavke: list[dict], dobavljac: str, dobavljac_sifra: int | None,

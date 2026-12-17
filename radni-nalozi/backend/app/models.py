@@ -767,6 +767,7 @@ class NabavaStavka(Base):
     kolicina: Mapped[float | None] = mapped_column(Float, nullable=True)
     cijena: Mapped[float] = mapped_column(Float)                              # jedinična (EUR)
     procjena: Mapped[bool] = mapped_column(Boolean, default=False)            # cijena procijenjena (nema količine)
+    obradio: Mapped[str | None] = mapped_column(String(120), nullable=True)   # tko je primku obradio u Aprossu
     izvor: Mapped[str | None] = mapped_column(String(300), nullable=True)
     uvezao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
     uvezeno: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

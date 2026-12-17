@@ -3,7 +3,7 @@ broju / šifri / zamjenskom broju, usporedba Ciak naspram ostalih i uvoz cjenika
 import io
 import os
 import sys
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -268,3 +268,66 @@ def test_primke_izostavljenog_korisnika_ne_ulaze_u_usporedbu():
     # primke drugih korisnika rade kao i prije
     _primka(db, k, "FRENUM d.o.o.", date(2026, 12, 1), [{"artikl": "FILTER ULJA MANN (HU12140X)", "kolicina": 1, "cijena": 22.0}], sifra=75)
     assert C.dijelovi(db)[0]["najniza"] == 22.0
+
+
+def _pregled_prometa(retci):
+    """Aprossov izvoz „Pregled prometa" (primke): šifra, kataloški, količina i tko je obradio u svojim stupcima."""
+    return [["Datum", "Vrsta dokumenta", "Broj dokumenta", "Dobavljač", "Šifra artikla", "Artikl", "Kataloški broj", "JMJ",
+             "Količina", "Nabavna vrijednost EUR", "Cijena EUR (NV/kol)", "Skladište (prodajno mjesto)",
+             "Mjesto troška šifra", "Mjesto troška naziv", "Korisnik obradio"]] + retci
+
+
+def test_pregled_prometa_spaja_s_postojecom_povijesti():
+    """Toni 17.12.2026.: novi izvoz s količinama samo DODAJE novo i DOPUNJUJE prazno — ništa ne gazi."""
+    from app.models import ArtiklCijena, NabavaStavka
+    db, k = _osnova()
+    db.add(Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar))
+    db.add(ArtiklCijena(sifra=5001, naziv="FILTER ULJA", jmj="kom", cijena=11.11))
+    db.commit()
+    # stari izvoz bez količine: 96,30 → procjena (3 × 32,10), a stvarno su bila 2 komada
+    st, _ = C.parse_povijest(_apross([
+        [46024, "PR-1", "CIAK TRUCK D.O.O. (101)", "FILTER ULJA MANN (HU12140X) (5001)", 96.3],
+        [46030, "PR-2", "CIAK TRUCK D.O.O. (101)", "FILTER ULJA MANN (HU12140X) (5001)", 32.1],
+    ]))
+    assert C.spoji_povijest(db, st, "stari.xls", k.id)["novo"] == 2
+    # stari izvoz ima JEDAN redak (30,00) za dvije stavke istog dana; novi ih ima odvojeno (10 + 20)
+    C.spoji_povijest(db, C.parse_povijest(_apross([[46050, "PR-9", "SKUBA (7)", "LEŽAJ (7001)", 30.0]]))[0], "stari.xls", k.id)
+    dva = C.parse_povijest(_pregled_prometa([
+        [datetime(2026, 1, 28), "Primka za redovnu robu (10)", "9", "SKUBA (7)", 7001, "LEŽAJ", None, "kom", 1, 10, 10, "2 - Roba", None, None, None],
+        [datetime(2026, 1, 28), "Primka za redovnu robu (10)", "9", "SKUBA (7)", 7001, "LEŽAJ", None, "kom", 2, 20, 10, "2 - Roba", None, None, None],
+    ]))[0]
+    assert C.spoji_povijest(db, dva, "primke.xlsx", k.id)["novo"] == 2
+    lezaj = next(d for d in C.dijelovi(db) if d["naziv"] == "LEŽAJ")
+    assert lezaj["kupnji"] == 2 and lezaj["iznos"] == 30.0 and not lezaj["procjena"]      # procjena se ne broji dvaput
+    assert db.query(NabavaStavka).filter(NabavaStavka.artikl_sifra == 7001).count() == 3    # ali ništa nije obrisano
+    red = _pregled_prometa([
+        [datetime(2026, 1, 2), "Primka za redovnu robu (10)", "1", "CIAK TRUCK D.O.O. (101)", 5001, "FILTER ULJA MANN (HU12140X)", None, "kom", 2, 96.3, 48.15, "2 - Roba", None, None, "Marina Pejković"],
+        [date(2026, 1, 8), "Primka za redovnu robu (10)", "2", "CIAK TRUCK D.O.O. (101)", 5001, "FILTER ULJA MANN (HU12140X)", None, "kom", 1, 32.1, 32.1, "2 - Roba", None, None, "Marina Pejković"],
+        [date(2026, 12, 10), "Primka za redovnu robu (10)", "3", "FRENUM d.o.o. (75)", 983, "SPONA STABILIZATORA man (13763)", "13763-SAI", "KOM", 2, 88, 44, "2 - Roba", None, None, "Laura Kraljiček"],
+        [date(2026, 12, 11), "Primka za redovnu robu (10)", "4", "CIAK TRUCK D.O.O. (101)", 983, "SPONA STABILIZATORA man (13763)", "13763-SAI", "kom", 1, 50, 50, "2 - Roba", None, None, "Marina Pejković"],
+        [date(2026, 12, 12), "Primka za redovnu robu (10)", "5", "CIAK TRUCK D.O.O. (101)", 983, "SPONA STABILIZATORA man (13763)", "13763-SAI", "kom", -1, -50, 50, "2 - Roba", None, None, "Marina Pejković"],
+        [date(2026, 1, 26), "Primka otkup (14)", "6", "IVO IVIĆ (4158)", 8079, "Bagrem trupci", None, "m3", 24.5, 3229.3, 131.8, "4 - Prodaja", None, None, "Ivana"],
+    ])
+    assert C.zaglavlje_povijesti(red)
+    st2, presk = C.parse_povijest(red)
+    assert presk == 2 and len(st2) == 4                    # storno i otkup trupaca se preskaču
+    sp = st2[2]
+    assert sp["artikl_sifra"] == 983 and sp["naziv"].endswith("(13763)") and sp["kat"] == "13763SAI"
+    assert sp["obradio"] == "Laura Kraljiček" and sp["jmj"] == "kom" and not sp["procjena"] and sp["cijena"] == 44
+    r = C.spoji_povijest(db, st2, "primke.xlsx", k.id)
+    assert (r["novo"], r["dopunjeno"], r["isto"], r["cijena_novih"]) == (2, 2, 0, 1)
+    svi = db.query(NabavaStavka).filter(NabavaStavka.artikl_sifra != 7001).order_by(NabavaStavka.datum, NabavaStavka.id).all()
+    assert len(svi) == 4                                   # ništa udvostručeno
+    prva = svi[0]
+    assert (prva.kolicina, prva.cijena, prva.procjena, prva.obradio) == (2, 48.15, False, "Marina Pejković")
+    assert prva.izvor == "stari.xls" and prva.kat == "HU12140X"
+    # postojeća cijena artikla ostaje, novi artikl dobije cijenu zadnje kupnje
+    assert db.get(ArtiklCijena, 5001).cijena == 11.11 and db.get(ArtiklCijena, 983).cijena == 50
+    # isti izvoz drugi put → ništa novo
+    r2 = C.spoji_povijest(db, C.parse_povijest(red)[0], "primke.xlsx", k.id)
+    assert (r2["novo"], r2["dopunjeno"], r2["isto"], r2["uvoz_id"]) == (0, 0, 4, None)
+    # Laurina primka ne ulazi u usporedbu ni u „zadnji dobavljač", ali cijene ostalih ulaze
+    spona = next(d for d in C.dijelovi(db) if d["kat"] == "13763SAI")
+    assert spona["kupnji"] == 1 and spona["dobavljaca"] == 1 and spona["zadnja"] == 50
+    zd = C.zadnji_dobavljaci(db)
+    assert zd[983]["dobavljac"] == "CIAK TRUCK D.O.O." and zd[983]["datum"] == "2026-12-11" and zd[5001]["dobavljac_sifra"] == 101

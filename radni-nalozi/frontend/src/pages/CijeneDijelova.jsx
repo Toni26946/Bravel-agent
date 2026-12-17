@@ -226,6 +226,8 @@ function Cjenici({ t, setGreska }) {
     if (!r.stavki) { setPoruka(t('Cijene.nistaUvezeno')); return }
     if (r.vrsta === 'povijest') {
       setPoruka(t('Cijene.uvezenoPovijest', { n: r.stavki, d: r.dobavljaca, od: dat(r.od), do: dat(r.do) })
+        + (r.novo != null ? ' ' + t('Cijene.spojeno', { n: r.novo, d: r.dopunjeno, i: r.isto }) : '')
+        + (r.cijena_novih ? ' ' + t('Cijene.cijenaNovih', { n: r.cijena_novih }) : '')
         + (r.procjena ? ' ' + t('Cijene.bezKolicine', { n: r.procjena }) : ''))
       return
     }

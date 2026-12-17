@@ -1092,6 +1092,19 @@ def _sa_stanjem(db: Session, lista: list[dict], nalog_id: int | None) -> list[di
     return lista
 
 
+_ZD_KES: dict = {"t": 0.0, "mapa": {}}
+
+
+def _zadnji_dobavljaci(db: Session) -> dict:
+    """{šifra: {dobavljac, dobavljac_sifra, datum}} iz uvezene povijesti nabave, keš 5 min
+    (pretraga se zove pri svakom tipkanju)."""
+    import time
+    if time.time() - _ZD_KES["t"] > 300:
+        from ..cijene import zadnji_dobavljaci
+        _ZD_KES["mapa"], _ZD_KES["t"] = zadnji_dobavljaci(db), time.time()
+    return _ZD_KES["mapa"]
+
+
 @router.get("/artikli")
 def artikli_trazi(q: str = "", _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Tražilica dijela za brzu narudžbu: povijest primki/narudžbi + Apross šifrarnik,
@@ -1117,6 +1130,7 @@ def artikli_trazi(q: str = "", _: Korisnik = Depends(skladiste), db: Session = D
         from .integracije import _artikli_mapa, _cjenik_mapa
         if aross.konfigurirano(db):
             cjenik = _cjenik_mapa(db)
+            zadnji = _zadnji_dobavljaci(db)   # kod koga je artikl zadnji put kupljen (uvezena povijest nabave)
             for x in out:   # povijest bez cijene → zadnja nabavna iz Aprossa
                 if x["cijena"] is None and x["sifra"] is not None:
                     x["cijena"] = cjenik.get(str(x["sifra"]))
@@ -1129,9 +1143,13 @@ def artikli_trazi(q: str = "", _: Korisnik = Depends(skladiste), db: Session = D
                     continue
                 if sif in sifre or (_norm(kb) and _norm(kb) in kat):
                     continue
+                zn = zc.nadji(sif, kb, a.get("naziv"))      # ista „zadnja nabavna" kao svugdje
+                zd = zadnji.get(sif) or {}
                 out.append({"naziv": a.get("naziv") or "", "kataloski": kb, "sifra": sif,
-                            "jmj": (a.get("jmj") or "kom").lower(), "dobavljac": None, "dobavljac_sifra": None,
-                            "cijena": cjenik.get(str(sif)), "kolicina": 1, "puta": 0, "zadnje": None,
+                            "jmj": (a.get("jmj") or "kom").lower(), "dobavljac": zd.get("dobavljac"),
+                            "dobavljac_sifra": zd.get("dobavljac_sifra"),
+                            "cijena": round(zn["cijena"], 2) if zn is not None else cjenik.get(str(sif)),
+                            "kolicina": 1, "puta": 0, "zadnje": zd.get("datum"),
                             "izvor": "apross", "za_gb": False})
     except Exception:  # Apross nedostupan → samo povijest
         pass
