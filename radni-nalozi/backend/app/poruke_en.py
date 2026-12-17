@@ -71,6 +71,8 @@ EN: dict[str, str] = {
     "Regal ne postoji.": "The shelf does not exist.",
     "Stavka ne postoji.": "The item does not exist.",
     "Stavka je već u Aprossu.": "The item is already in Apross.",
+    "Stavka nije na radnom nalogu — šalje se s kartice Izdatnice, Bez naloga.":
+        "The item is not on a work order — send it from the Issue notes tab, No work order.",
     "Stavka nema Apross šifru artikla — ne može se razdužiti.": "The item has no Apross item code — it cannot be issued.",
     "Strana mora biti E, W, N ili S.": "The side must be E, W, N or S.",
     "Korisničko ime već postoji": "The username already exists",

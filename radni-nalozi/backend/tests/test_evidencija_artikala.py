@@ -230,6 +230,24 @@ def test_razduzi_bez_broja_iz_aprossa_ne_oznacava_izdano(monkeypatch):
     assert a.apross_broj is None
 
 
+def test_izdatnica_bez_naloga_ne_rusi_pregled_i_ne_razduzuje_se_ovdje(monkeypatch):
+    """Izdatnica vezana samo uz GB (bez naloga, 17.12.2026.): vidi se u pregledu, ali „Razduži sada"
+    je za stavke naloga — ona se šalje s kartice Izdatnice → Bez naloga."""
+    db, ak, ma, (a, *_) = _primjer()
+    bez = Izdatnica(nalog_id=None, vozilo_gb="101", artikl_naziv="Filter kabine", artikl_sifra=500, kolicina=1,
+                    cijena=20.0, kreirao_id=ak.id, kreiran=SADA - timedelta(days=1))
+    db.add(bez)
+    db.commit()
+    r = {x["id"]: x for x in E.pregled(db, sada=SADA)["redovi"]}
+    assert r[bez.id]["gb"] == "101" and r[bez.id]["nalog_broj"] is None and r[bez.id]["status"] == "rezervirano"
+    assert r[bez.id]["moze_razduziti"] is False and r[a.id]["moze_razduziti"] is True
+    poslano = []
+    _apross(monkeypatch, poslano)
+    with pytest.raises(HTTPException) as g:
+        E.razduzi_sada(E.RazduziIn(izdatnica_id=bez.id), ak, db)
+    assert g.value.status_code == 400 and "Bez naloga" in g.value.detail and not poslano
+
+
 def test_excel_isti_stupci_ukupno_i_list_po_artiklu():
     from openpyxl import load_workbook
     db, ak, ma, (a, b, c, d, e, f) = _primjer()

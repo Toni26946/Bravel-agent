@@ -90,7 +90,7 @@ def svi_redovi(db: Session, sada: datetime | None = None) -> list[dict]:
     sada = sada or datetime.now(timezone.utc)
     izd = db.query(Izdatnica).all()
     izuzete, _imena = izuzete_primke(db)
-    nalozi = {n.id: n for n in db.query(Nalog).filter(Nalog.id.in_({i.nalog_id for i in izd})).all()} if izd else {}
+    nalozi = {n.id: n for n in db.query(Nalog).filter(Nalog.id.in_({i.nalog_id for i in izd if i.nalog_id is not None})).all()} if izd else {}
     out = []
     for i in izd:
         n = nalozi.get(i.nalog_id)
@@ -111,7 +111,8 @@ def svi_redovi(db: Session, sada: datetime | None = None) -> list[dict]:
             "status": status, "apross_broj": i.apross_broj, "razlog": razlog,
             "nalog_id": i.nalog_id, "nalog_broj": (n.broj if n else None),
             "nalog_status": (n.status.value if n else None),
-            "moze_razduziti": status != "izdano" and bool(i.artikl_sifra),
+            # izdatnica bez naloga (vezana samo uz GB) šalje se s kartice Izdatnice → Bez naloga
+            "moze_razduziti": status != "izdano" and bool(i.artikl_sifra) and i.nalog_id is not None,
         })
     out.sort(key=lambda r: (_gb_red(r["gb"]), _norm(r["artikl"]), r["vrijeme"] or "", r["id"]))
     return out
@@ -258,6 +259,9 @@ def razduzi_sada(p: RazduziIn, _: Korisnik = Depends(skladiste), db: Session = D
             raise HTTPException(status_code=409, detail="Stavka je već u Aprossu.")
         if not i.artikl_sifra:
             raise HTTPException(status_code=400, detail="Stavka nema Apross šifru artikla — ne može se razdužiti.")
+        if i.nalog_id is None:
+            raise HTTPException(status_code=400,
+                                detail="Stavka nije na radnom nalogu — šalje se s kartice Izdatnice, Bez naloga.")
         nalog = db.get(Nalog, i.nalog_id)
         if nalog is None:
             raise HTTPException(status_code=404, detail="Nalog ne postoji")
