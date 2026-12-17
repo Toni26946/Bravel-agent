@@ -23,6 +23,7 @@ _STUPCI = [
     ("nalozi", "izvan_radione_javljeno", "BOOLEAN DEFAULT FALSE"),
     ("korisnici", "prijavljuje_se", "BOOLEAN DEFAULT TRUE"),
     ("korisnici", "radi_na_nalozima", "BOOLEAN DEFAULT FALSE"),
+    ("korisnici", "u_evidenciji", "BOOLEAN"),   # tko se vodi u evidenciji radnog vremena (17.12.2026.)
     ("korisnici", "skupine_poslova", "TEXT"),
     ("korisnici", "lozinka_vidljiva", "TEXT"),
     ("korisnici", "mora_promijeniti_lozinku", "BOOLEAN DEFAULT FALSE"),
