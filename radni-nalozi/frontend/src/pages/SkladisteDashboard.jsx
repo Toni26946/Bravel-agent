@@ -54,6 +54,7 @@ export default function SkladisteDashboard() {
   const [samoStari, setSamoStari] = useState(false)
   const [filterGb, setFilterGb] = useState('')   // samo dijelovi naručeni za to vozilo (ili na njega razduženi)
   const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  const [unio, setUnio] = useState('')   // samo primke koje je unijela ta osoba (Toni 17.12.2026.)
   const [sort, setSort] = useState('dana')   // dana | naziv | iznos | preostalo | dobavljac
   const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol} }
   const [pridruzi, setPridruzi] = useState(null)   // { gb, ops:[...] } — prozorčić „Pridruži operaciji"
@@ -92,7 +93,11 @@ export default function SkladisteDashboard() {
         ...rasporedStanje(s.za, razd, gotov, dana) })
     })
   }
+  // Tko je unio primku → broj dijelova (unutar razdoblja i kvačice „Bez primki: …")
+  const unositelji = Object.entries(dijelovi.reduce((m, x) => { if (x.kreirao) m[x.kreirao] = (m[x.kreirao] || 0) + 1; return m }, {}))
+    .sort((a, b) => a[0].localeCompare(b[0], 'hr'))
   let vidljivi = dijelovi
+  if (unio) vidljivi = vidljivi.filter((x) => x.kreirao === unio)
   if (samoStari) vidljivi = vidljivi.filter((x) => x.kasni)
   const gbQ = filterGb.trim().toUpperCase()
   if (gbQ) vidljivi = vidljivi.filter((x) => x.za.some((z) => z.gb === gbQ) || x.razd.some((r) => String(r.gb || '').toUpperCase() === gbQ))
@@ -213,6 +218,14 @@ export default function SkladisteDashboard() {
           <label style={{ marginTop: 0 }}>{t('SkladisteDashboard.zaGbFilter')}</label>
           <input style={{ width: '100%' }} value={filterGb} placeholder="GB" maxLength={20}
             onChange={(e) => setFilterGb(e.target.value.toUpperCase())} />
+        </div>
+        <div style={{ flex: '1 1 180px' }}>
+          <label style={{ marginTop: 0 }}>{t('SkladisteDashboard.unio')}</label>
+          <select style={{ width: '100%' }} value={unio} onChange={(e) => setUnio(e.target.value)}>
+            <option value="">{t('SkladisteDashboard.unioSvi')}</option>
+            {unio && !unositelji.some(([o]) => o === unio) && <option value={unio}>{unio} (0)</option>}
+            {unositelji.map(([o, n]) => <option key={o} value={o}>{o} ({n})</option>)}
+          </select>
         </div>
         <label className="pos-toggle" style={{ flex: '1 1 220px', marginTop: 0, paddingBottom: 8 }}>
           <input type="checkbox" checked={samoStari} onChange={(e) => setSamoStari(e.target.checked)} />

@@ -41,9 +41,12 @@ export default function SkladisteNeizdano() {
   const [redoslijed, setRedoslijed] = useState('dani_sil')
   const [dob, setDob] = useState('')
   const [osoba, setOsoba] = useState('')   // filtar po tome tko je upisao primku (Toni 14.12.2026.)
+  const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
   useEffect(() => { api.neizdano(0).then(setData).catch((e) => setGreska(e.message)) }, [])
 
-  const svi = data?.redovi || []
+  const sviRedovi = data?.redovi || []
+  const izuzeti = [...new Set(sviRedovi.filter((r) => r.izuzeta).map((r) => r.upisao).filter(Boolean))]
+  const svi = bezIzuzetih ? sviRedovi.filter((r) => !r.izuzeta) : sviRedovi
   const qn = norm(q.trim())
   const vidljivi = svi
     .filter((r) => !dani || r.dani > dani)
@@ -67,7 +70,7 @@ export default function SkladisteNeizdano() {
       {greska && <div className="greska">{greska}</div>}
       <p className="meta mob-skrij" style={{ marginTop: 0 }}>{t('Neizdano.opis')}</p>
       {data && !data.apross && <p className="meta" style={{ color: '#b45309' }}>{t('Neizdano.bezAprossa')}</p>}
-      <MobFilteri aktivno={dani !== 7 || !!dob || !!osoba || redoslijed !== 'dani_sil'}
+      <MobFilteri aktivno={dani !== 7 || !!dob || !!osoba || redoslijed !== 'dani_sil' || (izuzeti.length > 0 && !bezIzuzetih)}
         sazetak={[dani ? t('Neizdano.starije', { d: dani, n: brojZa(dani) }) : t('Neizdano.sve', { n: brojZa(0) }), dob, osoba].filter(Boolean).join(' · ')}>
       <div className="btn-red" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
         {FILTRI.map((g) => (
@@ -99,6 +102,12 @@ export default function SkladisteNeizdano() {
             {osobe.filter(([o]) => o).map(([o, n]) => <option key={o} value={o}>{o} ({n})</option>)}
           </select>
         </label>
+        {izuzeti.length > 0 && (
+          <label className="pos-toggle meta" style={{ flex: '1 1 220px' }}>
+            <input type="checkbox" checked={bezIzuzetih} onChange={(e) => setBezIzuzetih(e.target.checked)} />
+            {t('Neizdano.bezPrimki', { tko: izuzeti.join(', ') })}
+          </label>
+        )}
       </div>
       </MobFilteri>
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Neizdano.trazi')} style={{ marginBottom: 6 }} />
