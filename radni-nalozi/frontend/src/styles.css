@@ -1262,6 +1262,20 @@ tr.os-red td { background: #f1f3f7; }
   .zs-forma .btn-red { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .zs-forma .btn-red .btn { width: 100%; margin: 0; }
 }
+/* Prijedlog „zaliha ispod uobičajene" u obrascu Naruči za skladište */
+.zp-panel { border: 1px solid #f59e0b; background: rgba(245, 158, 11, .08); border-radius: 10px; padding: 10px; margin-bottom: 4px; }
+.zp-red { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line, #e5e7eb); }
+.zp-art { display: flex; gap: 10px; align-items: flex-start; flex: 1 1 260px; min-width: 0; margin: 0; cursor: pointer; overflow-wrap: anywhere; }
+.zp-art input[type=checkbox] { width: 22px; height: 22px; flex: 0 0 22px; margin: 2px 0 0; }
+.zp-razlog { display: block; }
+.zp-polja { display: flex; gap: 10px; flex: 0 0 auto; }
+.zp-polje { display: grid; gap: 2px; margin: 0; font-size: 12px; }
+.zp-polje input { width: 84px; margin: 0; text-align: right; }
+@media (max-width: 640px) {
+  .zp-polja { width: 100%; padding-left: 32px; box-sizing: border-box; }
+  .zp-polje { flex: 1 1 0; }
+  .zp-polje input { width: 100%; box-sizing: border-box; }
+}
 /* Za naručiti po dobavljaču + nacrt upita (17.12.2026.) */
 .dob-grupa { border: 1px solid var(--rub, #ddd); border-radius: 10px; padding: 6px; margin: 8px 0; background: rgba(15, 71, 161, .03); min-width: 0; }
 .dob-grupa.dob-nepoznat { border-style: dashed; background: none; }

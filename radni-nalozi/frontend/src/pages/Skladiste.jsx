@@ -625,11 +625,75 @@ function NaruciZaSkladiste({ onSpremljeno, onOdustani }) {
     } catch (e) { setGreska(e.message) } finally { setRadi(false) }
   }
   const brojStavki = stavke.length + (imaUnos(unos) ? 1 : 0)
+  // Prijedlog „zaliha je ispod uobičajene" (stanje u Aprossu < potrošnja zadnja 3 mjeseca; samo roba
+  // za policu). Nikad ne blokira: „Ne sada" ga sakrije do sutra; „inače držimo" se ispravlja i pamti.
+  const danasKljuc = new Date().toISOString().slice(0, 10)
+  const [prij, setPrij] = useState(null)
+  const [ozn, setOzn] = useState({})      // {sifra: false} = odznačeno
+  const [kol, setKol] = useState({})      // ispravljena količina prijedloga
+  const [drz, setDrz] = useState({})      // unos „inače držimo" (sprema se kad se izađe iz polja)
+  const [skriveno, setSkriveno] = useState(() => { try { return localStorage.getItem('zs-ne-sada') === danasKljuc } catch { return false } })
+  const ucitajPrij = () => api.zalihaPrijedlog().then((r) => setPrij(r.prijedlozi || [])).catch(() => setPrij([]))
+  useEffect(() => { ucitajPrij() }, [])
+  const bezKljuca = (o, k) => { const c = { ...o }; delete c[k]; return c }
+  const spremiDrzimo = async (x) => {
+    const v = (drz[x.sifra] ?? '').trim()
+    if (v === '' || brojKol(v) === x.drzimo) return setDrz((d) => bezKljuca(d, x.sifra))
+    setGreska('')
+    try {
+      await api.zalihaDrzimo({ sifra: x.sifra, drzimo: brojKol(v), naziv: x.naziv, kataloski: x.kataloski, jmj: x.jmj })
+      setDrz((d) => bezKljuca(d, x.sifra)); setKol((k) => bezKljuca(k, x.sifra)); ucitajPrij()
+    } catch (e) { setGreska(e.message) }
+  }
+  const oznaceni = (prij || []).filter((x) => ozn[x.sifra] !== false)
+  const kolPrij = (x) => brojKol(kol[x.sifra] ?? x.prijedlog)
+  const dodajOznacene = async () => {
+    setGreska('')
+    if (oznaceni.some((x) => !(kolPrij(x) > 0))) return setGreska(t('Skladiste.ndKolicina'))
+    setRadi(true)
+    try {
+      await api.naruciZaSkladiste({ stavke: oznaceni.map((x) => ({ naziv: x.naziv, kataloski: x.kataloski, sifra: x.sifra, kolicina: kolPrij(x), jmj: x.jmj, dobavljac: x.dobavljac })) })
+      onSpremljeno(oznaceni.length)
+    } catch (e) { setGreska(e.message) } finally { setRadi(false) }
+  }
+  const neSada = () => { try { localStorage.setItem('zs-ne-sada', danasKljuc) } catch { /* privatni način */ } setSkriveno(true) }
+  const vidiPrij = !skriveno && prij && prij.length > 0
   return (
     <div className="karta zs-forma" ref={ref}>
       <h3 style={{ margin: 0 }}>{t('Skladiste.btnZaSkladiste')}</h3>
       <p className="meta" style={{ margin: '4px 0 8px' }}>{t('Skladiste.zsOpis')}</p>
       {greska && <div className="greska">{greska}</div>}
+      {vidiPrij && (
+        <div className="zp-panel">
+          <b>{t('Skladiste.zpNaslov')}</b>
+          <p className="meta" style={{ margin: '2px 0 6px' }}>{t('Skladiste.zpOpis')}</p>
+          {prij.map((x) => (
+            <div key={x.sifra} className="zp-red">
+              <label className="zp-art">
+                <input type="checkbox" checked={ozn[x.sifra] !== false} onChange={(e) => setOzn((o) => ({ ...o, [x.sifra]: e.target.checked }))} />
+                <span>
+                  <strong>{x.naziv}</strong><span className="meta"> · #{x.sifra}</span>
+                  <span className="meta zp-razlog">{x.potrosnja > 0
+                    ? t('Skladiste.zpRazlog', { s: broj(x.stanje), j: x.jmj, k: broj(x.potrosnja), v: x.vozila })
+                    : t('Skladiste.zpRazlogRucno', { s: broj(x.stanje), j: x.jmj })}{x.naruceno > 0 ? ' · ' + t('Skladiste.zpNaruceno', { n: broj(x.naruceno) }) : ''}</span>
+                  <span className="meta zp-razlog">{x.dobavljac ? t('Skladiste.zpDobavljac', { d: x.dobavljac }) : t('Skladiste.zpDobNepoznat')}</span>
+                </span>
+              </label>
+              <div className="zp-polja">
+                <label className="zp-polje"><span className="meta">{t('Skladiste.zpDrzimo')}</span>
+                  <input inputMode="decimal" value={drz[x.sifra] ?? String(x.drzimo).replace('.', ',')} onChange={(e) => setDrz((d) => ({ ...d, [x.sifra]: e.target.value }))} onBlur={() => spremiDrzimo(x)} /></label>
+                <label className="zp-polje"><span className="meta">{t('Skladiste.zpPrijedlog')}</span>
+                  <input inputMode="decimal" value={kol[x.sifra] ?? String(x.prijedlog).replace('.', ',')} onChange={(e) => setKol((k) => ({ ...k, [x.sifra]: e.target.value }))} /></label>
+              </div>
+            </div>
+          ))}
+          <div className="btn-red" style={{ marginTop: 8 }}>
+            <button type="button" className="btn" disabled={radi || !oznaceni.length} onClick={dodajOznacene}>{t('Skladiste.zpDodaj', { n: oznaceni.length })}</button>
+            <button type="button" className="btn sekund" onClick={neSada}>{t('Skladiste.zpNeSada')}</button>
+          </div>
+        </div>
+      )}
+      {vidiPrij && <b style={{ display: 'block', marginTop: 10 }}>{t('Skladiste.zsIliUpisi')}</b>}
       {stavke.map((s, i) => (
         <div key={i} className="zs-red">
           <span><strong>{broj(brojKol(s.kolicina))} {s.jmj}</strong> · {s.naziv || s.kataloski}{s.kataloski && s.naziv ? <span className="meta"> · {s.kataloski}</span> : ''}{s.sifra ? <span className="meta"> · #{s.sifra}</span> : ''}</span>

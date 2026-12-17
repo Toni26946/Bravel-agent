@@ -8,6 +8,7 @@ Poruke koje završavaju s „: " ili „— " su PREFIKSI (iza slijedi podatak, 
 import re
 
 EN: dict[str, str] = {
+    "Količina mora biti 0 ili veća.": "The quantity must be 0 or more.",
     "Upiši naziv dobavljača.": "Enter the supplier name.",
     "E-mail adresa nije ispravna.": "The e-mail address is not valid.",
     "Dobavljač se ovdje bira samo dok dio još nije naručen.": "A supplier can be chosen here only while the part has not been ordered yet.",

@@ -169,8 +169,9 @@ def pregled(db: Session, status: str = "", gb: str = "", radnik: str = "", q: st
             "apross": aross.konfigurirano(db)}
 
 
-def _stanje_apross(db: Session) -> dict | None:
-    """{šifra: stanje (zbroj svih skladišta)} ili None kad Apross nije dostupan."""
+def _stanje_apross(db: Session, skladiste: str | None = None) -> dict | None:
+    """{šifra: stanje (zbroj svih skladišta)} ili None kad Apross nije dostupan.
+    Uz `skladiste` (naziv, npr. „Roba") samo stanje tog skladišta."""
     try:
         from .narudzbe import _apross_stanje
         mapa = _apross_stanje(db)
@@ -178,7 +179,9 @@ def _stanje_apross(db: Session) -> dict | None:
         return None
     if mapa is None:
         return None
-    return {s: round(sum(st for _, st in lista), 3) for s, lista in mapa.items()}
+    samo = (skladiste or "").strip().lower()
+    return {s: round(sum(st for naz, st in lista if not samo or str(naz or "").strip().lower() == samo), 3)
+            for s, lista in mapa.items()}
 
 
 def po_artiklu(redovi: list[dict], stanje: dict | None) -> list[dict]:
