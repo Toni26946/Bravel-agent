@@ -1514,3 +1514,35 @@ def osiguraj_anamariju_skladiste(db: Session) -> None:
     except OSError:
         pass
     log.info("Skladište: račun za Anamariju osiguran (%s).", ona.korisnicko_ime)
+
+
+def osiguraj_mirelu_skladiste(db: Session) -> None:
+    """Jednokratno (Toni 17.12.2026., stavka „rn-mirela-pristup"): Mirela Azinović (ured) dobiva
+    račun u RN-u s ulogom skladištar — isto kao „Dodaj radnika" u Šifrarniku pa uloga Skladištar.
+    Lozinka je nasumična (vidljiva vlasniku u Šifrarniku → „poveznica za lozinku"). Ako račun već
+    postoji, ne dira se lozinka; samo se osigura uloga skladištar i da je aktivan. Guardano zastavicom."""
+    zastavica = Path(settings.upload_dir).parent / ".mirela_skladiste_v1"
+    try:
+        if zastavica.exists():
+            return
+    except OSError:
+        pass
+    svi = db.query(Korisnik).all()
+    ona = next((k for k in svi if {"mirela", "azinovic"} <= _tokeni(k.ime)), None)
+    if ona is None:
+        zauzeta = {k.korisnicko_ime for k in svi}
+        kor = "mirela.azinovic"
+        while kor in zauzeta:
+            kor += "2"
+        ona = Korisnik(ime="Azinović Mirela", korisnicko_ime=kor, uloga=Uloga.skladistar, aktivan=True)
+        _postavi_lozinku(ona, _pocetna_lozinka(kor))
+        db.add(ona)
+    else:
+        ona.uloga, ona.aktivan = Uloga.skladistar, True
+    db.commit()
+    try:
+        zastavica.parent.mkdir(parents=True, exist_ok=True)
+        zastavica.write_text("done", encoding="utf-8")
+    except OSError:
+        pass
+    log.info("Skladište: račun za Mirelu osiguran (%s).", ona.korisnicko_ime)
