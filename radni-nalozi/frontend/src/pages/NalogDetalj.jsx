@@ -58,6 +58,10 @@ export default function NalogDetalj() {
   const [lok, setLok] = useState(null)           // trenutna lokacija vozila (GPS → naziv mjesta)
   const [narKljuc, setNarKljuc] = useState(0)    // osvježi „Dijelovi za naručiti" nakon „Naruči" iz prijedloga
   const [izdKljuc, setIzdKljuc] = useState(0)   // nakon „Uzmi sa skladišta" ponovno učitaj „Utrošene dijelove"
+  // Podsjetnik prije „Gotov"/„Zatvoren" (Toni 17.12.2026.): za vozilo je stigao dio koji nije označen
+  // ugrađen. Nikad ne blokira — „bez ovoga" uvijek radi. Samo ured (mehaničar ne vidi skladište).
+  const [neugradjeno, setNeugradjeno] = useState(null)   // { status, dijelovi } | null
+  const [radiNeug, setRadiNeug] = useState(false)
 
   const ucitaj = () => api.nalog(id).then(setN).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [id])
@@ -90,9 +94,16 @@ export default function NalogDetalj() {
 
   const ciljevi = ciljeviStatusa(korisnik.uloga, n.status)
 
-  const promijeniStatus = async (status) => {
+  const promijeniStatus = async (status, bezPodsjetnika = false) => {
     setGreska('')
     const stari = n.status
+    if (!bezPodsjetnika && jeUrednik && (status === 'gotov' || status === 'zatvoren')) {
+      try {
+        const d = await api.predvideniDijelovi(id)
+        if (Array.isArray(d) && d.length) { setNeugradjeno({ status, dijelovi: d }); return }
+      } catch { /* podsjetnik nikad ne smije zaustaviti promjenu statusa */ }
+    }
+    setNeugradjeno(null)
     try {
       await api.nalogStatus(id, status); ucitaj()
       // ↶ Poništi: vrati prethodni status (WhatsApp #377).
@@ -104,6 +115,16 @@ export default function NalogDetalj() {
   }
 
   const jeUrednik = korisnik.uloga === 'voditelj' || korisnik.uloga === 'poslovodja'
+  // „✓ Sve ugrađeno": izdatnica za svaki stigli dio na ovaj nalog (kao gumb „✓ Ugrađeno"), pa status.
+  const sveUgradjeno = async () => {
+    const { status, dijelovi } = neugradjeno
+    setGreska(''); setRadiNeug(true)
+    try {
+      for (const x of dijelovi) await api.ugradiDio(id, { primka_id: x.primka_id, idx: x.idx, kolicina: null, sa_skladista: false })
+    } catch (e) { setGreska(e.message); setRadiNeug(false); setIzdKljuc((k) => k + 1); return }
+    setIzdKljuc((k) => k + 1); setRadiNeug(false)
+    promijeniStatus(status, true)
+  }
   const zapocniUredi = () => { setForma({ naslov: n.naslov || '', opis: n.opis || '' }); setUredi(true) }
   const spremiUredi = async () => {
     setGreska('')
@@ -134,6 +155,25 @@ export default function NalogDetalj() {
         <div className="greska" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ flex: 1 }}>{greska}</span>
           <button type="button" className="btn sekund mali" onClick={() => setGreska('')} title={t('NalogDetalj.zatvoriPoruku')}>✕</button>
+        </div>
+      )}
+      {neugradjeno && (
+        <div className="karta neug-karta">
+          <b>📦 {t('NalogDetalj.neugNaslov', { gb: voziloGb || '—' })}</b>
+          <ul>
+            {neugradjeno.dijelovi.map((x) => (
+              <li key={`${x.primka_id}:${x.idx}`}>
+                <b>{x.artikl}</b>{x.sifra ? <span className="meta"> · #{x.sifra}</span> : null} — {String(x.preostalo).replace('.', ',')} {x.jedinica || 'kom'}
+                <span className="meta"> · {x.dobavljac || '—'}{x.datum ? ` · ${hrDatum(String(x.datum).slice(0, 10))}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="btn-red">
+            <button type="button" className="btn" disabled={radiNeug} onClick={sveUgradjeno}>{t('NalogDetalj.neugSve', { status: t('status.' + neugradjeno.status) })}</button>
+            <button type="button" className="btn sekund" disabled={radiNeug} onClick={() => promijeniStatus(neugradjeno.status, true)}>{t('NalogDetalj.neugBez', { status: t('status.' + neugradjeno.status) })}</button>
+            <button type="button" className="btn sekund" disabled={radiNeug} onClick={() => setNeugradjeno(null)}>{t('NalogDetalj.neugOdustani')}</button>
+          </div>
+          <div className="meta" style={{ marginTop: 6 }}>{t('NalogDetalj.neugOpis')}</div>
         </div>
       )}
       {/* Test kočnica koji blokira zatvaranje — razvrstava se odmah ovdje (WhatsApp #411) */}
