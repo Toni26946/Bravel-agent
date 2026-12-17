@@ -62,6 +62,7 @@ class KorisnikCreate(KorisnikBase):
     korisnicko_ime: str | None = None
     lozinka: str | None = Field(default=None, min_length=8)
     prijavljuje_se: bool | None = None  # serviser (True) ili npr. skladištar (False); default True
+    u_evidenciji: bool | None = None    # evidencija radnog vremena; None = po ulozi (samo mehaničar)
 
 
 class KorisnikUpdate(BaseModel):
@@ -74,6 +75,7 @@ class KorisnikUpdate(BaseModel):
     prijavljuje_se: bool | None = None
     narucitelj: bool | None = None
     radi_na_nalozima: bool | None = None
+    u_evidenciji: bool | None = None   # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: list[str] | None = None   # kućice „što smije raditi" (ključevi iz skupine.py)
     lozinka: str | None = Field(default=None, min_length=8)
 
@@ -90,6 +92,7 @@ class KorisnikOut(ORM):
     prijavljuje_se: bool = True
     narucitelj: bool = False
     radi_na_nalozima: bool | None = False   # None = stari redak prije migracije → kao False
+    u_evidenciji: bool | None = None        # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: str | None = None      # "motor,podvozje" — None = nije postavljeno
     odsutnost_vrsta: str | None = None   # 'godisnji' | 'bolovanje'
     odsutnost_od: date | None = None
@@ -677,11 +680,24 @@ class Razduzenje(BaseModel):
     nalog_id: int | None = None      # razduženo na nalogu (izdatnica)
     izdatnica_id: int | None = None
     sa_skladista: bool = False       # dio je bio na skladištu (nije naručen za taj GB)
+    bez_naloga: bool = False         # izdatnica vezana samo uz GB — čeka ručno slanje u Apross
 
 
 class RazduzenjeIn(BaseModel):
-    gb: str
+    gb: str = ""
     kolicina: float = 1
+    # Tip izdatnice: dijelovi | osnovno (Toni 17.12.2026.). Osnovno sredstvo bez upisanog GB-a ide
+    # na zadano mjesto troška radione.
+    tip: str | None = None
+
+
+class IzdatnicaBezNalogaIn(BaseModel):
+    tip: str | None = None
+    gb: str | None = None
+
+
+class IzdatniceSlanjeIn(BaseModel):
+    ids: list[int] = []
 
 
 class ZaVozilo(BaseModel):
@@ -727,6 +743,9 @@ class PrimkaStavka(BaseModel):
     za: list[ZaVozilo] = []
     za_gb: str | None = None            # ZASTARJELO (prva verzija, samo jedan GB) → prebacuje se u `za`
     razduzenja: list[Razduzenje] = []   # kamo je dio otišao (GB + količina)
+    # Osnovno sredstvo (Toni 17.12.2026.): stavka se izdaje u Aprossu, ne na radni nalog —
+    # ne broji se u „Ušlo, nije izašlo", prijedloge ni podsjetnik i ne nudi se na nalogu.
+    os: bool = False
 
     @field_validator("za_gb", mode="before")
     @classmethod

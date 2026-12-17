@@ -139,6 +139,10 @@ class Korisnik(Base):
     # Ne-mehaničar (npr. skladištar Akshay) kojeg se SMIJE dodijeliti na nalog kao
     # mehaničara — pojavljuje se u popisu radnika naloga/plana i prima poveznicu.
     radi_na_nalozima: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Vodi li se u evidenciji radnog vremena radione (i u izvozu za obračun). Pristup portalu
+    # NIJE isto što i radnik radione (Toni 17.12.2026.): ured/uprava s ulogom skladištara ili
+    # voditelja ovdje ima False. None = još nije označeno → vidi evidencija_radnici.u_evidenciji.
+    u_evidenciji: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Skupine poslova koje majstor smije dobiti AUTOMATSKI (ključevi iz skupine.py,
     # odvojeni zarezom; npr. "pranje" ili "motor,podvozje"). None = još nije postavljeno.
     # Tekst, ne JSON (Postgres DISTINCT nad json stupcem puca).
@@ -583,8 +587,10 @@ class Izdatnica(Base):
     __tablename__ = "izdatnice"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nalog_id: Mapped[int] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True)
-    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga
+    # Prazno = izdatnica BEZ NALOGA (Toni 17.12.2026.): vezana samo uz GB; u Apross ne ide sama,
+    # nego je skladištar označi i pošalje sa Skladište → Izdatnice → „Bez naloga".
+    nalog_id: Mapped[int | None] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True, nullable=True)
+    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga (bez naloga: upisani GB)
     artikl_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Apross šifra
     artikl_naziv: Mapped[str] = mapped_column(String(200))
     kataloski: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -605,7 +611,7 @@ class Izdatnica(Base):
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
-    nalog: Mapped["Nalog"] = relationship()
+    nalog: Mapped["Nalog | None"] = relationship()
     kreirao: Mapped["Korisnik"] = relationship(foreign_keys=[kreirao_id])
 
 

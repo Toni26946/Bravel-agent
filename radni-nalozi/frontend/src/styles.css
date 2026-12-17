@@ -677,14 +677,22 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
     padding: 28px 28px 40px;
     max-width: 940px; width: 100%; margin: 0 auto;
   }
-  /* Stranice sa stupcima (npr. Nabava dijelova) smiju šire */
-  .sadrzaj.siroko { max-width: 1440px; }
+  /* Stranice s popisima i stupcima (Primke, Nalozi, Nabava dijelova…) koriste širinu ekrana,
+     stranice s tablicama (Ušlo-nije izašlo, Evidencija…) gotovo cijelu — bez praznih rubova
+     lijevo/desno na širokom monitoru (Toni 17.12.2026.). Popis putanja: Layout.jsx. */
+  .sadrzaj.siroko { max-width: 1800px; }
+  .sadrzaj.siroko.tablica { max-width: 2400px; }
 
   .fab { bottom: 28px; right: 28px; }
 
   /* Modali na sredini ekrana umjesto pri dnu */
   .sheet-bg { align-items: center; }
   .sheet { max-width: 480px; border-radius: 18px; }
+}
+
+/* Popis naloga na širokom ekranu: dvije kartice u redu (manje listanja), mobitel i uži ekrani kao prije. */
+@media (min-width: 1280px) {
+  .nalozi-popis { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
 }
 
 /* --- Ispis radnog naloga --------------------------------------------------- */
@@ -912,6 +920,34 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   border: 1px solid var(--rub, #e5e7eb); border-left: 4px solid var(--rub, #e5e7eb); border-radius: 8px; }
 .skl-dio-red.gotov { background: #ecfdf5; border-left-color: var(--zelena, #16a34a); }
 .skl-dio-red.kasni { background: #fef2f2; border-left-color: var(--crvena, #dc2626); }
+/* Osnovno sredstvo — izdaje se u Aprossu, ne čeka razduživanje (17.12.2026.) */
+.skl-dio-red.os { background: #f1f3f7; border-left-color: #64748b; }
+.skl-dio-red.os .sdr-naziv { color: #475569; }
+.sdr-oschip { padding: 3px 10px; font-size: 12px; font-weight: 600; color: #334155; background: #e2e8f0; white-space: nowrap; }
+.os-oznaka { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--meta, #6b7280); cursor: pointer; }
+.os-oznaka input { width: 17px; height: 17px; margin: 0; flex: none; }
+.os-oznaka.da { color: var(--plava, #0d47a1); }
+tr.os-red td { background: #f1f3f7; }
+/* Skladište → Izdatnice → „Bez naloga": stavke koje se označe i pošalju u Apross */
+.izd-bn-red { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; background: #fff; border-radius: 12px;
+  box-shadow: 0 1px 4px #0001; padding: 9px 12px; margin-bottom: 7px; border-left: 4px solid #d5dbea; }
+.izd-bn-red.da { border-left-color: var(--plava, #0d47a1); background: #f4f8ff; }
+.izd-bn-red.poslano { border-left-color: #2e7d32; background: #eef8f0; }
+.izd-bn-kuc { width: 22px; height: 22px; margin: 0; flex: none; cursor: pointer; }
+.izd-bn-glava { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.izd-bn-radnje { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.izd-bn-radnje select, .izd-bn-radnje .btn { margin: 0; height: 34px; }
+.izd-bn-tip { width: 170px; max-width: 60vw; font-size: 13px; padding: 0 8px; }
+.izd-bn-tip.os { background: #e3ecfb; color: #0e47a1; font-weight: 700; border-color: #b9cdf2; }
+/* „Ušlo, nije izašlo": obrazac Razduži ispod naziva stavke */
+.nz-razd { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.nz-razd input, .nz-razd select, .nz-razd .btn { margin: 0; height: 34px; flex: none; }
+.izd-bn-dno { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-top: 10px; }
+.izd-bn-dno .btn { width: auto; margin: 0; }
+@media (max-width: 600px) { .izd-bn-glava { flex-basis: calc(100% - 40px); } .izd-bn-radnje { padding-left: 32px; }
+  .izd-bn-radnje { flex-wrap: nowrap; width: 100%; } .izd-bn-tip { flex: 1 1 110px; min-width: 0; width: auto; }
+  .izd-bn-radnje .btn { flex: none; padding: 0 10px; }
+  .izd-bn-dno .btn:not(.sekund) { flex: 1 1 100%; } }
 .sdr-glava { flex: 1 1 180px; min-width: 0; }
 .sdr-naziv { display: block; font-weight: 600; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sdr-meta { font-size: 11.5px; color: var(--meta, #6b7280); }
@@ -923,6 +959,9 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
   max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .sdr-gb { width: 64px; }
 .sdr-kol { width: 52px; }
+/* izbor tipa izdatnice uz „Razduži" (dijelovi / osnovno sredstvo) */
+.sdr-tip { width: 150px; max-width: 46vw; font-size: 13px; padding: 0 8px; flex: none; }
+.sdr-tip.os { background: #e3ecfb; color: #0e47a1; font-weight: 700; border-color: #b9cdf2; }
 .sdr-btn { height: 32px; padding: 0 12px; flex: none; }
 .sdr-razd { flex-basis: 100%; display: flex; gap: 6px; flex-wrap: wrap; }
 .sdr-chip { font-size: 11.5px; background: var(--svijetla, #eef2f7); border-radius: 12px; padding: 1px 4px 1px 8px; display: inline-flex; align-items: center; gap: 2px; }

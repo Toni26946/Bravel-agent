@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from .. import evidencija_radnici
 from ..auth import hash_lozinka, je_samo_evidencija, trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_uloge
 from ..database import get_db
 from ..lozinke_vidljive import desifriraj, zapamti
@@ -105,6 +106,9 @@ def kreiraj(podaci: KorisnikCreate, _: Korisnik = Depends(samo_voditelj), db: Se
         telefon=podaci.telefon,
         funkcija=(podaci.funkcija or None),
         prijavljuje_se=True if podaci.prijavljuje_se is None else podaci.prijavljuje_se,
+        # pristup portalu ≠ radnik radione: u evidenciju sam ulazi samo mehaničar
+        u_evidenciji=(evidencija_radnici.zadano(podaci.uloga) if podaci.u_evidenciji is None
+                      else podaci.u_evidenciji),
         mora_promijeniti_lozinku=True,   # lozinku zna i onaj tko je otvorio račun → korisnik postavlja svoju
     )
     zapamti(k, lozinka)
@@ -157,6 +161,7 @@ def uvoz(podaci: KorisnikUvoz, _: Korisnik = Depends(samo_voditelj), db: Session
             korisnicko_ime=korisnicko,
             lozinka_hash=hash_lozinka(lozinka),
             uloga=podaci.uloga,
+            u_evidenciji=evidencija_radnici.zadano(podaci.uloga),
             mora_promijeniti_lozinku=True,
         )
         zapamti(novi, lozinka)
@@ -195,6 +200,8 @@ def azuriraj(
         k.prijavljuje_se = podaci.prijavljuje_se
     if podaci.narucitelj is not None:
         k.narucitelj = podaci.narucitelj
+    if podaci.u_evidenciji is not None:
+        k.u_evidenciji = podaci.u_evidenciji
     if podaci.radi_na_nalozima is not None:
         k.radi_na_nalozima = podaci.radi_na_nalozima
         if podaci.radi_na_nalozima:

@@ -21,6 +21,14 @@ const NAV_RED = [
   '/imenik', '/profil',
 ]
 
+// Računalo, širok ekran (Toni 17.12.2026.): stranice s tablicama i dugim popisima koriste širinu
+// prozora umjesto uske kolone s praznim rubovima. Na jednom mjestu da nova stranica s tablicom
+// ne ostane uska. Obrasci i detalji (otvoreni unutar iste stranice, `nazad` = funkcija) ostaju uski.
+// Mobitel se ne mijenja (pravila su u styles.css samo za ekrane ≥ 860 px).
+const S_TABLICOM = ['/skladiste', '/skladiste/neizdano', '/skladiste/izdatnice', '/evidencija', '/prikapcanje',
+  '/imenik', '/parkiranje', '/poslovodja', '/pregledi', '/michelin', '/vozaci', '/zaduzenja', '/testovi-kocnica']
+const S_POPISOM = ['/skladiste/dashboard', '/skladiste/primke', '/nalozi']
+
 export default function Layout({ naslov, nazad, children, akcija, siroko = false }) {
   const { korisnik } = useAuth()
   const { t } = useT()
@@ -365,7 +373,9 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
         })}
       </nav>
       {navOtvoren && <div className="nav-backdrop" onClick={toggleNav} />}
-      <main className={'sadrzaj' + (siroko ? ' siroko' : '')}>{children}</main>
+      <main className={'sadrzaj' + (typeof nazad === 'function' ? ''
+        : S_TABLICOM.includes(lok.pathname) ? ' siroko tablica'
+        : (siroko || S_POPISOM.includes(lok.pathname)) ? ' siroko' : '')}>{children}</main>
       {donji.length > 0 && (
         korisnik?.uloga !== 'radnik' && <nav className="donja-nav" aria-label={t('Mob.navigacija')}>
           {donji.map((x) => {

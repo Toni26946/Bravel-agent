@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 
@@ -53,9 +54,16 @@ export default function SkladisteDashboard() {
   const [doDat, setDoDat] = useState('')
   const [samoStari, setSamoStari] = useState(false)
   const [filterGb, setFilterGb] = useState('')   // samo dijelovi naručeni za to vozilo (ili na njega razduženi)
-  const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  const { korisnik } = useAuth()
+  const [bezRucno, setBezIzuzetih] = useState(null)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  // (zadano uključeno; osobi čije su to primke zadano ISKLJUČENO — ona radi baš s tim stavkama)
+  const [unio, setUnio] = useState('')   // samo primke koje je unijela ta osoba (Toni 17.12.2026.)
   const [sort, setSort] = useState('dana')   // dana | naziv | iznos | preostalo | dobavljac
-  const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol} }
+  const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol, tip} }
+  // Izdatnica bez naloga (Toni 17.12.2026.): kad GB nema otvoren nalog (i za primke koje se vode
+  // zasebno) razduženje čeka slanje na Skladište → Izdatnice. osGb = zadani GB za osnovno sredstvo.
+  const [osGb, setOsGb] = useState('')
+  const [bezNaloga, setBezNaloga] = useState(null)   // { gb } — zadnje razduženje koje čeka slanje
   const [pridruzi, setPridruzi] = useState(null)   // { gb, ops:[...] } — prozorčić „Pridruži operaciji"
 
   const odaberiRazdoblje = (kljuc) => {
@@ -65,13 +73,17 @@ export default function SkladisteDashboard() {
   }
 
   const ucitaj = () => api.primke().then(setPrimke).catch((e) => setGreska(e.message))
-  useEffect(() => { ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {}) }, [])
+  useEffect(() => {
+    ucitaj(); api.narucitelji().then(setNarucitelji).catch(() => {})
+    api.izdatniceBezNaloga().then((d) => setOsGb(d?.os_gb || '')).catch(() => {})
+  }, [])
 
   if (primke === null) return <Layout naslov={t('skl.dashNaslov')}><Spinner /></Layout>
 
   const danas = new Date()
   const dijelovi = []
   const izuzeti = [...new Set(primke.filter((p) => p.izuzeta).map((p) => p.kreirao?.ime).filter(Boolean))]
+  const bezIzuzetih = bezRucno ?? !izuzeti.includes(korisnik?.ime)
   for (const p of primke) {
     if (bezIzuzetih && p.izuzeta) continue
     const datum = p.datum || (p.kreiran ? p.kreiran.slice(0, 10) : null)
@@ -89,10 +101,16 @@ export default function SkladisteDashboard() {
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
         kreirao: p.kreirao?.ime || null,   // tko je napravio primku (Toni 04.12.2026.)
-        ...rasporedStanje(s.za, razd, gotov, dana) })
+        ...rasporedStanje(s.za, razd, gotov, dana),
+        // Osnovno sredstvo (Toni 17.12.2026.): izdaje se u Aprossu — ne čeka razduživanje i ne kasni
+        os: !!s.os, ...(s.os ? { kasni: false } : {}) })
     })
   }
+  // Tko je unio primku → broj dijelova (unutar razdoblja i kvačice „Bez primki: …")
+  const unositelji = Object.entries(dijelovi.reduce((m, x) => { if (x.kreirao) m[x.kreirao] = (m[x.kreirao] || 0) + 1; return m }, {}))
+    .sort((a, b) => a[0].localeCompare(b[0], 'hr'))
   let vidljivi = dijelovi
+  if (unio) vidljivi = vidljivi.filter((x) => x.kreirao === unio)
   if (samoStari) vidljivi = vidljivi.filter((x) => x.kasni)
   const gbQ = filterGb.trim().toUpperCase()
   if (gbQ) vidljivi = vidljivi.filter((x) => x.za.some((z) => z.gb === gbQ) || x.razd.some((r) => String(r.gb || '').toUpperCase() === gbQ))
@@ -111,13 +129,17 @@ export default function SkladisteDashboard() {
 
   const razduzi = async (x) => {
     const u = unos[kljuc(x)] || {}
-    const gb = (u.gb || '').trim() || x.prijedlogGb   // prazno → vozilo za koje je dio naručen (a još fali)
+    const tip = u.tip === 'osnovno' ? 'osnovno' : 'dijelovi'
+    // prazno → vozilo za koje je dio naručen (a još fali); osnovno sredstvo bez vozila → radiona
+    const gb = (u.gb || '').trim() || x.prijedlogGb || (tip === 'osnovno' ? osGb : '')
     const kol = parseFloat(String(u.kol || '').replace(',', '.'))
     if (!gb || !kol) { setGreska(t('skl.unesiGbKol')); return }
     setGreska('')
     try {
-      await api.dodajRazduzenje(x.pid, x.idx, { gb, kolicina: kol })
+      const p = await api.dodajRazduzenje(x.pid, x.idx, { gb, kolicina: kol, tip })
       setUnos((p) => ({ ...p, [kljuc(x)]: { gb: '', kol: '' } }))
+      const zadnje = (p?.stavke?.[x.idx]?.razduzenja || []).slice(-1)[0]
+      setBezNaloga(zadnje?.bez_naloga ? { gb: zadnje.gb } : null)
       ucitaj()
       // Dio je razdužen na GB — ima li taj GB operacija koje čekaju dijelove?
       try {
@@ -149,6 +171,19 @@ export default function SkladisteDashboard() {
     } catch (e) {
       setGreska(e.message)
       ucitaj()   // na grešci vrati stvarno stanje
+    }
+  }
+  // Oznaka „osnovno sredstvo" na stavci (stavi / makni) — odmah na ekranu, pa spremi.
+  const postaviOs = async (x, os) => {
+    setGreska('')
+    setPrimke((prev) => (prev || []).map((p) => (
+      p.id !== x.pid ? p : { ...p, stavke: (p.stavke || []).map((s, i) => (i === x.idx ? { ...s, os } : s)) }
+    )))
+    try {
+      await api.urediStavku(x.pid, x.idx, { os })
+    } catch (e) {
+      setGreska(e.message)
+      ucitaj()
     }
   }
 
@@ -214,6 +249,14 @@ export default function SkladisteDashboard() {
           <input style={{ width: '100%' }} value={filterGb} placeholder="GB" maxLength={20}
             onChange={(e) => setFilterGb(e.target.value.toUpperCase())} />
         </div>
+        <div style={{ flex: '1 1 180px' }}>
+          <label style={{ marginTop: 0 }}>{t('SkladisteDashboard.unio')}</label>
+          <select style={{ width: '100%' }} value={unio} onChange={(e) => setUnio(e.target.value)}>
+            <option value="">{t('SkladisteDashboard.unioSvi')}</option>
+            {unio && !unositelji.some(([o]) => o === unio) && <option value={unio}>{unio} (0)</option>}
+            {unositelji.map(([o, n]) => <option key={o} value={o}>{o} ({n})</option>)}
+          </select>
+        </div>
         <label className="pos-toggle" style={{ flex: '1 1 220px', marginTop: 0, paddingBottom: 8 }}>
           <input type="checkbox" checked={samoStari} onChange={(e) => setSamoStari(e.target.checked)} />
           {t('skl.stari6')}
@@ -239,12 +282,19 @@ export default function SkladisteDashboard() {
         </div>
       )}
 
+      {bezNaloga && (
+        <div className="karta" style={{ padding: '8px 12px', margin: '8px 0 0', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#f4f8ff' }}>
+          <span style={{ flex: '1 1 220px', minWidth: 0 }}>📋 {t('SkladisteDashboard.bezNalogaInfo', { gb: bezNaloga.gb })}</span>
+          <Link className="btn sekund mali" to="/skladiste/izdatnice?bez=1">{t('SkladisteDashboard.bezNalogaOtvori')}</Link>
+        </div>
+      )}
+
       <p className="meta" style={{ marginTop: 8 }}>{t('skl.dijelova', { n: vidljivi.length })}</p>
 
       {vidljivi.length === 0 ? (
         <p className="meta">{t('skl.nemaDijelova')}</p>
       ) : vidljivi.map((x) => {
-        const cls = x.gotov ? ' gotov' : (x.kasni ? ' kasni' : '')
+        const cls = x.os ? ' os' : (x.gotov ? ' gotov' : (x.kasni ? ' kasni' : ''))
         const u = unos[kljuc(x)] || {}
         const narIme = narucitelji.find((n) => n.id === x.narucioId)?.ime
         return (
@@ -252,35 +302,54 @@ export default function SkladisteDashboard() {
             <div className="sdr-glava">
               <span className="sdr-naziv" title={x.artikl}>{x.sifra != null && <span className="sdr-sifra">{x.sifra}</span>}{x.artikl}</span>
               <span className="sdr-meta">
-                {x.gotov ? '✓ ' + t('skl.ugradjeno') : `${t('skl.preostalo')}: ${broj(x.preostalo)} ${x.jedinica}`}
-                {` · ${t('skl.primljeno')} ${broj(x.prim)}`}
+                {x.os ? '' : (x.gotov ? '✓ ' + t('skl.ugradjeno') : `${t('skl.preostalo')}: ${broj(x.preostalo)} ${x.jedinica}`) + ' · '}
+                {`${t('skl.primljeno')} ${broj(x.prim)}`}
                 {x.cijena != null ? ` · ${eur(x.cijena)}/${x.jedinica}` : ''}
                 {x.iznos != null ? ` · ${t('skl.iznos')} ${eur(x.iznos)}` : ''}
-                {x.datum ? ` · ${t('skl.prijeDana', { n: x.dana })}` : ''}
+                {x.datum ? ` · ${x.os ? x.datum.split('-').reverse().join('.') + '.' : t('skl.prijeDana', { n: x.dana })}` : ''}
                 {x.brojOtp ? ` · ${x.brojOtp}` : ''}
                 {x.kreirao ? ` · 👤 ${x.kreirao}` : ''}
               </span>
             </div>
-            {!x.gotov && (
+            {x.os && (
               <>
-                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.prijedlogGb || t('skl.gb')} />
-                <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
-                  onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.prijedlogKol ?? x.preostalo)} />
+                <span className="sdr-chip sdr-oschip">🏷 {t('SkladisteDashboard.osChip')}</span>
+                <button className="btn sekund mali sdr-btn" onClick={() => postaviOs(x, false)}>↩ {t('SkladisteDashboard.nijeOs')}</button>
               </>
             )}
-            <div className="sdr-narwrap">
-              <select className="sdr-nar" value={x.narucioId || ''} title={t('skl.narucio')}
-                onChange={(e) => postaviNarucio(x, e.target.value)}>
-                <option value="">{t('skl.narucio')}…</option>
-                {narucitelji.map((n) => <option key={n.id} value={n.id}>{n.ime}</option>)}
-              </select>
-            </div>
-            {!x.gotov && (
-              <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
+            {!x.gotov && !x.os && (
+              <>
+                <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)}
+                  placeholder={x.prijedlogGb || (u.tip === 'osnovno' && osGb) || t('skl.gb')} />
+                <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
+                  onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.prijedlogKol ?? x.preostalo)} />
+                <select className={'sdr-tip' + (u.tip === 'osnovno' ? ' os' : '')} value={u.tip === 'osnovno' ? 'osnovno' : 'dijelovi'}
+                  title={t('SkladisteDashboard.tipTitle')} onChange={(e) => setU(x, 'tip', e.target.value)}>
+                  <option value="dijelovi">{t('SkladisteDashboard.tipDijelovi')}</option>
+                  <option value="osnovno">{t('SkladisteDashboard.tipOsnovno')}</option>
+                </select>
+              </>
             )}
-            {(x.razd.length > 0 || narIme || x.za.length > 0) && (
+            {!x.os && (
+              <div className="sdr-narwrap">
+                <select className="sdr-nar" value={x.narucioId || ''} title={t('skl.narucio')}
+                  onChange={(e) => postaviNarucio(x, e.target.value)}>
+                  <option value="">{t('skl.narucio')}…</option>
+                  {narucitelji.map((n) => <option key={n.id} value={n.id}>{n.ime}</option>)}
+                </select>
+              </div>
+            )}
+            {!x.gotov && !x.os && (
+              <>
+                <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
+                {x.razd.length === 0 && (
+                  <button className="btn sekund mali sdr-btn" title={t('SkladisteDashboard.osTitle')} onClick={() => postaviOs(x, true)}>🏷 {t('SkladisteDashboard.osGumb')}</button>
+                )}
+              </>
+            )}
+            {(x.razd.length > 0 || (!x.os && (narIme || x.za.length > 0))) && (
               <div className="sdr-razd">
-                {x.za.map((z, zi) => (z.skladiste
+                {(x.os ? [] : x.za).map((z, zi) => (z.skladiste
                   ? <span key={'z' + zi} className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>📦 {z.razduzeno > 0
                       ? t('SkladisteDashboard.skladisteOstalo', { o: broj(Math.max(0, z.kolicina - z.razduzeno)), n: broj(z.kolicina) })
                       : t('SkladisteDashboard.zaSkladiste', { n: broj(z.kolicina) })}</span>
@@ -290,10 +359,11 @@ export default function SkladisteDashboard() {
                 {x.razd.map((r, ri) => (
                   <span key={ri} className="sdr-chip">{r.sa_skladista ? '📦→' : ''}{t('skl.gb')} {r.gb}: {broj(r.kolicina)}
                     {r.nalog_id ? <Link to={`/nalozi/${r.nalog_id}`} title={t('SkladisteDashboard.naNalogu')} style={{ marginLeft: 4 }}>📋</Link> : null}
+                    {r.bez_naloga ? <Link to="/skladiste/izdatnice?bez=1" title={t('SkladisteDashboard.bezNalogaChip')} style={{ marginLeft: 4 }}>📤</Link> : null}
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
                   </span>
                 ))}
-                {narIme && <span className="sdr-chip sdr-narchip" title={t('skl.narucio')}>👤 {narIme}</span>}
+                {narIme && !x.os && <span className="sdr-chip sdr-narchip" title={t('skl.narucio')}>👤 {narIme}</span>}
               </div>
             )}
           </div>

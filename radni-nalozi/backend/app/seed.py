@@ -1534,7 +1534,9 @@ def osiguraj_mirelu_skladiste(db: Session) -> None:
         kor = "mirela.azinovic"
         while kor in zauzeta:
             kor += "2"
-        ona = Korisnik(ime="Azinović Mirela", korisnicko_ime=kor, uloga=Uloga.skladistar, aktivan=True)
+        # ured (mjesto troška 1000 UPRAVA): samo pristup skladišnim podacima, NIKAD u evidenciju vremena
+        ona = Korisnik(ime="Azinović Mirela", korisnicko_ime=kor, uloga=Uloga.skladistar, aktivan=True,
+                       u_evidenciji=False)
         _postavi_lozinku(ona, _pocetna_lozinka(kor))
         db.add(ona)
     else:
