@@ -599,6 +599,67 @@ def naruci_za_skladiste(p: ZaSkladisteIn, korisnik: Korisnik = Depends(za_skladi
     return [_out(n) for n in novi]
 
 
+# Prijedlog „zaliha je ispod uobičajene" (vidi app/zaliha_prijedlog.py) — samo čita i predlaže.
+@router.get("/za-skladiste/prijedlog")
+def prijedlog_za_skladiste(_: Korisnik = Depends(za_skladiste), db: Session = Depends(get_db)):
+    from types import SimpleNamespace
+
+    from .. import zaliha_prijedlog as ZP
+    from ..models import ZalihaPrag
+    from .evidencija_artikala import _stanje_apross, bez_izuzetih, svi_redovi
+    pravilo = {"dana": ZP.DANA, "min_dana": ZP.MIN_DANA, "min_vozila": ZP.MIN_VOZILA}
+    stanje = _stanje_apross(db)
+    if stanje is None:      # bez Aprossa nema stanja → ništa se ne predlaže (ne pogađamo)
+        return {"apross": False, "pravilo": pravilo, "prijedlozi": []}
+    pragovi = {p.sifra: {"drzimo": p.drzimo, "naziv": p.naziv, "kataloski": p.kataloski, "jmj": p.jmj}
+               for p in db.query(ZalihaPrag).all()}
+    naruceno: dict[int, float] = {}
+    for n in db.query(NarudzbaDio).filter(NarudzbaDio.skladiste.is_(True), NarudzbaDio.sifra.isnot(None),
+                                          NarudzbaDio.status.in_(("trazeno", "naruceno", "djelomicno"))).all():
+        naruceno[n.sifra] = naruceno.get(n.sifra, 0.0) + max(0.0, (n.kolicina or 0) - (n.kolicina_stiglo or 0))
+    lista = ZP.izracunaj(bez_izuzetih(svi_redovi(db), True), stanje, pragovi, naruceno, _danas_hr())
+    if lista:               # dobavljač kod kojeg je artikl zadnji put kupljen (povijest primki / cjenika)
+        from .ponude import _povijest_indeks, _prije
+        _zap, po_kat, po_sifri = _povijest_indeks(db)
+        for x in lista:
+            prije = [p for p in _prije(SimpleNamespace(kataloski=x["kataloski"], sifra=x["sifra"]), po_kat, po_sifri)
+                     if p.get("dobavljac") and p["dobavljac"] != "?"]
+            x["dobavljac"] = max(prije, key=lambda p: p["datum"] or "")["dobavljac"] if prije else None
+    return {"apross": True, "pravilo": pravilo, "prijedlozi": lista}
+
+
+class DrzimoIn(BaseModel):
+    sifra: int
+    drzimo: float | None = None     # None = natrag na izračun iz potrošnje; 0 = ne predlaži
+    naziv: str | None = None
+    kataloski: str | None = None
+    jmj: str | None = None
+
+
+@router.put("/za-skladiste/drzimo")
+def spremi_drzimo(p: DrzimoIn, korisnik: Korisnik = Depends(za_skladiste), db: Session = Depends(get_db)):
+    """Skladištar ispravi „inače držimo" za artikl — ispravak se pamti."""
+    from ..models import ZalihaPrag
+    red = db.get(ZalihaPrag, p.sifra)
+    if p.drzimo is None:
+        if red is not None:
+            db.delete(red)
+            db.commit()
+        return {"sifra": p.sifra, "drzimo": None}
+    if p.drzimo < 0 or p.drzimo > 100000:
+        raise HTTPException(status_code=400, detail="Količina mora biti 0 ili veća.")
+    if red is None:
+        red = ZalihaPrag(sifra=p.sifra)
+        db.add(red)
+    red.drzimo = float(p.drzimo)
+    red.naziv = (p.naziv or "").strip()[:200] or red.naziv
+    red.kataloski = (p.kataloski or "").strip()[:120] or red.kataloski
+    red.jmj = (p.jmj or "").strip()[:20] or red.jmj
+    red.azurirao_id = korisnik.id
+    db.commit()
+    return {"sifra": red.sifra, "drzimo": red.drzimo}
+
+
 class NarucenoIn(BaseModel):
     """„Naručeno" na već traženom dijelu (iz naloga) — s dobavljačem, načinom i rokom."""
     dobavljac: str | None = None

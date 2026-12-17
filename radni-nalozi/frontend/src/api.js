@@ -241,6 +241,8 @@ export const api = {
   // Brza narudžba skladištara (07.12.2026.): dobavljač, način (tel/mail/wa/web), rok, stavke za GB/skladište
   brzaNarudzba: (b) => zahtjev('/narudzbe/brza', { method: 'POST', body: b }),
   naruciZaSkladiste: (b) => zahtjev('/narudzbe/za-skladiste', { method: 'POST', body: b }),
+  zalihaPrijedlog: () => zahtjev('/narudzbe/za-skladiste/prijedlog'),
+  zalihaDrzimo: (b) => zahtjev('/narudzbe/za-skladiste/drzimo', { method: 'PUT', body: b }),
   narudzbaNaruceno: (id, b) => zahtjev(`/narudzbe/${id}/naruceno`, { method: 'POST', body: b }),
   procitajNarudzbu: (b) => zahtjev('/narudzbe/procitaj', { method: 'POST', body: b }),   // { tekst, fotke } → AI stavke
   // {gb, zadatak_id, operacija_id, opis} — bez posla i GB-a = najčešće za skladište

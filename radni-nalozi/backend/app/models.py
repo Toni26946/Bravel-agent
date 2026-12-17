@@ -671,6 +671,20 @@ class NarudzbaDio(Base):
 # jednom (skladištar ili iz Tonijevog popisa) i pamti; ključ = normalizirani naziv dobavljača.
 # Program na tu adresu NIŠTA ne šalje — služi samo za „Otvori u mailu" (mailto:).
 # ---------------------------------------------------------------------------
+class ZalihaPrag(Base):
+    """„Inače držimo" po artiklu — ispravak skladištara za prijedlog „zaliha ispod uobičajene"
+    (Toni 17.12.2026.). Bez retka se računa iz potrošnje zadnja 3 mjeseca; 0 = ne predlaži."""
+    __tablename__ = "zaliha_pragovi"
+
+    sifra: Mapped[int] = mapped_column(Integer, primary_key=True)          # Apross šifra artikla
+    drzimo: Mapped[float] = mapped_column(Float, default=0)
+    naziv: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    kataloski: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    jmj: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    azurirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
+
+
 class DobavljacKontakt(Base):
     __tablename__ = "dobavljaci_kontakti"
 
