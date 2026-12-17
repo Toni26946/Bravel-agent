@@ -466,10 +466,15 @@ class PitajBrojUnos(BaseModel):
 def pitaj_broj_popis(_: Korisnik = Depends(prikapcanje_pristup), db: Session = Depends(get_db)) -> dict:
     """📱 Kartica na Prikapčanju: vozači koje treba pitati za broj na kojem imaju WhatsApp."""
     from .. import pitaj_broj
-    pitanja = pitaj_broj.otvorena(db)
-    for p in pitanja:          # ime kako ga trenutno vodi Flota (zaduženje), inače zapisano
+    pitanja = []
+    for p in pitaj_broj.otvorena(db):
         _, vozac = flota.vozac_po_zaduzenju(p["gb"])
-        p["vozac"] = vozac or p.get("vozac")
+        if p.get("vrsta") == "vozac":
+            if vozac:          # kamion je u međuvremenu dobio vozača → pitanje više ne stoji
+                continue
+        else:                  # ime kako ga trenutno vodi Flota (zaduženje), inače zapisano
+            p["vozac"] = vozac or p.get("vozac")
+        pitanja.append(p)
     return {"pitanja": pitanja}
 
 
@@ -487,6 +492,36 @@ async def pitaj_broj_upis(podaci: PitajBrojUnos, korisnik: Korisnik = Depends(pr
         raise HTTPException(status_code=404, detail="Ovo pitanje je već riješeno")
     except PermissionError:
         raise HTTPException(status_code=400, detail="Upiši cijeli broj s pozivnim brojem, npr. 091 123 4567 ili +385 91 123 4567")
+
+
+class PitajVozacaUnos(BaseModel):
+    kamion_gb: str
+    vozac: str | None = None
+    ne_znam: bool = False
+
+
+@router.post("/pitaj-vozaca")
+async def pitaj_vozaca_odgovor(podaci: PitajVozacaUnos, korisnik: Korisnik = Depends(prikapcanje_pristup),
+                               db: Session = Depends(get_db)) -> dict:
+    """🚚 „Tko vozi GB …?" — ime s popisa vozača ili „Ne znam". Odgovor se samo zapiše (zaduženje se
+    ne mijenja i nikome se ništa ne šalje)."""
+    from .. import pitaj_broj
+    ime = None
+    if not podaci.ne_znam:
+        trazi = " ".join((podaci.vozac or "").split()).lower()
+        if not trazi:
+            raise HTTPException(status_code=400, detail="Odaberi vozača")
+        popis = await flota.vozaci_izbor()
+        if popis is None:
+            raise HTTPException(status_code=503, detail="Flota OS se trenutno ne javlja — probaj za minutu")
+        ime = next((v["ime"] for v in popis if isinstance(v, dict) and v.get("ime")
+                    and " ".join(str(v["ime"]).split()).lower() == trazi), None)
+        if not ime:
+            raise HTTPException(status_code=400, detail="Odaberi vozača")
+    try:
+        return pitaj_broj.odgovori(db, podaci.kamion_gb, ime, korisnik.ime)
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Ovo pitanje je već riješeno")
 
 
 @router.get("/pitaj-broj/stanje")

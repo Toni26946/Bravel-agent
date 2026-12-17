@@ -158,6 +158,7 @@ export const api = {
   // 📱 Pitaj vozača za broj na kojem ima WhatsApp (kartica na Prikapčanju) → Flotin Imenik
   pitajBroj: () => zahtjev('/vozila/pitaj-broj'),
   pitajBrojUpisi: (b) => zahtjev('/vozila/pitaj-broj', { method: 'POST', body: b }),
+  pitajVozacaOdgovori: (b) => zahtjev('/vozila/pitaj-vozaca', { method: 'POST', body: b }),
   servisi: () => zahtjev('/vozila/servisi'),
   servisiUvoz: (stavke) => zahtjev('/vozila/servisi/uvoz', { method: 'POST', body: stavke }),
   servisiKmUvoz: (stavke) => zahtjev('/vozila/servisi/km-uvoz', { method: 'POST', body: stavke }),
