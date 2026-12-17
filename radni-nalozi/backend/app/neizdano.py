@@ -13,6 +13,9 @@ Koliko stavke još „visi":
 - Inače (Apross nedostupan, primka nije poslana, nema šifre) → primljeno − razduženo na
   primki − ručne izdatnice iste šifre (bez primke), najstarije primke prve.
 Storno primke / povrati se ne broje.
+Stavke označene kao OSNOVNO SREDSTVO (`os`, Toni 17.12.2026.) izdaju se u Aprossu, ne na nalog:
+u računu ostaju (da stanje u Aprossu ne „prijeđe" na druge primke iste šifre), ali se na popisu,
+u prijedlozima i u podsjetniku ne prikazuju — osim kad se izričito traže (`s_os`).
 
 Podsjetnik (WhatsApp, kroz bravel-agent predložak `poruka_dispecera` — radi i izvan 24 h
 prozora) je UGAŠEN dok se izričito ne upali postavkom `neizdano_wa`:
@@ -63,9 +66,11 @@ def _apross_stanje(db) -> dict | None:
     return {sif: sum(x[1] for x in lst) for sif, lst in mapa.items()}
 
 
-def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool = True) -> dict:
+def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool = True,
+                      s_os: bool = False) -> dict:
     """{redovi, apross} — svaka stavka primke koja još nije (sva) izdana.
-    `stanje`: True = dohvati iz Aprossa, None = bez Aprossa, dict = zadano (testovi)."""
+    `stanje`: True = dohvati iz Aprossa, None = bez Aprossa, dict = zadano (testovi).
+    `s_os`: uključi i stavke označene kao osnovno sredstvo (red tada nosi `os: True`)."""
     danas = danas or date.today()
     if stanje is True:
         stanje = _apross_stanje(db)
@@ -86,7 +91,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
             except (TypeError, ValueError):
                 sif = None
             red.append({"p": p, "d": d, "idx": idx, "s": s, "sif": sif, "kol": kol,
-                        "ost": max(0.0, round(kol - razd, 4)), "izvor": "rn"})
+                        "ost": max(0.0, round(kol - razd, 4)), "izvor": "rn", "os": bool(s.get("os"))})
 
     po_aprossu, ostali = [], []
     for r in red:
@@ -116,7 +121,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
 
     out = []
     for r in red:
-        if r["ost"] <= 1e-9:
+        if r["ost"] <= 1e-9 or (r["os"] and not s_os):
             continue
         p, s = r["p"], r["s"]
         cij = _kol(s.get("cijena")) if s.get("cijena") not in (None, "") else None
@@ -131,7 +136,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
             "primljeno": r["kol"], "neizdano": r["ost"], "cijena": cij,
             "iznos": round(r["ost"] * cij, 2) if cij is not None else None,
             "za_gb": [str(z.get("gb")) for z in za if not z.get("skladiste") and z.get("gb")],
-            "skladiste": any(z.get("skladiste") for z in za), "izvor": r["izvor"],
+            "skladiste": any(z.get("skladiste") for z in za), "izvor": r["izvor"], "os": r["os"],
         })
     out.sort(key=lambda x: (-x["dani"], x["dobavljac"] or "", x["primka_id"], x["idx"]))
     return {"redovi": out, "apross": stanje is not None}

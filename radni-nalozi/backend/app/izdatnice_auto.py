@@ -65,7 +65,7 @@ def predvideni_dijelovi(db, nalog: Nalog) -> list[dict]:
     out = []
     for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
         for idx, s in enumerate(p.stavke or []):
-            if not isinstance(s, dict):
+            if not isinstance(s, dict) or s.get("os"):   # osnovno sredstvo se ne traži na nalogu
                 continue
             za = sum(_kol(z.get("kolicina")) for z in (s.get("za") or [])
                      if isinstance(z, dict) and not z.get("skladiste") and gb_kljuc(z.get("gb")) == gb)
@@ -94,7 +94,7 @@ def skladisni_dijelovi(db) -> list[dict]:
     out = []
     for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
         for idx, s in enumerate(p.stavke or []):
-            if not isinstance(s, dict):
+            if not isinstance(s, dict) or s.get("os"):   # osnovno sredstvo se ne nudi „sa skladišta"
                 continue
             na_sklad = sum(_kol(z.get("kolicina")) for z in (s.get("za") or [])
                            if isinstance(z, dict) and z.get("skladiste"))

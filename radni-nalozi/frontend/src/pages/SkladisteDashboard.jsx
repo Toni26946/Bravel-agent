@@ -90,7 +90,9 @@ export default function SkladisteDashboard() {
         iznos: cij == null ? null : Math.round(cij * prim * 100) / 100,
         prim, razd, preostalo, gotov, dana, datum, dobavljac: p.dobavljac, brojOtp: p.broj_otpremnice, narucioId: s.narucio_id,
         kreirao: p.kreirao?.ime || null,   // tko je napravio primku (Toni 04.12.2026.)
-        ...rasporedStanje(s.za, razd, gotov, dana) })
+        ...rasporedStanje(s.za, razd, gotov, dana),
+        // Osnovno sredstvo (Toni 17.12.2026.): izdaje se u Aprossu — ne čeka razduživanje i ne kasni
+        os: !!s.os, ...(s.os ? { kasni: false } : {}) })
     })
   }
   // Tko je unio primku → broj dijelova (unutar razdoblja i kvačice „Bez primki: …")
@@ -154,6 +156,19 @@ export default function SkladisteDashboard() {
     } catch (e) {
       setGreska(e.message)
       ucitaj()   // na grešci vrati stvarno stanje
+    }
+  }
+  // Oznaka „osnovno sredstvo" na stavci (stavi / makni) — odmah na ekranu, pa spremi.
+  const postaviOs = async (x, os) => {
+    setGreska('')
+    setPrimke((prev) => (prev || []).map((p) => (
+      p.id !== x.pid ? p : { ...p, stavke: (p.stavke || []).map((s, i) => (i === x.idx ? { ...s, os } : s)) }
+    )))
+    try {
+      await api.urediStavku(x.pid, x.idx, { os })
+    } catch (e) {
+      setGreska(e.message)
+      ucitaj()
     }
   }
 
@@ -257,7 +272,7 @@ export default function SkladisteDashboard() {
       {vidljivi.length === 0 ? (
         <p className="meta">{t('skl.nemaDijelova')}</p>
       ) : vidljivi.map((x) => {
-        const cls = x.gotov ? ' gotov' : (x.kasni ? ' kasni' : '')
+        const cls = x.os ? ' os' : (x.gotov ? ' gotov' : (x.kasni ? ' kasni' : ''))
         const u = unos[kljuc(x)] || {}
         const narIme = narucitelji.find((n) => n.id === x.narucioId)?.ime
         return (
@@ -265,35 +280,48 @@ export default function SkladisteDashboard() {
             <div className="sdr-glava">
               <span className="sdr-naziv" title={x.artikl}>{x.sifra != null && <span className="sdr-sifra">{x.sifra}</span>}{x.artikl}</span>
               <span className="sdr-meta">
-                {x.gotov ? '✓ ' + t('skl.ugradjeno') : `${t('skl.preostalo')}: ${broj(x.preostalo)} ${x.jedinica}`}
-                {` · ${t('skl.primljeno')} ${broj(x.prim)}`}
+                {x.os ? '' : (x.gotov ? '✓ ' + t('skl.ugradjeno') : `${t('skl.preostalo')}: ${broj(x.preostalo)} ${x.jedinica}`) + ' · '}
+                {`${t('skl.primljeno')} ${broj(x.prim)}`}
                 {x.cijena != null ? ` · ${eur(x.cijena)}/${x.jedinica}` : ''}
                 {x.iznos != null ? ` · ${t('skl.iznos')} ${eur(x.iznos)}` : ''}
-                {x.datum ? ` · ${t('skl.prijeDana', { n: x.dana })}` : ''}
+                {x.datum ? ` · ${x.os ? x.datum.split('-').reverse().join('.') + '.' : t('skl.prijeDana', { n: x.dana })}` : ''}
                 {x.brojOtp ? ` · ${x.brojOtp}` : ''}
                 {x.kreirao ? ` · 👤 ${x.kreirao}` : ''}
               </span>
             </div>
-            {!x.gotov && (
+            {x.os && (
+              <>
+                <span className="sdr-chip sdr-oschip">🏷 {t('SkladisteDashboard.osChip')}</span>
+                <button className="btn sekund mali sdr-btn" onClick={() => postaviOs(x, false)}>↩ {t('SkladisteDashboard.nijeOs')}</button>
+              </>
+            )}
+            {!x.gotov && !x.os && (
               <>
                 <input className="sdr-gb" value={u.gb || ''} onChange={(e) => setU(x, 'gb', e.target.value)} placeholder={x.prijedlogGb || t('skl.gb')} />
                 <input className="sdr-kol" type="text" inputMode="decimal" value={u.kol || ''}
                   onChange={(e) => setU(x, 'kol', e.target.value.replace(/[^0-9.,]/g, ''))} placeholder={String(x.prijedlogKol ?? x.preostalo)} />
               </>
             )}
-            <div className="sdr-narwrap">
-              <select className="sdr-nar" value={x.narucioId || ''} title={t('skl.narucio')}
-                onChange={(e) => postaviNarucio(x, e.target.value)}>
-                <option value="">{t('skl.narucio')}…</option>
-                {narucitelji.map((n) => <option key={n.id} value={n.id}>{n.ime}</option>)}
-              </select>
-            </div>
-            {!x.gotov && (
-              <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
+            {!x.os && (
+              <div className="sdr-narwrap">
+                <select className="sdr-nar" value={x.narucioId || ''} title={t('skl.narucio')}
+                  onChange={(e) => postaviNarucio(x, e.target.value)}>
+                  <option value="">{t('skl.narucio')}…</option>
+                  {narucitelji.map((n) => <option key={n.id} value={n.id}>{n.ime}</option>)}
+                </select>
+              </div>
             )}
-            {(x.razd.length > 0 || narIme || x.za.length > 0) && (
+            {!x.gotov && !x.os && (
+              <>
+                <button className="btn mali sdr-btn" onClick={() => razduzi(x)}>{t('skl.razduzi')}</button>
+                {x.razd.length === 0 && (
+                  <button className="btn sekund mali sdr-btn" title={t('SkladisteDashboard.osTitle')} onClick={() => postaviOs(x, true)}>🏷 {t('SkladisteDashboard.osGumb')}</button>
+                )}
+              </>
+            )}
+            {(x.razd.length > 0 || (!x.os && (narIme || x.za.length > 0))) && (
               <div className="sdr-razd">
-                {x.za.map((z, zi) => (z.skladiste
+                {(x.os ? [] : x.za).map((z, zi) => (z.skladiste
                   ? <span key={'z' + zi} className="sdr-chip sdr-narchip" title={t('SkladisteDashboard.zaGbTitle')}>📦 {z.razduzeno > 0
                       ? t('SkladisteDashboard.skladisteOstalo', { o: broj(Math.max(0, z.kolicina - z.razduzeno)), n: broj(z.kolicina) })
                       : t('SkladisteDashboard.zaSkladiste', { n: broj(z.kolicina) })}</span>
@@ -306,7 +334,7 @@ export default function SkladisteDashboard() {
                     <button className="sdr-chip-x" onClick={() => makniRazd(x, ri)} title="✕">✕</button>
                   </span>
                 ))}
-                {narIme && <span className="sdr-chip sdr-narchip" title={t('skl.narucio')}>👤 {narIme}</span>}
+                {narIme && !x.os && <span className="sdr-chip sdr-narchip" title={t('skl.narucio')}>👤 {narIme}</span>}
               </div>
             )}
           </div>

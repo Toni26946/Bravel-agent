@@ -144,3 +144,54 @@ def test_red_nosi_oznaku_izuzete_primke():
     r = {x["broj_otpremnice"]: x for x in NZ.neizdani_dijelovi(db, DANAS, stanje=None)["redovi"]}
     assert r["OT-A"]["izuzeta"] is False and r["OT-A"]["upisao"] == "Konathukatiil Akshay"
     assert r["OT-L"]["izuzeta"] is True and r["OT-L"]["upisao"] == "Kraljiček Laura"
+
+
+def test_osnovno_sredstvo_se_ne_broji_ali_ostaje_u_racunu():
+    """Stavka označena kao osnovno sredstvo (Toni 17.12.2026.): nema je na popisu ni u zbroju,
+    vraća se uz `s_os`; stanje iz Aprossa i dalje „troši" pa druge primke ne dobiju njezin komad."""
+    db, k = _db()
+    stara = _primka(db, k, date(2026, 11, 1), [_st("Dizalica", 1, 76.0, sifra=500)], apross=11, broj="OT-STARA")
+    _primka(db, k, date(2026, 12, 1), [_st("Dizalica", 1, 76.0, sifra=500), _st("Filter", 2, 10.0, sifra=600)],
+            apross=12, broj="OT-NOVA")
+    stanje = {500: 1.0, 600: 2.0}                       # u Aprossu je još 1 dizalica (ona novija)
+    prije = {(x["broj_otpremnice"], x["artikl"]) for x in NZ.neizdani_dijelovi(db, DANAS, stanje=stanje)["redovi"]}
+    assert prije == {("OT-NOVA", "Dizalica"), ("OT-NOVA", "Filter")}
+
+    p = P.uredi_stavku(db.query(Primka).filter_by(broj_otpremnice="OT-NOVA").one().id, 0, {"os": True}, _=k, db=db)
+    assert p.stavke[0]["os"] is True and not p.stavke[1].get("os")
+    rez = NZ.neizdani_dijelovi(db, DANAS, stanje=stanje)["redovi"]
+    assert [(x["broj_otpremnice"], x["artikl"]) for x in rez] == [("OT-NOVA", "Filter")]      # stara NE iskače
+    assert NZ.sazetak(rez, 7) == (1, 20.0)
+    sve = NZ.neizdani_dijelovi(db, DANAS, stanje=stanje, s_os=True)["redovi"]
+    assert {(x["artikl"], x["os"]) for x in sve} == {("Dizalica", True), ("Filter", False)}
+
+    ruta = P.neizdano(dani=0, _=k, db=db)               # bez Aprossa (nije podešen) → račun iz RN-a
+    assert [x["artikl"] for x in ruta["os_redovi"]] == ["Dizalica"] and ruta["os_redovi"][0]["primka_id"] == p.id
+    assert all(not x["os"] for x in ruta["redovi"]) and ruta["stavki"] == len(ruta["redovi"])
+
+    P.uredi_stavku(p.id, 0, {"os": False}, _=k, db=db)  # oznaka se može vratiti
+    assert ("OT-NOVA", "Dizalica") in {(x["broj_otpremnice"], x["artikl"])
+                                        for x in NZ.neizdani_dijelovi(db, DANAS, stanje=stanje)["redovi"]}
+    assert stara.stavke[0].get("os") in (None, False)
+
+
+def test_osnovno_sredstvo_se_ne_nudi_na_nalogu():
+    from app import izdatnice_auto as IA
+    db, k = _db()
+    v = Vozilo(gb="174")
+    db.add(v)
+    db.commit()
+    n = Nalog(broj="RN-OS", vozilo_id=v.id, naslov="x", kreirao_id=k.id)
+    db.add(n)
+    db.commit()
+    p = _primka(db, k, date(2026, 12, 1), [
+        _st("Kompresor", 1, 1280.0, za=[{"gb": "174", "kolicina": 1}]),
+        _st("Filter ulja", 6, 53.0, za=[{"skladiste": True, "kolicina": 6}]),
+        _st("Dizalica 20 t", 1, 612.0, za=[{"skladiste": True, "kolicina": 1}]),
+    ])
+    assert [x["artikl"] for x in IA.predvideni_dijelovi(db, n)] == ["Kompresor"]
+    assert {x["artikl"] for x in IA.skladisni_dijelovi(db)} == {"Filter ulja", "Dizalica 20 t"}
+    P.uredi_stavku(p.id, 0, {"os": True}, _=k, db=db)
+    P.uredi_stavku(p.id, 2, {"os": True}, _=k, db=db)
+    assert IA.predvideni_dijelovi(db, n) == []
+    assert {x["artikl"] for x in IA.skladisni_dijelovi(db)} == {"Filter ulja"}
