@@ -40,6 +40,7 @@ import SkladisteDashboard from './pages/SkladisteDashboard'
 import SkladisteInventura from './pages/SkladisteInventura'
 import CijeneDijelova from './pages/CijeneDijelova'
 import SkladisteNeizdano from './pages/SkladisteNeizdano'
+import SkladisteEvidencijaArtikala from './pages/SkladisteEvidencijaArtikala'
 import SkladisteUpute from './pages/SkladisteUpute'
 import SkladisteZaPotvrdu from './pages/SkladisteZaPotvrdu'
 import EvidencijaRV from './pages/EvidencijaRV'
@@ -179,6 +180,7 @@ export default function App() {
       <Route path="/skladiste/dashboard" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteDashboard /></Zasticeno>} />
       <Route path="/skladiste/inventura" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteInventura /></Zasticeno>} />
       <Route path="/skladiste/cijene" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><CijeneDijelova /></Zasticeno>} />
+      <Route path="/skladiste/evidencija-artikala" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteEvidencijaArtikala /></Zasticeno>} />
       <Route path="/skladiste/neizdano" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteNeizdano /></Zasticeno>} />
       <Route path="/skladiste/upute" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteUpute /></Zasticeno>} />
       <Route path="/skladiste/za-potvrdu" element={<Zasticeno uloge={['skladistar', 'voditelj', 'poslovodja']}><SkladisteZaPotvrdu /></Zasticeno>} />
