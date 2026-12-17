@@ -8,6 +8,9 @@ Poruke koje završavaju s „: " ili „— " su PREFIKSI (iza slijedi podatak, 
 import re
 
 EN: dict[str, str] = {
+    "Upiši naziv dobavljača.": "Enter the supplier name.",
+    "E-mail adresa nije ispravna.": "The e-mail address is not valid.",
+    "Dobavljač se ovdje bira samo dok dio još nije naručen.": "A supplier can be chosen here only while the part has not been ordered yet.",
     "Nevažeći ili istekli token": "Invalid or expired session",
     "Nevažeći servisni ključ": "Invalid service key",
     "Nedostaje token": "Missing session token",

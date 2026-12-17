@@ -189,3 +189,70 @@ def test_poruke_imaju_engleski_prijevod():
                "Dostava ne može biti manja od 0.", "Link mora početi s http:// ili https://.",
                "Dio je već naručen.", "Ovaj dio je već izdan ili ga na primki više nema."):
         assert prevedi(hr, "en") != hr
+
+
+# --- Za naručiti PO DOBAVLJAČU, adresa dobavljača, „upit poslan" (Toni 17.12.2026.) ---
+def test_po_dobavljacu_zadnji_iz_povijesti_odabrani_i_adresa():
+    db = _db()
+    skl, _, a, b = _scena(db)
+    db.add(Primka(dobavljac="STARI DOBAVLJAČ d.o.o.", broj_otpremnice="1", datum=date(2026, 10, 1), kreirao_id=skl.id,
+                  stavke=[{"artikl": "Kočni cilindar (KC-333.1)", "kolicina": 1, "jedinica": "kom", "cijena": 99.0}]))
+    db.add(Primka(dobavljac="NOVIJI DOBAVLJAČ", broj_otpremnice="2", datum=date(2026, 12, 1), kreirao_id=skl.id,
+                  stavke=[{"artikl": "Kočni cilindar (KC-333.1)", "kolicina": 1, "jedinica": "kom", "cijena": 120.0}]))
+    db.commit()
+    r = P.po_dobavljacu(_=skl, db=db)
+    # dio A: kod koga je ZADNJI put kupljen (ne najjeftiniji); dio B: nema povijesti → nepoznat
+    assert r["dijelovi"][a.id]["dobavljac"] == "NOVIJI DOBAVLJAČ" and r["dijelovi"][a.id]["izvor"] == "povijest"
+    assert r["dijelovi"][a.id]["cijena"] == 120.0
+    assert r["dijelovi"][b.id]["dobavljac"] is None and r["emailovi"] == {}
+    # skladištar odabere dobavljača za B → pamti se na dijelu; za A promijeni na starog (cijena iz povijesti)
+    P.dobavljac_dijela(b.id, P.DobavljacDijelaIn(dobavljac="Zračni Jastuci d.o.o.", dobavljac_sifra=77), korisnik=skl, db=db)
+    P.dobavljac_dijela(a.id, P.DobavljacDijelaIn(dobavljac="Stari dobavljač d.o.o."), korisnik=skl, db=db)
+    # adresa se upiše jednom (ključ ne ovisi o velikim slovima i točkama)
+    P.spremi_email(P.DobavljacEmailIn(dobavljac="STARI DOBAVLJAČ D.O.O.", email=" prodaja@stari.example "), korisnik=skl, db=db)
+    r = P.po_dobavljacu(_=skl, db=db)
+    assert r["dijelovi"][b.id] == {"dobavljac": "Zračni Jastuci d.o.o.", "dobavljac_sifra": 77, "izvor": "odabran",
+                                   "cijena": None, "datum": None, "upit_poslan": None}
+    assert r["dijelovi"][a.id]["izvor"] == "odabran" and r["dijelovi"][a.id]["cijena"] == 99.0
+    assert r["emailovi"] == {"Stari dobavljač d.o.o.": "prodaja@stari.example"}
+    # prazno = natrag na prijedlog iz povijesti; adresa prazno = obrisana
+    P.dobavljac_dijela(a.id, P.DobavljacDijelaIn(dobavljac=""), korisnik=skl, db=db)
+    P.spremi_email(P.DobavljacEmailIn(dobavljac="Stari dobavljač d.o.o.", email=""), korisnik=skl, db=db)
+    r = P.po_dobavljacu(_=skl, db=db)
+    assert r["dijelovi"][a.id]["dobavljac"] == "NOVIJI DOBAVLJAČ" and r["emailovi"] == {}
+
+
+def test_adresa_dobavljaca_i_odabir_granice():
+    db = _db()
+    skl, _, a, _b = _scena(db)
+    for los in ("nije-adresa", "a@b", "dva@x.hr, tri@x.hr", "s razmakom@x.hr"):
+        with pytest.raises(HTTPException) as e:
+            P.spremi_email(P.DobavljacEmailIn(dobavljac="Dobavljač", email=los), korisnik=skl, db=db)
+        assert e.value.status_code == 400
+    with pytest.raises(HTTPException) as e:
+        P.spremi_email(P.DobavljacEmailIn(dobavljac=" . ", email="a@b.hr"), korisnik=skl, db=db)
+    assert e.value.status_code == 400
+    # dobavljač se ovdje bira samo dok dio nije naručen
+    a.status = "naruceno"
+    db.commit()
+    with pytest.raises(HTTPException) as e:
+        P.dobavljac_dijela(a.id, P.DobavljacDijelaIn(dobavljac="Netko"), korisnik=skl, db=db)
+    assert e.value.status_code == 409
+    with pytest.raises(HTTPException) as e:
+        P.dobavljac_dijela(99999, P.DobavljacDijelaIn(dobavljac="Netko"), korisnik=skl, db=db)
+    assert e.value.status_code == 404
+
+
+def test_upit_poslan_je_samo_oznaka_na_dijelovima_za_naruciti():
+    db = _db()
+    skl, _, a, b = _scena(db)
+    b.status = "naruceno"          # već naručen dio ne dobiva oznaku
+    db.commit()
+    assert P.upit_poslan(P.UpitPoslanIn(ids=[a.id, b.id]), _=skl, db=db) == {"oznaceno": 1}
+    db.refresh(a); db.refresh(b)
+    assert a.upit_poslan is not None and b.upit_poslan is None and a.status == "trazeno"
+    assert P.po_dobavljacu(_=skl, db=db)["dijelovi"][a.id]["upit_poslan"]
+    P.upit_poslan(P.UpitPoslanIn(ids=[a.id], poslan=False), _=skl, db=db)
+    db.refresh(a)
+    assert a.upit_poslan is None
+    assert P.upit_poslan(P.UpitPoslanIn(ids=[]), _=skl, db=db) == {"oznaceno": 0}

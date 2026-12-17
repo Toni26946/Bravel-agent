@@ -230,6 +230,11 @@ export const api = {
   dodajPonudu: (nid, p) => zahtjev(`/ponude/narudzba/${nid}`, { method: 'POST', body: p }),
   obrisiPonudu: (pid) => zahtjev(`/ponude/${pid}`, { method: 'DELETE' }),
   potvrdiPonudu: (pid) => zahtjev(`/ponude/${pid}/potvrdi`, { method: 'POST' }),
+  // Za naručiti po dobavljaču: dobavljač dijela, adresa dobavljača, oznaka upit-poslan (program ne šalje sam)
+  poDobavljacu: () => zahtjev('/ponude/po-dobavljacu'),
+  dobavljacEmail: (b) => zahtjev('/ponude/dobavljac-email', { method: 'PUT', body: b }),
+  dobavljacDijela: (nid, b) => zahtjev(`/ponude/narudzba/${nid}/dobavljac`, { method: 'POST', body: b }),
+  upitPoslan: (b) => zahtjev('/ponude/upit-poslan', { method: 'POST', body: b }),
   upitDobavljacima: (p = {}) => zahtjev('/ponude/upit?' + new URLSearchParams(Object.fromEntries(Object.entries(p).filter(([, v]) => v != null && v !== ''))).toString()),
   uvozPonudaPregled: (tekst) => zahtjev('/ponude/uvoz-pregled', { method: 'POST', body: { tekst } }),
   uvozPonuda: (p) => zahtjev('/ponude/uvoz', { method: 'POST', body: p }),

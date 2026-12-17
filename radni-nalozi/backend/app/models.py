@@ -657,10 +657,29 @@ class NarudzbaDio(Base):
     # narudžbu nego čeka izdavanje (status „za_izdati"); skladištar ga jednim klikom izda →
     # izdatnica na nalogu (status „izdano", veza ovdje).
     izdatnica_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Naručivanje po dobavljaču (Toni 17.12.2026.): kad je skladištar otvorio/kopirao nacrt upita
+    # za ovaj dio (program upit NE šalje sam — ovo je samo oznaka „upit poslan dd.mm.").
+    upit_poslan: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     nalog: Mapped["Nalog"] = relationship()
     trazio: Mapped["Korisnik"] = relationship(foreign_keys=[trazio_id])
     obradio: Mapped["Korisnik"] = relationship(foreign_keys=[obradio_id])
+
+
+# ---------------------------------------------------------------------------
+# DobavljacKontakt — e-mail adresa dobavljača za nacrt upita (Toni 17.12.2026.). Upiše se
+# jednom (skladištar ili iz Tonijevog popisa) i pamti; ključ = normalizirani naziv dobavljača.
+# Program na tu adresu NIŠTA ne šalje — služi samo za „Otvori u mailu" (mailto:).
+# ---------------------------------------------------------------------------
+class DobavljacKontakt(Base):
+    __tablename__ = "dobavljaci_kontakti"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    kljuc: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    naziv: Mapped[str] = mapped_column(String(200))
+    email: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    azurirao_id: Mapped[int | None] = mapped_column(ForeignKey("korisnici.id"), nullable=True)
+    azuriran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, onupdate=_now)
 
 
 # ---------------------------------------------------------------------------

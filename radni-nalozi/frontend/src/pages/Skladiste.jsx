@@ -13,6 +13,7 @@ import PonudeDijela from '../PonudeDijela'
 import SkladistePrvo from '../SkladistePrvo'
 import ProvjeraDijela from '../ProvjeraDijela'
 import UpitDobavljacima from '../UpitDobavljacima'
+import NacrtUpita from '../NacrtUpita'
 import LokacijeArtikla, { useLokacije } from '../skladiste/LokacijeArtikla'
 import { MobFilteri } from '../mobilno'
 
@@ -635,7 +636,12 @@ export function SkladisteNarudzbe() {
   const [narucujem, setNarucujem] = useState(null)   // id dijela za koji se upisuje dobavljač/rok
   const [filter, setFilter] = useState('ploca')      // ploca | naruceno | djelomicno | stiglo | kasni | skladiste
   const [poruka, setPoruka] = useState('')
-  const ucitaj = () => api.narudzbe().then(setData).catch((e) => setGreska(e.message))
+  // Za naručiti PO DOBAVLJAČU (Toni 17.12.2026.): {dijelovi: {id: {dobavljac, izvor, cijena, upit_poslan}}, emailovi}
+  const [dob, setDob] = useState(null)
+  const [upitZa, setUpitZa] = useState(null)     // dobavljač čiji je nacrt upita otvoren
+  const [biraDob, setBiraDob] = useState(null)   // id dijela kojem se bira dobavljač
+  const ucitajDob = () => api.poDobavljacu().then(setDob).catch(() => {})
+  const ucitaj = () => { ucitajDob(); return api.narudzbe().then(setData).catch((e) => setGreska(e.message)) }
   const ucitajDijelove = () => api.cekaDijelove().then((d) => setDijelovi(Array.isArray(d) ? d : [])).catch(() => {})
   // Ponude za dijelove „za naručiti" (dobavljači + web trgovine): {narudzba_id: {ponude, najjeftinija_id}}
   const [ponude, setPonude] = useState({})
@@ -690,6 +696,48 @@ export function SkladisteNarudzbe() {
   const stiglo = svi.filter((n) => n.status === 'stiglo').sort((a, b) => (b.stiglo || '').localeCompare(a.stiglo || ''))
   const stigloCeka = stiglo.filter((n) => !gotovo(n) && !stigaoZaVozilo(n))
   const stigloGotovo = stiglo.filter(gotovo)
+
+  // Grupe „Za naručiti" po dobavljaču: najviše dijelova gore, „dobavljač nije poznat" na dnu.
+  const dd = (n) => (dob && dob.dijelovi && dob.dijelovi[n.id]) || {}
+  const dobK = (s) => norm(s || '').replace(/[^a-z0-9]+/g, '')
+  const ddmm = (iso) => { const x = new Date(iso); return `${String(x.getDate()).padStart(2, '0')}.${String(x.getMonth() + 1).padStart(2, '0')}.` }
+  const grupe = []
+  zaNaruciti.forEach((n) => {
+    const naziv = dd(n).dobavljac || ''
+    let g = grupe.find((x) => dobK(x.naziv) === dobK(naziv))
+    if (!g) { g = { naziv, dijelovi: [] }; grupe.push(g) }
+    g.dijelovi.push(n)
+  })
+  grupe.sort((a, b) => (!a.naziv) - (!b.naziv) || b.dijelovi.length - a.dijelovi.length || a.naziv.localeCompare(b.naziv))
+  const odaberiDob = async (n, p) => {
+    setGreska('')
+    try { await api.dobavljacDijela(n.id, p ? { dobavljac: (p.naziv || '').trim(), dobavljac_sifra: p.sifra ?? null } : { dobavljac: '' }); setBiraDob(null); ucitajDob() }
+    catch (e) { setGreska(e.message) }
+  }
+  const makniUpit = async (n) => { try { await api.upitPoslan({ ids: [n.id], poslan: false }); ucitajDob() } catch (e) { setGreska(e.message) } }
+  const dobRed = (n) => {
+    const d = dd(n)
+    return (
+      <div className="dob-red">
+        <span className="meta">
+          {d.dobavljac ? <>{t(d.izvor === 'povijest' ? 'Pon.dobZadnjiPut' : 'Pon.dobOdabran', { d: d.dobavljac })}{d.cijena != null ? ` · ${eur(d.cijena)}` : ''}</> : t('Pon.dobNemaUPovijesti')}
+        </span>
+        {d.upit_poslan && <button type="button" className="dob-upit" title={t('Pon.upitPoslanMakni')} onClick={() => makniUpit(n)}>✉️ {t('Pon.upitPoslan', { d: ddmm(d.upit_poslan) })}</button>}
+        <button type="button" className="dob-link" onClick={() => setBiraDob(biraDob === n.id ? null : n.id)}>{t(d.dobavljac ? 'Pon.dobPromijeni' : 'Pon.dobOdaberi')}</button>
+        {biraDob === n.id && (
+          <div className="dob-biraj">
+            {/* gumbi IZNAD tražilice — padajući popis se otvara prema dolje i ne smije ih prekriti */}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {d.izvor === 'odabran' && <button type="button" className="btn sekund mali" onClick={() => odaberiDob(n, null)}>{t('Pon.dobVratiPrijedlog')}</button>}
+              <button type="button" className="btn sekund mali" onClick={() => setBiraDob(null)}>{t('common.odustani')}</button>
+            </div>
+            <Trazilica placeholder={t('Skladiste.bnDobavljac')} pocetni="" trazi={(q) => api.arossPartneri(q)} opis={(p) => p.naziv} onPick={(p) => odaberiDob(n, p)}
+              onKreiraj={async (q) => { await odaberiDob(n, { naziv: q, sifra: null }); return null }} kreirajTekst={(q) => t('Pon.dobUpisiRucno', { q })} />
+          </div>
+        )}
+      </div>
+    )
+  }
 
   const kartica = (n) => {
     const st = NAR_ST[n.status] || NAR_ST.trazeno
@@ -754,6 +802,7 @@ export function SkladisteNarudzbe() {
         {n.status === 'trazeno' && n.nalog_id && !n.za_skladiste && narucujem !== n.id && (
           <SkladistePrvo n={n} naGresku={setGreska} onGotovo={(kol) => { setPoruka(t('Tok.upisanoIzdati', { n: `${broj(kol)} ${n.jmj}` })); ucitaj(); ucitajPonude() }} />
         )}
+        {n.status === 'trazeno' && dob && dobRed(n)}
         {n.status === 'trazeno' && (
           <PonudeDijela n={n} podaci={ponude[n.id]} naGresku={setGreska}
             onPromjena={(id, r) => setPonude((p) => ({ ...p, [id]: r }))}
@@ -862,7 +911,20 @@ export function SkladisteNarudzbe() {
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.trazeno.c}` }}>
             <h3>{t('Skladiste.fZaNaruciti', { n: zaNaruciti.length + cekaju.length })}</h3>
             {cekaju.map(karticaCeka)}
-            {zaNaruciti.map(kartica)}
+            {grupe.map((g) => (
+              <div key={g.naziv || '?'} className={'dob-grupa' + (g.naziv ? '' : ' dob-nepoznat')}>
+                <div className="dob-glava">
+                  <span><b>{g.naziv || t('Pon.dobNepoznat')}</b><span className="meta"> · {t('Pon.dobDijelova', { n: g.dijelovi.length })}</span></span>
+                  {g.naziv && <button type="button" className={'btn mali' + (upitZa === g.naziv ? ' sekund' : '')} onClick={() => setUpitZa(upitZa === g.naziv ? null : g.naziv)}>{t('Pon.btnPosaljiUpit')}</button>}
+                </div>
+                {g.naziv && upitZa === g.naziv && (
+                  <NacrtUpita dobavljac={g.naziv} dijelovi={g.dijelovi} email={(dob && dob.emailovi && dob.emailovi[g.naziv]) || ''}
+                    onZatvori={() => setUpitZa(null)} onPromjena={ucitajDob} />
+                )}
+                {g.dijelovi.map(kartica)}
+                {!g.naziv && <p className="meta" style={{ margin: '4px 2px 0' }}>{t('Pon.dobPamtiSe')}</p>}
+              </div>
+            ))}
             {!zaNaruciti.length && !cekaju.length && prazno}
           </section>
           <section className="nabava-stupac" style={{ borderTop: `4px solid ${NAR_ST.naruceno.c}` }}>
@@ -1184,7 +1246,7 @@ function TrosakPoVozilu() {
 
 // Generička tražilica s padajućim rezultatima (artikl / dobavljač iz Aprossa).
 // onKreiraj(q) — opcionalno: ponudi kreiranje novog zapisa (vrati kreirani objekt).
-function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka, oznaka }) {
+function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, onTipka, oznaka, kreirajTekst }) {
   const { t } = useT()
   const [q, setQ] = useState(pocetni)
   const [rez, setRez] = useState([])
@@ -1224,7 +1286,7 @@ function Trazilica({ placeholder, trazi, opis, onPick, pocetni = '', onKreiraj, 
           {onKreiraj && q.trim() && (
             <div onClick={kreiraj}
               style={{ padding: '7px 8px', cursor: 'pointer', borderTop: '1px solid var(--line, #eee)', fontSize: 13, color: 'var(--plava, #2563eb)', fontWeight: 600 }}>
-              {kreiram ? t('Skladiste.kreiram') : t('Skladiste.kreirajNovi', { q: q.trim() })}
+              {kreiram ? t('Skladiste.kreiram') : kreirajTekst ? kreirajTekst(q.trim()) : t('Skladiste.kreirajNovi', { q: q.trim() })}
             </div>
           )}
         </div>
