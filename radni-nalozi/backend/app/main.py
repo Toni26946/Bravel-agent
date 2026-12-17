@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from . import auto_popuni
+from . import evidencija_radnici
 from . import skupine
 from . import auto_slanje
 from . import flota
@@ -162,6 +163,7 @@ async def lifespan(app: FastAPI):
         oznaci_narucitelje_akshay_marina(db)   # „Naručio…" + Akshay i Marina (#764)
         osiguraj_anamariju_skladiste(db)       # Anamarija = skladištarka uz Akshaya (14.12.2026.)
         osiguraj_mirelu_skladiste(db)          # Mirela Azinović (ured) = račun skladištara (17.12.2026.)
+        evidencija_radnici.oznaci_postojece(db)   # evidencija radnog vremena = samo radnici radione (17.12.2026.)
         auto_popuni.jednokratno_ocisti_rucni_red(db)   # red mehaničara od 19.11.2026. ide po prioritetima
         auto_popuni.jednokratno_dodjele_u_prijedloge(db)   # auto-popunjavanje samo predlaže (25.11.2026.)
         skupine.jednokratno_popuni(db)                 # kućice „što tko radi" iz povijesti (20.11.2026.)
