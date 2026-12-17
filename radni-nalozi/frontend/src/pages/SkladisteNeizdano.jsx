@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import { hrDatum } from '../pregledi'
@@ -41,7 +42,9 @@ export default function SkladisteNeizdano() {
   const [redoslijed, setRedoslijed] = useState('dani_sil')
   const [dob, setDob] = useState('')
   const [osoba, setOsoba] = useState('')   // filtar po tome tko je upisao primku (Toni 14.12.2026.)
-  const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  const { korisnik } = useAuth()
+  const [bezRucno, setBezIzuzetih] = useState(null)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  // (zadano uključeno; osobi čije su to primke zadano ISKLJUČENO — ona radi baš s tim stavkama)
   // Osnovno sredstvo (Toni 17.12.2026.): stavka se izdaje u Aprossu — gumbom nestaje s popisa;
   // vraća se odmah („Poništi") ili kasnije preko „Prikaži osnovna sredstva".
   const [prikaziOs, setPrikaziOs] = useState(false)
@@ -128,9 +131,10 @@ export default function SkladisteNeizdano() {
       </div>
     )
   }
-  const osRedovi = (data?.os_redovi || []).filter((r) => !bezIzuzetih || !r.izuzeta)
   const sviRedovi = data?.redovi || []
   const izuzeti = [...new Set(sviRedovi.filter((r) => r.izuzeta).map((r) => r.upisao).filter(Boolean))]
+  const bezIzuzetih = bezRucno ?? !izuzeti.includes(korisnik?.ime)
+  const osRedovi = (data?.os_redovi || []).filter((r) => !bezIzuzetih || !r.izuzeta)
   const svi = bezIzuzetih ? sviRedovi.filter((r) => !r.izuzeta) : sviRedovi
   const qn = norm(q.trim())
   const vidljivi = (prikaziOs ? [...svi, ...osRedovi] : svi)

@@ -73,6 +73,8 @@ def predvideni_dijelovi(db, nalog: Nalog) -> list[dict]:
         return []
     out = []
     for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
+        if p.izuzeta:   # primke koje se vode zasebno (Laura) ne idu na nalog NIKAD (Toni 17.12.2026.)
+            continue
         for idx, s in enumerate(p.stavke or []):
             if not isinstance(s, dict) or s.get("os"):   # osnovno sredstvo se ne traži na nalogu
                 continue
@@ -102,6 +104,8 @@ def skladisni_dijelovi(db) -> list[dict]:
     Na nalogu ih skladištar bira „✓ Ugrađeno" bez traženja po šifri (Toni 02.12.2026.)."""
     out = []
     for p in db.query(Primka).order_by(Primka.datum.desc(), Primka.id.desc()).all():
+        if p.izuzeta:   # primke koje se vode zasebno (Laura) ne idu na nalog NIKAD (Toni 17.12.2026.)
+            continue
         for idx, s in enumerate(p.stavke or []):
             if not isinstance(s, dict) or s.get("os"):   # osnovno sredstvo se ne nudi „sa skladišta"
                 continue
@@ -206,25 +210,31 @@ def razduzi_na_nalog(db, p: Primka, idx: int, gb: str, kol: float, korisnik: Kor
                      nalog_id: int | None = None, tip: str | None = None) -> Izdatnica:
     """„Razduži" s pregleda skladišta: dio na vozilo GB → izdatnica + razduženje na primki
     (sa_skladista ako taj GB nije u rasporedu, a stavka ima skladište).
-    Izdatnica ide na OTVORENI nalog tog GB-a; nema li ga (ili je primka od osobe čije se primke
-    vode zasebno) → izdatnica BEZ NALOGA, samo uz GB (čeka ručno slanje). Nikad na zatvoreni nalog.
+    KONAČNO PRAVILO (Toni 17.12.2026.):
+      • primka osobe čije se primke vode zasebno (`p.izuzeta`, Laura) → UVIJEK izdatnica BEZ
+        NALOGA, samo uz GB (čeka ručno slanje na Izdatnice → „Bez naloga"); na nalog NIKAD;
+      • sve ostale primke → SAMO na otvoreni nalog tog GB-a. Nema li ga → greška („otvori nalog
+        pa razduži"); nikad na zatvoreni nalog i nikad u izdatnicu bez naloga.
     `nalog_id`: točno taj nalog tog GB-a (prijedlog „na koje je vozilo otišlo", 15.12.2026.);
-    ako je taj nalog već zatvoren, dio NE ide na neki drugi nalog nego bez naloga na taj GB.
+    ako je taj nalog već zatvoren → greška (dio ne ide potiho na neki drugi nalog).
     `tip`: dijelovi | osnovno."""
     tip = tip if tip in TIPOVI else "dijelovi"
     nalog = None
-    if not p.izuzeta:
-        zadan = db.get(Nalog, nalog_id) if nalog_id else None
-        if zadan is not None and zadan.vozilo and gb_kljuc(zadan.vozilo.gb) == gb_kljuc(gb):
-            nalog = zadan if zadan.status != StatusNaloga.zatvoren else None
-        else:
-            nalog = nalog_za_gb(db, gb, samo_otvoren=True)
-    if nalog is not None:
-        gb_n = (nalog.vozilo.gb if nalog.vozilo else gb) or gb
-    else:
+    if p.izuzeta:
         gb_n = poznati_gb(db, gb)
         if gb_n is None:
             raise ValueError(f"GB nije u registru vozila: {gb}")
+    else:
+        zadan = db.get(Nalog, nalog_id) if nalog_id else None
+        if zadan is not None and zadan.vozilo and gb_kljuc(zadan.vozilo.gb) == gb_kljuc(gb):
+            if zadan.status == StatusNaloga.zatvoren:
+                raise ValueError("Odabrani nalog je zatvoren — na zatvoreni nalog se ne razdužuje.")
+            nalog = zadan
+        else:
+            nalog = nalog_za_gb(db, gb, samo_otvoren=True)
+        if nalog is None:
+            raise ValueError(f"GB {str(gb).strip()} nema otvoren radni nalog — otvori nalog pa razduži.")
+        gb_n = (nalog.vozilo.gb if nalog.vozilo else gb) or gb
     stavke = copy.deepcopy(list(p.stavke or []))
     s = stavke[idx]
     za = [z for z in (s.get("za") or []) if isinstance(z, dict)]

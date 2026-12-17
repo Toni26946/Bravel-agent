@@ -210,16 +210,16 @@ def test_odabir_kandidata_razduzuje_na_tocno_taj_nalog_a_ne_na_najnoviji_otvoren
     assert pr.stanje == "ispravljeno" and pr.odluka_vrsta == "nalog" and pr.provjera == "provjereno"
 
 
-def test_odabrani_nalog_je_zatvoren_pa_dio_ide_bez_naloga_a_ne_na_drugi_nalog():
-    """Toni 17.12.2026.: nema razduživanja na zatvoreni nalog — izdatnica samo uz GB (čeka slanje)."""
+def test_odabrani_nalog_je_zatvoren_pa_se_ne_razduzuje_ni_na_njega_ni_na_drugi():
+    """Toni 17.12.2026.: na zatvoreni nalog se ne razdužuje — poruka, ništa ne nastaje."""
+    from fastapi import HTTPException
     db, k, stari, novi, p = _scena()
     ZP.sinkroniziraj(db)
     pr = db.query(NeizdanoPrijedlog).one()
-    ZP.ispravi(pr.id, ZP.IspravakIn(vrsta="nalog", gb="438", nalog_id=stari.id), k, db)
-    izd = db.query(Izdatnica).one()
-    assert izd.nalog_id is None and izd.vozilo_gb == "438" and izd.kolicina == 1 and izd.primka_id == p.id
-    db.refresh(pr)
-    assert pr.provjera == "provjereno" and "bez naloga" in pr.provjera_hr
+    with pytest.raises(HTTPException) as e:
+        ZP.ispravi(pr.id, ZP.IspravakIn(vrsta="nalog", gb="438", nalog_id=stari.id), k, db)
+    assert e.value.status_code == 400 and "zatvoren" in e.value.detail
+    assert db.query(Izdatnica).count() == 0
 
 
 def test_nalog_id_drugog_vozila_se_ignorira_i_ostaje_nalog_tog_gb():

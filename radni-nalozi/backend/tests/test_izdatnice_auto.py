@@ -188,26 +188,40 @@ def test_razduzi_s_pregleda_ide_na_nalog():
 
 
 # --- Izdatnice BEZ NALOGA (Toni 17.12.2026.) ---------------------------------------------------
-def test_razduzi_ne_ide_na_zatvoreni_nalog():
-    """GB bez otvorenog naloga → izdatnica vezana samo uz GB (čeka ručno slanje), nikad na zatvoreni."""
+def _laurina(db, p, monkeypatch):
+    """Primka `p` postaje primka osobe čije se primke vode zasebno (kao Laurine)."""
+    from app import cijene
+    laura = Korisnik(ime="Laura", korisnicko_ime="laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add(laura); db.commit()
+    p.kreirao_id = laura.id
+    db.commit(); db.refresh(p)
+    monkeypatch.setattr(cijene, "BEZ_PRIMKI_KORISNIKA", {"laura"})
+    assert p.izuzeta
+    return laura
+
+
+def test_obicna_primka_ide_samo_na_otvoren_nalog():
+    """KONAČNO (Toni 17.12.2026.): stavka s obične primke ide SAMO na otvoreni nalog tog GB-a.
+    Nema otvorenog naloga → poruka; ni zatvoreni nalog ni izdatnica bez naloga."""
     from fastapi import HTTPException
-    from app.routers.primke import dodaj_razduzenje, izdatnice_bez_naloga, izdatnice_sve
+    from app.poruke_en import prevedi
+    from app.routers.primke import dodaj_razduzenje, izdatnice_bez_naloga
     from app.schemas import RazduzenjeIn
     db = _db()
     k, n, p = _osnova(db)
     n.status = StatusNaloga.zatvoren
     n.zatvoren = datetime.now(timezone.utc) - timedelta(days=40)
     db.commit()
-    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="079", kolicina=1), korisnik=k, db=db)
-    i = db.query(Izdatnica).one()
-    assert (i.nalog_id, i.vozilo_gb, i.artikl_sifra, i.kolicina, i.tip) == (None, "79", 123, 1, "dijelovi")
+    with pytest.raises(HTTPException) as e:
+        dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="079", kolicina=1), korisnik=k, db=db)
+    assert e.value.status_code == 400
+    assert e.value.detail == "GB 079 nema otvoren radni nalog — otvori nalog pa razduži."
+    assert prevedi(e.value.detail, "en") == "GB 079 has no open work order — open a work order, then issue the part."
+    assert db.query(Izdatnica).count() == 0                      # ništa nije nastalo
     db.refresh(p)
-    assert p.stavke[0]["razduzenja"] == [{"gb": "79", "kolicina": 1, "izdatnica_id": i.id, "bez_naloga": True}]
-    assert izdatnice_sve(_=k, db=db) == []                       # nije u popisu po nalogu
-    bn = izdatnice_bez_naloga(_=k, db=db)
-    assert [(x["id"], x["gb"], x["artikl"], x["tip"], x["iznos"]) for x in bn["ceka"]] == [(i.id, "79", "Akumulator", "dijelovi", 100)]
-    assert bn["poslano"] == [] and bn["os_gb"] is None           # vozila 400 ovdje nema
-    # čim GB dobije otvoren nalog, razduženje opet ide na nalog
+    assert not p.stavke[0].get("razduzenja")
+    assert izdatnice_bez_naloga(_=k, db=db)["ceka"] == []
+    # čim GB dobije otvoren nalog, razduženje ide na taj nalog
     n2 = Nalog(broj="RN-2", vozilo_id=n.vozilo_id, naslov="Novi", kreirao_id=k.id)
     db.add(n2); db.commit()
     dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="79", kolicina=1, tip="osnovno"), korisnik=k, db=db)
@@ -223,21 +237,28 @@ def test_primke_koje_se_vode_zasebno_uvijek_bez_naloga(monkeypatch):
     """Stavke s primki osobe iz BEZ_PRIMKI_KORISNIKA idu bez naloga i kad GB ima otvoren nalog —
     tko god kliknuo Razduži. Osnovno sredstvo bez upisanog GB-a → zadani GB radione."""
     from fastapi import HTTPException
-    from app import cijene, izdatnice_auto as ia
-    from app.routers.primke import dodaj_razduzenje
+    from app import izdatnice_auto as ia
+    from app.routers.primke import dodaj_razduzenje, izdatnice_bez_naloga, izdatnice_sve
     from app.schemas import RazduzenjeIn
     db = _db()
     k, n, p = _osnova(db)                                        # otvoren nalog za GB 79
-    laura = Korisnik(ime="Laura", korisnicko_ime="laura", lozinka_hash="x", uloga=Uloga.skladistar)
-    db.add(laura); db.commit()
-    p.kreirao_id = laura.id
-    db.commit(); db.refresh(p)
-    monkeypatch.setattr(cijene, "BEZ_PRIMKI_KORISNIKA", {"laura"})
-    assert p.izuzeta
-    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="79", kolicina=2), korisnik=k, db=db)   # klikne skladištar
+    assert ia.predvideni_dijelovi(db, n)                         # obična primka: nudi se na nalogu
+    laura = _laurina(db, p, monkeypatch)
+    # na nalog NIKAD: ne nudi se ni kao „predviđeni dio" ni „sa skladišta", pa je ni ✓ Ugrađeno ne može povući
+    assert ia.predvideni_dijelovi(db, n) == [] and ia.skladisni_dijelovi(db) == []
+    with pytest.raises(ValueError):
+        ia.ugradi(db, n, p.id, 0, 1, k)
+    dodaj_razduzenje(p.id, 0, RazduzenjeIn(gb="079", kolicina=2), korisnik=k, db=db)   # klikne skladištar
     i = db.query(Izdatnica).one()
-    assert (i.nalog_id, i.vozilo_gb, i.kreirao_id) == (None, "79", k.id)
-    assert ia.predvideni_dijelovi(db, n)[0]["artikl"] == "Filter"     # Akumulator za 79 je razdužen
+    assert (i.nalog_id, i.vozilo_gb, i.kreirao_id, i.tip) == (None, "79", k.id, "dijelovi")
+    db.refresh(p)
+    assert p.stavke[0]["razduzenja"] == [{"gb": "79", "kolicina": 2, "izdatnica_id": i.id, "bez_naloga": True}]
+    assert izdatnice_sve(_=k, db=db) == []                       # nije u popisu po nalogu
+    bn = izdatnice_bez_naloga(_=k, db=db)
+    assert [(x["id"], x["gb"], x["artikl"], x["tip"], x["iznos"]) for x in bn["ceka"]] == [(i.id, "79", "Akumulator", "dijelovi", 200)]
+    assert bn["poslano"] == [] and bn["os_gb"] is None           # vozila 400 ovdje nema
+    with pytest.raises(HTTPException):                           # nepoznat GB je greška i za ove primke
+        dodaj_razduzenje(p.id, 1, RazduzenjeIn(gb="555", kolicina=1), korisnik=k, db=db)
     # osnovno sredstvo bez GB-a: dok vozila 400 nema → traži GB; kad postoji → ide na 400
     with pytest.raises(HTTPException):
         dodaj_razduzenje(p.id, 2, RazduzenjeIn(gb="", kolicina=1, tip="osnovno"), korisnik=laura, db=db)
@@ -258,7 +279,7 @@ def test_bez_naloga_uredi_vrati_i_posalji(monkeypatch):
     from app.schemas import IzdatnicaBezNalogaIn, IzdatniceSlanjeIn, RazduzenjeIn
     db = _db()
     k, n, p = _osnova(db)
-    n.status = StatusNaloga.zatvoren
+    _laurina(db, p, monkeypatch)             # izdatnice bez naloga nastaju samo s ovakvih primki
     db.add_all([Vozilo(gb="174"), Vozilo(gb="400")]); db.commit()
     for idx, gb, kol in ((0, "79", 1), (0, "174", 2), (2, "79", 3), (1, "79", 1)):   # (1 = Filter bez šifre)
         P.dodaj_razduzenje(p.id, idx, RazduzenjeIn(gb=gb, kolicina=kol), korisnik=k, db=db)
