@@ -555,6 +555,14 @@ class Primka(Base):
     kreirao: Mapped["Korisnik"] = relationship(foreign_keys=[kreirao_id])
 
     @property
+    def izuzeta(self) -> bool:
+        """Primka osobe čije se primke ne uzimaju u obzir (`cijene.BEZ_PRIMKI_KORISNIKA`; Toni
+        16. i 17.12.2026.) — popisi je po zadanom skrivaju, uz kvačicu da se prikaže."""
+        from .cijene import BEZ_PRIMKI_KORISNIKA
+        k = self.kreirao
+        return bool(k and (k.korisnicko_ime or "").strip().lower() in BEZ_PRIMKI_KORISNIKA)
+
+    @property
     def je_storno(self) -> bool:
         """Storno račun / odobrenje / povrat: negativna količina ili riječ na dokumentu."""
         for s in (self.stavke or []):

@@ -839,6 +839,7 @@ class PrimkaOut(ORM):
     stavke: list[PrimkaStavka] | None = None
     apross_broj: int | None = None
     je_storno: bool = False
+    izuzeta: bool = False   # primka osobe čije se primke ne uzimaju u obzir (kvačica na popisima)
     storno_obradjen: datetime | None = None
     kreirao: KorisnikOut | None = None
     kreiran: datetime

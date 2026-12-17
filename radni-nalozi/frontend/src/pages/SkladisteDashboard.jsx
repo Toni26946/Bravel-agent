@@ -53,6 +53,7 @@ export default function SkladisteDashboard() {
   const [doDat, setDoDat] = useState('')
   const [samoStari, setSamoStari] = useState(false)
   const [filterGb, setFilterGb] = useState('')   // samo dijelovi naručeni za to vozilo (ili na njega razduženi)
+  const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
   const [sort, setSort] = useState('dana')   // dana | naziv | iznos | preostalo | dobavljac
   const [unos, setUnos] = useState({})   // { "pid:idx": {gb, kol} }
   const [pridruzi, setPridruzi] = useState(null)   // { gb, ops:[...] } — prozorčić „Pridruži operaciji"
@@ -70,7 +71,9 @@ export default function SkladisteDashboard() {
 
   const danas = new Date()
   const dijelovi = []
+  const izuzeti = [...new Set(primke.filter((p) => p.izuzeta).map((p) => p.kreirao?.ime).filter(Boolean))]
   for (const p of primke) {
+    if (bezIzuzetih && p.izuzeta) continue
     const datum = p.datum || (p.kreiran ? p.kreiran.slice(0, 10) : null)
     if (od && datum && datum < od) continue
     if (doDat && datum && datum > doDat) continue
@@ -215,6 +218,12 @@ export default function SkladisteDashboard() {
           <input type="checkbox" checked={samoStari} onChange={(e) => setSamoStari(e.target.checked)} />
           {t('skl.stari6')}
         </label>
+        {izuzeti.length > 0 && (
+          <label className="pos-toggle" style={{ flex: '1 1 220px', marginTop: 0, paddingBottom: 8 }}>
+            <input type="checkbox" checked={bezIzuzetih} onChange={(e) => setBezIzuzetih(e.target.checked)} />
+            {t('SkladisteDashboard.bezPrimki', { tko: izuzeti.join(', ') })}
+          </label>
+        )}
       </div>
 
       {razdoblje === 'prilagodjeno' && (
