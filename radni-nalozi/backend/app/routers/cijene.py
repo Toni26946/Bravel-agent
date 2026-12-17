@@ -8,6 +8,7 @@ import time
 import uuid
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from .. import cijene as C
@@ -157,8 +158,9 @@ async def uvezi_cjenik(datoteka: UploadFile = File(...), dobavljac: str = Form(d
         stavke, presk = C.parse_povijest(redovi)
         if not stavke:
             raise HTTPException(status_code=400, detail="U datoteci nisu pronađeni stupci kataloški broj/šifra i cijena.")
-        uvoz_id = C.spremi_povijest(db, stavke, ime, k.id)
-        return {"status": "gotovo", "vrsta": "povijest", "uvoz_id": uvoz_id, "stavki": len(stavke),
+        # spaja s već uvezenim (bez dupliranja); baza u niti da veliki izvoz ne zaustavi ostale zahtjeve
+        rez = await run_in_threadpool(C.spoji_povijest, db, stavke, ime, k.id)
+        return {"status": "gotovo", "vrsta": "povijest", **rez, "stavki": len(stavke),
                 "preskoceno": presk, "dobavljaca": len({s["dobavljac"] for s in stavke}),
                 "od": min(s["datum"] for s in stavke).isoformat(), "do": max(s["datum"] for s in stavke).isoformat(),
                 "procjena": sum(1 for s in stavke if s["procjena"])}
