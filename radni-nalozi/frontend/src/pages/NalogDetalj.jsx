@@ -57,6 +57,7 @@ export default function NalogDetalj() {
   const [pregled, setPregled] = useState(null)   // periodične provjere vozila (registar)
   const [lok, setLok] = useState(null)           // trenutna lokacija vozila (GPS → naziv mjesta)
   const [narKljuc, setNarKljuc] = useState(0)    // osvježi „Dijelovi za naručiti" nakon „Naruči" iz prijedloga
+  const [izdKljuc, setIzdKljuc] = useState(0)   // nakon „Uzmi sa skladišta" ponovno učitaj „Utrošene dijelove"
 
   const ucitaj = () => api.nalog(id).then(setN).catch((e) => setGreska(e.message))
   useEffect(() => { ucitaj() }, [id])
@@ -215,17 +216,18 @@ export default function NalogDetalj() {
 
       {/* 🔩 Predloženi dijelovi + stanje u skladištu — samo ured/poslovođa/skladište (mehaničari ne) */}
       {(jeUrednik || korisnik.uloga === 'skladistar') && (
-        <PredlozeniDijelovi nalog={n} naGresku={setGreska} onNaruceno={() => setNarKljuc((x) => x + 1)} />
+        <PredlozeniDijelovi nalog={n} naGresku={setGreska} onNaruceno={() => { setNarKljuc((x) => x + 1); setIzdKljuc((x) => x + 1) }} />
       )}
 
       {/* 📷 Slike vozila mimo narudžbe dijelova (npr. oštećen dio; Veljko #757) */}
       <SlikeVozilaBlok nalog={n} korisnik={korisnik} ucitaj={ucitaj} naGresku={setGreska} />
 
       {/* Dijelovi za naručiti → kartica „Narudžbe" (skladištar) */}
-      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured />
+      <NarudzbeBlok key={narKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} ured
+        skl={jeUrednik || korisnik.uloga === 'skladistar'} onIzdano={() => setIzdKljuc((x) => x + 1)} />
 
       {/* Utrošeni dijelovi (izdatnice) → vozilo / trošak po vozilu */}
-      <IzdatniceBlok nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} korisnik={korisnik} />
+      <IzdatniceBlok key={'izd' + izdKljuc} nalogId={n.id} gb={n.vozilo?.gb} naGresku={setGreska} korisnik={korisnik} />
 
       {/* Testovi kočnica s Cartec valjaka vezani uz ovaj nalog */}
       <TestoviKocnicaBlok nalogId={n.id} />
@@ -973,7 +975,9 @@ function SlikeVozilaBlok({ nalog, korisnik, ucitaj, naGresku }) {
 
 // `ured` (voditelj/poslovođa): tok dijelova 15.12.2026. — skladište prvo + obavezna slika skupog
 // dijela. Mehaničar (ured = false) vidi i radi isto kao dosad.
-function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
+// `skl` (skladištar / poslovođa / voditelj, Toni 17.12.2026.): uz upisani dio vide stanje skladišta
+// i „📦 Uzmi sa skladišta" (izdatnica na ovaj nalog); mehaničaru server stanje ni ne šalje.
+function NarudzbeBlok({ nalogId, gb, naGresku, ured = false, skl = false, onIzdano }) {
   const { t } = useT()
   const [lista, setLista] = useState(null)
   const [naziv, setNaziv] = useState('')
@@ -1030,18 +1034,25 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
   const makniSliku = (i) => setFotke((p) => p.filter((_, j) => j !== i))
 
   // Samo upis dijela: ima li ga na skladištu i što se naručuje odlučuje skladištar na Nabavi dijelova.
-  const dodaj = async () => {
+  // `uzmi`: što ima na stanju ide odmah kao izdatnica na nalog, na popis za naručiti samo razlika.
+  const saSkl = skl && info && info.sifra ? Math.min(info.sa_skladista || 0, Number(kol) > 0 ? Number(kol) : 1) : 0
+  const dodaj = async (uzmi = false) => {
     const nz = naziv.trim()
     const k = Number(kol); if (!(k > 0)) return naGresku(t('NalogDetalj.kolMora'))
     // Naziv nije obavezan — ali mora postojati bar nešto (naziv/kataloški/napomena/slika).
     if (!nz && !kataloski.trim() && !napomena.trim() && fotke.length === 0)
       return naGresku(t('NalogDetalj.upisiBarem'))
-    if (ured && info && info.slika_obavezna && fotke.length === 0) return naGresku(t('Tok.dodajSliku'))
+    const sa = uzmi ? Math.min(saSkl, k) : 0
+    const narucujeSe = k - sa > 0   // slika skupog dijela treba samo kad se nešto naručuje
+    if (ured && info && info.slika_obavezna && fotke.length === 0 && narucujeSe) return naGresku(t('Tok.dodajSliku'))
     setRadi(true); setPoruka('')
     try {
       const tijelo = { naziv: nz, kataloski: kataloski.trim() || null, kolicina: k, jmj: jmj.trim() || 'kom', napomena: napomena.trim() || null, fotografije: fotke }
+      if (sa > 0) Object.assign(tijelo, { sa_skladista: sa, uzmi: true, sifra: info.sifra })
       await api.dodajNarudzbu(nalogId, tijelo)
+      const opis = `${nz || kataloski.trim()} · ${String(sa).replace('.', ',')} ${jmj.trim() || 'kom'}`
       setNaziv(''); setKataloski(''); setKol('1'); setJmj('kom'); setNapomena(''); setFotke([]); setInfo(null); ucitaj()
+      if (sa > 0) { setPoruka(t('StanjeDijela.uzetoPoruka', { n: opis })); onIzdano && onIzdano() }
     } catch (e) { naGresku(e.message) } finally { setRadi(false) }
   }
   // ↶ Poništi (WhatsApp #377): brisanje s odgodom.
@@ -1069,7 +1080,7 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
           <div style={{ width: 70 }}><label className="meta">{t('NalogDetalj.jmj')}</label><input value={jmj} onChange={(e) => setJmj(e.target.value)} style={{ width: '100%', boxSizing: 'border-box' }} /></div>
         </div>
         <input value={napomena} placeholder={t('NalogDetalj.phNapomena')} onChange={(e) => setNapomena(e.target.value)} style={{ width: '100%', boxSizing: 'border-box', marginTop: 8 }} />
-        {ured && info && <ProvjeraDijela samoSlika info={info} jmj={jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={kataloski} />}
+        {ured && info && <ProvjeraDijela samoSlika={!skl} info={info} jmj={jmj.trim() || 'kom'} imaSliku={fotke.length > 0} kataloski={kataloski} />}
         {poruka && <div className="meta" style={{ color: 'var(--zelena, #047857)', marginTop: 6 }}>✓ {poruka}</div>}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple onChange={dodajSliku} style={{ display: 'none' }} />
@@ -1080,7 +1091,16 @@ function NarudzbeBlok({ nalogId, gb, naGresku, ured = false }) {
               <span onClick={() => makniSliku(i)} style={{ position: 'absolute', top: -6, right: -6, background: '#000', color: '#fff', borderRadius: 999, width: 18, height: 18, fontSize: 12, lineHeight: '18px', textAlign: 'center', cursor: 'pointer' }}>×</span>
             </span>
           ))}
-          <button className="btn mali" style={{ marginLeft: 'auto' }} disabled={radi} onClick={() => dodaj()}>{t('NalogDetalj.dodajUNarudzbe')}</button>
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {saSkl > 0 && (
+              <button className="btn mali pd-uzmi" disabled={radi} onClick={() => dodaj(true)}>
+                {Number(kol) - saSkl > 0
+                  ? t('StanjeDijela.uzmiNaruci', { a: String(saSkl).replace('.', ','), b: String(Math.round((Number(kol) - saSkl) * 10000) / 10000).replace('.', ',') })
+                  : t('StanjeDijela.uzmi', { n: `${String(saSkl).replace('.', ',')} ${jmj.trim() || 'kom'}` })}
+              </button>
+            )}
+            <button className={'btn mali' + (saSkl > 0 ? ' sekund' : '')} disabled={radi} onClick={() => dodaj(false)}>{t('NalogDetalj.dodajUNarudzbe')}</button>
+          </span>
         </div>
 
         {vidljivo === null ? <Spinner /> : vidljivo.length === 0 ? <p className="meta" style={{ marginTop: 10 }}>{t('NalogDetalj.nemaNarudzbi')}</p> : (
