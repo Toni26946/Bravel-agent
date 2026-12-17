@@ -677,14 +677,22 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
     padding: 28px 28px 40px;
     max-width: 940px; width: 100%; margin: 0 auto;
   }
-  /* Stranice sa stupcima (npr. Nabava dijelova) smiju šire */
-  .sadrzaj.siroko { max-width: 1440px; }
+  /* Stranice s popisima i stupcima (Primke, Nalozi, Nabava dijelova…) koriste širinu ekrana,
+     stranice s tablicama (Ušlo-nije izašlo, Evidencija…) gotovo cijelu — bez praznih rubova
+     lijevo/desno na širokom monitoru (Toni 17.12.2026.). Popis putanja: Layout.jsx. */
+  .sadrzaj.siroko { max-width: 1800px; }
+  .sadrzaj.siroko.tablica { max-width: 2400px; }
 
   .fab { bottom: 28px; right: 28px; }
 
   /* Modali na sredini ekrana umjesto pri dnu */
   .sheet-bg { align-items: center; }
   .sheet { max-width: 480px; border-radius: 18px; }
+}
+
+/* Popis naloga na širokom ekranu: dvije kartice u redu (manje listanja), mobitel i uži ekrani kao prije. */
+@media (min-width: 1280px) {
+  .nalozi-popis { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
 }
 
 /* --- Ispis radnog naloga --------------------------------------------------- */

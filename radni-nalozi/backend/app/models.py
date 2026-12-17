@@ -139,6 +139,10 @@ class Korisnik(Base):
     # Ne-mehaničar (npr. skladištar Akshay) kojeg se SMIJE dodijeliti na nalog kao
     # mehaničara — pojavljuje se u popisu radnika naloga/plana i prima poveznicu.
     radi_na_nalozima: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Vodi li se u evidenciji radnog vremena radione (i u izvozu za obračun). Pristup portalu
+    # NIJE isto što i radnik radione (Toni 17.12.2026.): ured/uprava s ulogom skladištara ili
+    # voditelja ovdje ima False. None = još nije označeno → vidi evidencija_radnici.u_evidenciji.
+    u_evidenciji: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Skupine poslova koje majstor smije dobiti AUTOMATSKI (ključevi iz skupine.py,
     # odvojeni zarezom; npr. "pranje" ili "motor,podvozje"). None = još nije postavljeno.
     # Tekst, ne JSON (Postgres DISTINCT nad json stupcem puca).

@@ -62,6 +62,7 @@ class KorisnikCreate(KorisnikBase):
     korisnicko_ime: str | None = None
     lozinka: str | None = Field(default=None, min_length=8)
     prijavljuje_se: bool | None = None  # serviser (True) ili npr. skladištar (False); default True
+    u_evidenciji: bool | None = None    # evidencija radnog vremena; None = po ulozi (samo mehaničar)
 
 
 class KorisnikUpdate(BaseModel):
@@ -74,6 +75,7 @@ class KorisnikUpdate(BaseModel):
     prijavljuje_se: bool | None = None
     narucitelj: bool | None = None
     radi_na_nalozima: bool | None = None
+    u_evidenciji: bool | None = None   # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: list[str] | None = None   # kućice „što smije raditi" (ključevi iz skupine.py)
     lozinka: str | None = Field(default=None, min_length=8)
 
@@ -90,6 +92,7 @@ class KorisnikOut(ORM):
     prijavljuje_se: bool = True
     narucitelj: bool = False
     radi_na_nalozima: bool | None = False   # None = stari redak prije migracije → kao False
+    u_evidenciji: bool | None = None        # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: str | None = None      # "motor,podvozje" — None = nije postavljeno
     odsutnost_vrsta: str | None = None   # 'godisnji' | 'bolovanje'
     odsutnost_od: date | None = None

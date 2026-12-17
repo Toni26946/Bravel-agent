@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from .. import evidencija_radnici
 from ..auth import SERVIS_KORISNIK, je_samo_evidencija, trenutni_korisnik, zahtijevaj_uloge
 from ..config import settings
 from ..database import get_db
@@ -101,8 +102,11 @@ def _pocetak(k: Korisnik, pocetci: dict[str, date]) -> date | None:
 
 
 def _radnici(db: Session, do_dana: date | None = None, s_upisom: set[int] | None = None) -> list[Korisnik]:
-    """Ekipa radione + skladišta (svi aktivni osim vozača), Tonijevim redoslijedom.
+    """Radnici radione koji se vode u evidenciji (oznaka `u_evidenciji`), Tonijevim redoslijedom.
 
+    Pristup portalu NIJE isto što i radnik radione (Toni 17.12.2026.): netko s ulogom
+    skladištara/voditelja samo radi uvida u podatke (ured, uprava) ovdje NE ulazi — vidi
+    `evidencija_radnici`. Isto vrijedi za izvoz u Excel i za obračun (svi čitaju ovaj popis).
     Servisni (M2M) račun „Flota OS" se izostavlja — nije osoba koja evidentira sate.
     Izostavlja se i uprava / korisnici portala (settings.evidencija_bez, npr. Toni, Velimir).
     Poredak: radnici izvan _REDOSLIJED prvi (abecedno), pa _REDOSLIJED redom.
@@ -118,7 +122,8 @@ def _radnici(db: Session, do_dana: date | None = None, s_upisom: set[int] | None
             )
             .all()
         )
-        if (k.korisnicko_ime or "").strip().lower() not in bez
+        if evidencija_radnici.u_evidenciji(k)
+        and (k.korisnicko_ime or "").strip().lower() not in bez
         and not je_samo_evidencija(k)   # tko evidenciju samo gleda (plaće) nije radnik radione
     ]
     # Tko tek počinje raditi (settings.evidencija_od) ne prikazuje se u mjesecima koji
