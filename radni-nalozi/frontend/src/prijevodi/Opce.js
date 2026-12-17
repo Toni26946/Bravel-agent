@@ -23,6 +23,7 @@ export default {
     'PostaviLozinku.prijava': 'Prijava',
     'PostaviLozinku.kratka': 'Lozinka mora imati barem 8 znakova.',
     'PostaviLozinku.razlicite': 'Lozinke se ne podudaraju.',
+    'PrvaLozinka.uvod': 'Ova lozinka je privremena. Prije nastavka postavi svoju — znat ćeš je samo ti.',
   },
   en: {
     'api.sesijaIstekla': 'The session has expired',
@@ -46,5 +47,6 @@ export default {
     'PostaviLozinku.prijava': 'Sign in',
     'PostaviLozinku.kratka': 'The password must have at least 8 characters.',
     'PostaviLozinku.razlicite': 'The passwords do not match.',
+    'PrvaLozinka.uvod': 'The password you were given is temporary. Before you continue, set your own — only you will know it.',
   },
 }

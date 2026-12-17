@@ -19,6 +19,7 @@ import Servisi from './pages/Servisi'
 import TestoviKocnica from './pages/TestoviKocnica'
 import KocniceJavno from './pages/KocniceJavno'
 import PostaviLozinku from './pages/PostaviLozinku'
+import PrvaLozinka from './pages/PrvaLozinka'
 import Valjci from './pages/Valjci'
 import Parkiranje from './pages/Parkiranje'
 import NoviNalog from './pages/NoviNalog'
@@ -99,6 +100,8 @@ export default function App() {
   if (window.location.pathname.startsWith('/valjci')) return <Valjci />
 
   if (ucitavanje) return <Spinner />
+  // Novi račun s privremenom lozinkom: prije svega ostalog korisnik postavlja svoju.
+  if (korisnik?.mora_promijeniti_lozinku) return <PrvaLozinka />
 
   return (
     <>

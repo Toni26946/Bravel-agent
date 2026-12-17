@@ -106,6 +106,7 @@ def postavi(oznaka: str, p: LozinkaIn, db: Session = Depends(get_db)):
     k = pov.korisnik
     k.lozinka_hash = hash_lozinka(p.lozinka)
     k.lozinka_vidljiva = None   # osobnu lozinku ne čuvamo (kao kod promjene lozinke)
+    k.mora_promijeniti_lozinku = False
     pov.iskoristena = _sad()
     db.commit()
     return {"ok": True, "korisnicko_ime": k.korisnicko_ime}

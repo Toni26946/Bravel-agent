@@ -447,23 +447,42 @@ def _valjci_index(index: Path) -> Response:
     return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+def _unutar_dist(putanja: str) -> Path | None:
+    """Putanja iz URL-a → stvarna datoteka, ali SAMO ako je unutar mape frontenda.
+    Sigurnost (17.12.2026.): bez ove provjere je `/..%2F..%2Fdata%2Fradni_nalozi.db` (ili
+    apsolutna putanja) BEZ PRIJAVE vraćao bazu s korisnicima. Izvan mape → None."""
+    if "\\" in putanja or "\x00" in putanja:
+        return None   # obrnuta kosa crta nije dio nijedne naše putanje (na Windowsima je razdjelnik mapa)
+    try:
+        korijen = _dist.resolve()
+        datoteka = (korijen / putanja).resolve()
+    except (OSError, ValueError):
+        return None
+    return datoteka if datoteka.is_relative_to(korijen) else None
+
+
+def spa(putanja: str, request: Request):
+    """Izgrađeni frontend: postojeća datoteka ili (SPA) index.html. Bez prijave — zato smije
+    dati ISKLJUČIVO datoteke iz mape frontenda."""
+    if putanja.startswith(("api/", "uploads/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    datoteka = _unutar_dist(putanja)
+    if datoteka is None:
+        # „..", apsolutna putanja i sl. → izvan frontenda (baza, tajne) — NIKAD ne poslužuj.
+        raise HTTPException(status_code=404, detail="Not found")
+    if putanja and datoteka.is_file():
+        return _spa_response(datoteka)
+    index = _dist / "index.html"
+    if (putanja == "valjci" or putanja.startswith("valjci/")) and index.is_file():
+        return _valjci_index(index)
+    if index.is_file():
+        return _spa_response(index)
+    raise HTTPException(status_code=404, detail="Frontend nije izgrađen")
+
+
 if _dist.is_dir():
     # Statičke datoteke (assets, ikone) i SPA fallback na index.html.
     app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
-
-    @app.get("/{putanja:path}")
-    def spa(putanja: str, request: Request):
-        if putanja.startswith(("api/", "uploads/")):
-            raise HTTPException(status_code=404, detail="Not found")
-        datoteka = _dist / putanja
-        if putanja and datoteka.is_file():
-            return _spa_response(datoteka)
-        index = _dist / "index.html"
-        if (putanja == "valjci" or putanja.startswith("valjci/")) and index.is_file():
-            return _valjci_index(index)
-        if index.is_file():
-            return _spa_response(index)
-        raise HTTPException(status_code=404, detail="Frontend nije izgrađen")
-
+    app.get("/{putanja:path}")(spa)
     log.info("Poslužujem frontend iz %s", _dist)
 

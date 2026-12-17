@@ -580,7 +580,7 @@ def osiguraj_kovacevica(db: Session) -> None:
     """Jednokratno: osiguraj da 'Dario Kovačević' postoji kao aktivan serviser.
 
     Ako postoji (po tokenima imena) — aktivira ga, postavi ulogu radnik i da se
-    prijavljuje; ako ne postoji — kreira ga (login: dario.kovacevic / radnik123).
+    prijavljuje; ako ne postoji — kreira ga (lozinka: vidi `_pocetna_lozinka`).
     """
     zastavica = Path(settings.upload_dir).parent / ".kovacevic_v1"
     try:
@@ -588,7 +588,7 @@ def osiguraj_kovacevica(db: Session) -> None:
             return
     except OSError:
         pass
-    tset, kor, lozinka = {"dario", "kovacevic"}, "dario.kovacevic", "radnik123"
+    tset, kor = {"dario", "kovacevic"}, "dario.kovacevic"
     svi = db.query(Korisnik).all()
     zauzeta = {k.korisnicko_ime for k in svi}
     postoji = next((k for k in svi if tset <= _tokeni(k.ime)), None)
@@ -601,8 +601,10 @@ def osiguraj_kovacevica(db: Session) -> None:
         while ime_kor in zauzeta:
             i += 1
             ime_kor = f"{kor}{i}"
-        db.add(Korisnik(ime="Dario Kovačević", korisnicko_ime=ime_kor,
-                        lozinka_hash=hash_lozinka(lozinka), uloga=Uloga.radnik, aktivan=True))
+        novi = Korisnik(ime="Dario Kovačević", korisnicko_ime=ime_kor, lozinka_hash="!",
+                        uloga=Uloga.radnik, aktivan=True)
+        _postavi_lozinku(novi, _pocetna_lozinka(ime_kor))
+        db.add(novi)
     db.commit()
     try:
         zastavica.parent.mkdir(parents=True, exist_ok=True)
@@ -642,11 +644,12 @@ def osiguraj_mihaela_i_zvonimira(db: Session) -> None:
                 i += 1
                 ime_kor = f"{kor}{i}"
             zauzeta.add(ime_kor)
-            db.add(Korisnik(
-                ime=ime, korisnicko_ime=ime_kor,
-                lozinka_hash=hash_lozinka("radnik123"),
+            novi = Korisnik(
+                ime=ime, korisnicko_ime=ime_kor, lozinka_hash="!",
                 uloga=Uloga.radnik, aktivan=True, funkcija=funkcija,
-            ))
+            )
+            _postavi_lozinku(novi, _pocetna_lozinka(ime_kor))
+            db.add(novi)
     db.commit()
     try:
         zastavica.parent.mkdir(parents=True, exist_ok=True)
@@ -1403,7 +1406,7 @@ def backfill_povijest_gotovih(db: Session) -> None:
     log.info("Backfill servisne povijesti: upisano %d gotovih operacija.", upisano)
 
 
-def seed_radnici(db: Session, lozinka: str = "radnik123") -> None:
+def seed_radnici(db: Session, lozinka: str | None = None) -> None:
     """Kreira početni popis radnika — samo ako u bazi još nema nijednog radnika
     (idempotentno; ne uskrsava pojedinačno obrisane radnike kasnije)."""
     if db.query(Korisnik).filter(Korisnik.uloga == Uloga.radnik).count() > 0:
@@ -1417,13 +1420,12 @@ def seed_radnici(db: Session, lozinka: str = "radnik123") -> None:
             i += 1
             kor = f"{baza}{i}"
         zauzeti.add(kor)
-        db.add(Korisnik(
-            ime=ime, korisnicko_ime=kor,
-            lozinka_hash=hash_lozinka(lozinka), uloga=Uloga.radnik,
-        ))
+        novi = Korisnik(ime=ime, korisnicko_ime=kor, lozinka_hash="!", uloga=Uloga.radnik)
+        _postavi_lozinku(novi, lozinka or _pocetna_lozinka(kor))   # svakome druga, vlasnik je vidi u Šifrarniku
+        db.add(novi)
         dodano += 1
     db.commit()
-    log.info("Uvezeno %d radnika (početna lozinka '%s').", dodano, lozinka)
+    log.info("Uvezeno %d radnika (svatko svoja privremena lozinka).", dodano)
 
 
 def jednokratno_reset_borovyk_gb174(db: Session) -> None:

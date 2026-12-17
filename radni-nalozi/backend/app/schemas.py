@@ -43,6 +43,10 @@ class PromjenaLozinke(BaseModel):
     nova_lozinka: str = Field(min_length=8)
 
 
+class PrvaLozinka(BaseModel):
+    nova_lozinka: str = Field(min_length=8, max_length=128)
+
+
 # --- Korisnik ----------------------------------------------------------------
 class KorisnikBase(BaseModel):
     ime: str
@@ -54,7 +58,7 @@ class KorisnikBase(BaseModel):
 
 class KorisnikCreate(KorisnikBase):
     # Korisničko ime i lozinka su neobavezni — ako ih nema, server ih generira
-    # (korisničko iz imena, lozinka zadana). Voditelj upisuje samo ime i „što je".
+    # (korisničko iz imena, lozinka NASUMIČNA i jednokratna). Voditelj upisuje samo ime i „što je".
     korisnicko_ime: str | None = None
     lozinka: str | None = Field(default=None, min_length=8)
     prijavljuje_se: bool | None = None  # serviser (True) ili npr. skladištar (False); default True
@@ -91,6 +95,7 @@ class KorisnikOut(ORM):
     odsutnost_od: date | None = None
     odsutnost_do: date | None = None
     jezik: str | None = None             # jezik aplikacije (obavijesti na tom jeziku)
+    mora_promijeniti_lozinku: bool | None = False   # privremena lozinka → prvo postavi svoju
 
     @computed_field
     @property
@@ -118,22 +123,27 @@ class OdsutnostUpdate(BaseModel):
     do: date | None = None
 
 
+class KorisnikKreiran(KorisnikOut):
+    # Privremena lozinka novog računa — vraća se SAMO jednom, odmah nakon kreiranja
+    # (None kad je voditelj lozinku upisao sam).
+    pocetna_lozinka: str | None = None
+
+
 class KorisnikUvoz(BaseModel):
     tekst: str  # imena, jedno po retku
     uloga: Uloga = Uloga.radnik
-    lozinka: str = Field(default="radnik123", min_length=4)
 
 
 class KorisnikUvozStavka(BaseModel):
     ime: str
     korisnicko_ime: str
+    lozinka: str   # privremena, SVAKOME DRUGA — korisnik je mijenja pri prvoj prijavi
 
 
 class KorisnikUvozRezultat(BaseModel):
     dodano: int
     preskoceno: int
     ukupno: int
-    lozinka: str
     korisnici: list[KorisnikUvozStavka] = []
 
 

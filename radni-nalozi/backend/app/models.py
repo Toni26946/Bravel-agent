@@ -119,6 +119,9 @@ class Korisnik(Base):
     # Šifrirana (Fernet) kopija lozinke koju je postavio portal — vidi je SAMO vlasnik
     # (lozinke_vidljive.py). None = nepoznata (korisnik ju je sam promijenio ili stari račun).
     lozinka_vidljiva: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Privremena lozinka koju je složio portal (novi račun) → pri prvoj prijavi korisnik MORA
+    # postaviti svoju (17.12.2026.). Stari računi: NULL/False = ne traži se.
+    mora_promijeniti_lozinku: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
     uloga: Mapped[Uloga] = mapped_column(Enum(Uloga), index=True)
     telefon: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Slobodan naziv funkcije uz ime (npr. "vozač u radioni") — samo za prikaz;

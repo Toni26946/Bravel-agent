@@ -53,7 +53,8 @@ def zapamti(k: Korisnik, lozinka: str | None) -> None:
 def _kandidati() -> list[str]:
     from .config import settings
     # Samo javno poznata zadana lozinka novih radnika + lozinke iz okoline (bez upisanih u kodu).
-    lista = ["radnik123"]
+    from .routers.korisnici import STARA_ZADANA_LOZINKA
+    lista = [STARA_ZADANA_LOZINKA]
     if settings.seed_admin_password:
         lista.append(settings.seed_admin_password)
     if settings.vlasnik_lozinka:
