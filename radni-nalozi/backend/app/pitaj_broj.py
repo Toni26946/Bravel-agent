@@ -5,7 +5,12 @@ Iz sustava se vozaču NE šalje nikakva poruka.
 
 Popis pitanja je u postavci (ključ-vrijednost, bez nove tablice). Ako Flota u trenutku upisa ne
 odgovori, broj ostaje zapisan („čeka Flotu") i pozadinska petlja ga pošalje kasnije; kad Flota
-potvrdi, u RN-u ostaju samo zadnje 3 znamenke."""
+potvrdi, u RN-u ostaju samo zadnje 3 znamenke.
+
+🚚 Tko vozi kamion (17.12.2026., odobreno preko dispečera): ista kartica zna i pitanje vrste „vozac"
+— kamion se vozi, a u zaduženjima nema vozača. Odgovor je ime s popisa vozača ili „Ne znam"; samo se
+ZAPIŠE (ništa se ne šalje i zaduženje se ne mijenja — ime ide dispečeru, upisuje ga Flota). Pitanje
+se istoj osobi ne postavlja drugi put, a nestaje i samo čim kamion u Floti dobije vozača."""
 import asyncio
 import json
 import logging
@@ -18,8 +23,15 @@ from .models import Postavka
 log = logging.getLogger("pitaj_broj")
 
 KLJUC = "pitaj_broj_vozaca"
-# Prvo pitanje (jednokratno, dok postavka ne postoji): kamion 372.
+# Prvo pitanje: kamion 372 (broj vozača). Pitanja iz SJEMENA se dodaju jednom — ključ je (gb, vrsta).
 POCETNO = [{"gb": "372", "vozac": "Kuten Miroslav", "status": "otvoreno"}]
+SJEME = POCETNO + [
+    {"gb": "411", "vrsta": "vozac", "status": "otvoreno", "tekst": {
+        "hr": "GB 411 se vozi gotovo svaki radni dan (27 dana od kraja listopada), a u zaduženjima nema "
+              "upisanog vozača. Tko vozi GB 411?",
+        "en": "GB 411 is driven almost every working day (27 days since the end of October), but no driver "
+              "is entered in the assignments. Who drives GB 411?"}},
+]
 PONOVI_S = 600
 
 
@@ -41,17 +53,27 @@ def _gb(v) -> str:
     return s.lstrip("0") or s
 
 
+def _vrsta(x: dict) -> str:
+    return x.get("vrsta") or "broj"
+
+
+def _otvoreno(x: dict) -> bool:
+    return x.get("status", "otvoreno") == "otvoreno"
+
+
 def ucitaj(db) -> list[dict]:
     if settings.demo:          # demo nema vanjskih veza ni pravih vozača
         return []
     p = db.get(Postavka, KLJUC)
-    if p is None:
-        return [dict(x) for x in POCETNO]
-    try:
-        popis = json.loads(p.vrijednost or "[]")
-    except ValueError:
-        return []
-    return [x for x in popis if isinstance(x, dict) and x.get("gb")]
+    popis: list[dict] = []
+    if p is not None:
+        try:
+            popis = json.loads(p.vrijednost or "[]")
+        except ValueError:
+            return []
+        popis = [x for x in popis if isinstance(x, dict) and x.get("gb")]
+    ima = {(_gb(x["gb"]), _vrsta(x)) for x in popis}
+    return popis + [dict(x) for x in SJEME if (_gb(x["gb"]), _vrsta(x)) not in ima]
 
 
 def spremi(db, popis: list[dict]) -> None:
@@ -64,14 +86,31 @@ def spremi(db, popis: list[dict]) -> None:
 
 
 def otvorena(db) -> list[dict]:
-    """Pitanja koja još čekaju upis — za karticu."""
-    return [{"gb": x["gb"], "vozac": x.get("vozac")} for x in ucitaj(db) if x.get("status", "otvoreno") == "otvoreno"]
+    """Pitanja koja još čekaju odgovor — za karticu. Prvo „tko vozi" (odgovor odmah, s popisa), pa
+    brojevi (za njih treba prvo pitati vozača)."""
+    otv = [x for x in ucitaj(db) if _otvoreno(x)]
+    tko = [{"gb": x["gb"], "vrsta": "vozac", "tekst": x.get("tekst") or {}} for x in otv if _vrsta(x) == "vozac"]
+    return tko + [{"gb": x["gb"], "vozac": x.get("vozac")} for x in otv if _vrsta(x) == "broj"]
 
 
 def stanje(db) -> list[dict]:
     """Sva pitanja sa statusom; broj samo zadnje 3 znamenke."""
-    return [{"gb": x["gb"], "vozac": x.get("vozac"), "status": x.get("status", "otvoreno"),
-             "broj_kraj": x.get("broj_kraj"), "upisao": x.get("upisao"), "kada": x.get("kada")} for x in ucitaj(db)]
+    return [{"gb": x["gb"], "vrsta": _vrsta(x), "vozac": x.get("vozac"), "status": x.get("status", "otvoreno"),
+             "broj_kraj": x.get("broj_kraj"), "odgovor": x.get("odgovor"),
+             "upisao": x.get("upisao"), "kada": x.get("kada")} for x in ucitaj(db)]
+
+
+def odgovori(db, gb: str, vozac: str | None, korisnik_ime: str) -> dict:
+    """Odgovor na „Tko vozi GB …?": ime vozača s popisa ili None = „Ne znam". Samo se zapiše.
+    ValueError = nema takvog otvorenog pitanja."""
+    popis = ucitaj(db)
+    x = next((p for p in popis if _vrsta(p) == "vozac" and _gb(p["gb"]) == _gb(gb) and _otvoreno(p)), None)
+    if x is None:
+        raise ValueError(gb)
+    x.update({"status": "odgovoreno" if vozac else "ne_zna", "odgovor": vozac, "upisao": korisnik_ime,
+              "kada": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    spremi(db, popis)
+    return {"ok": True}
 
 
 def _zavrsi(x: dict, ime: str | None = None) -> None:
@@ -86,7 +125,7 @@ async def upisi(db, gb: str, broj: str, korisnik_ime: str) -> dict:
     PermissionError = Flota je odbila broj kao neispravan (400)."""
     from . import flota
     popis = ucitaj(db)
-    x = next((p for p in popis if _gb(p["gb"]) == _gb(gb) and p.get("status", "otvoreno") == "otvoreno"), None)
+    x = next((p for p in popis if _vrsta(p) == "broj" and _gb(p["gb"]) == _gb(gb) and _otvoreno(p)), None)
     if x is None:
         raise ValueError(gb)
     kod, tijelo = await flota.upisi_broj_vozaca(x["gb"], broj, f"Radni nalozi · {korisnik_ime}")
