@@ -423,6 +423,11 @@ export const api = {
   // Primke robe (otpremnice dobavljača — skladište)
   primke: () => zahtjev('/primke'),
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
+  // Izdatnice bez naloga (Toni 17.12.2026.): vezane samo uz GB; označe se i pošalju u Apross
+  izdatniceBezNaloga: () => zahtjev('/primke/izdatnice-bez-naloga'),
+  urediIzdatnicuBezNaloga: (id, b) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'PATCH', body: b }),
+  vratiIzdatnicuBezNaloga: (id) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'DELETE' }),
+  posaljiIzdatniceBezNaloga: (ids) => zahtjev('/primke/izdatnice-bez-naloga/posalji', { method: 'POST', body: { ids } }),
   neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
   // Skladište → Za potvrdu (14.12.2026.): prijedlog kamo je otišla stavka; ✅ potvrdi / ✏️ ispravi
   zaPotvrdu: (stanje = 'ceka', vrsta = '', pouzdanost = '') =>

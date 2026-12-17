@@ -8,6 +8,7 @@ import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import DijeloviPoVozilu from '../DijeloviPoVozilu'
+import IzdatniceBezNaloga from '../IzdatniceBezNaloga'
 import PonudeDijela from '../PonudeDijela'
 import SkladistePrvo from '../SkladistePrvo'
 import ProvjeraDijela from '../ProvjeraDijela'
@@ -920,8 +921,11 @@ export function SkladisteIzdatnice() {
   const [samoNeposlane, setSamoNeposlane] = useState(!!spremljeno.samoNeposlane)
   const [otv, setOtv] = useState(spremljeno.otv || {})
   // Pogled: po nalogu (dosadašnji) | po vozilu | po kataloškom broju (tok dijelova 15.12.2026.)
-  const [pogled, setPogled] = useState(spremljeno.pogled || 'nalog')
-  useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)) }, [])
+  // | bez naloga (izdatnice vezane samo uz GB, čekaju ručno slanje — Toni 17.12.2026.; ?bez=1 otvara taj tab)
+  const [pogled, setPogled] = useState(() => (new URLSearchParams(window.location.search).get('bez') ? 'bez' : (spremljeno.pogled || 'nalog')))
+  const [bezNal, setBezNal] = useState(null)
+  const ucitajBez = () => api.izdatniceBezNaloga().then(setBezNal).catch((e) => setGreska(e.message))
+  useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)); ucitajBez() }, [])
   // Filtri i otvoreni nalozi se pamte dok je kartica otvorena (povratak s naloga = isti prikaz).
   useEffect(() => {
     try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv, pogled })) } catch { /* nema spremišta */ }
@@ -957,8 +961,10 @@ export function SkladisteIzdatnice() {
         <Cip akt={pogled === 'nalog'} onClick={() => setPogled('nalog')}>{t('Tok.poNalogu')}</Cip>
         <Cip akt={pogled === 'vozilo'} onClick={() => setPogled('vozilo')}>{t('Tok.poVozilu')}</Cip>
         <Cip akt={pogled === 'kat'} onClick={() => setPogled('kat')}>{t('Tok.poKataloskom')}</Cip>
+        <Cip akt={pogled === 'bez'} onClick={() => setPogled('bez')}>{t('IzdBn.tab', { n: bezNal?.ceka?.length ?? 0 })}</Cip>
       </div>
-      {pogled !== 'nalog' ? <DijeloviPoVozilu nacin={pogled} vidiNalog={vidiNalog} /> : <>
+      {pogled === 'bez' ? <IzdatniceBezNaloga data={bezNal} osvjezi={ucitajBez} />
+        : pogled !== 'nalog' ? <DijeloviPoVozilu nacin={pogled} vidiNalog={vidiNalog} /> : <>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <Cip akt={!samoNeposlane} onClick={() => setSamoNeposlane(false)}>{t('Skladiste.izdSve', { n: svi.length })}</Cip>
         <Cip akt={samoNeposlane} onClick={() => setSamoNeposlane(true)}>{t('Skladiste.izdNijeUApross', { n: neposlano })}</Cip>

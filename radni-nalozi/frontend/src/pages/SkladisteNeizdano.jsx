@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
+import { useAuth } from '../auth'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import { hrDatum } from '../pregledi'
@@ -41,14 +42,39 @@ export default function SkladisteNeizdano() {
   const [redoslijed, setRedoslijed] = useState('dani_sil')
   const [dob, setDob] = useState('')
   const [osoba, setOsoba] = useState('')   // filtar po tome tko je upisao primku (Toni 14.12.2026.)
-  const [bezIzuzetih, setBezIzuzetih] = useState(true)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  const { korisnik } = useAuth()
+  const [bezRucno, setBezIzuzetih] = useState(null)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
+  // (zadano uključeno; osobi čije su to primke zadano ISKLJUČENO — ona radi baš s tim stavkama)
   // Osnovno sredstvo (Toni 17.12.2026.): stavka se izdaje u Aprossu — gumbom nestaje s popisa;
   // vraća se odmah („Poništi") ili kasnije preko „Prikaži osnovna sredstva".
   const [prikaziOs, setPrikaziOs] = useState(false)
   const [zadnjiOs, setZadnjiOs] = useState(null)   // zadnja upravo označena stavka (za „Poništi")
-  useEffect(() => { api.neizdano(0).then(setData).catch((e) => setGreska(e.message)) }, [])
+  // Razduži izravno s popisa (Toni 17.12.2026.): GB + količina + tip. Na otvoren nalog tog GB-a;
+  // bez otvorenog naloga (i za primke koje se vode zasebno) → izdatnica bez naloga, čeka slanje.
+  const [razd, setRazd] = useState(null)             // { kljuc, gb, kol, tip } — otvoren obrazac
+  const [razduzeno, setRazduzeno] = useState(null)   // { artikl, gb, bez } — zadnje razduženje
+  const [osGb, setOsGb] = useState('')               // zadani GB za osnovno sredstvo (radiona)
+  useEffect(() => {
+    api.neizdano(0).then(setData).catch((e) => setGreska(e.message))
+    api.izdatniceBezNaloga().then((d) => setOsGb(d?.os_gb || '')).catch(() => {})
+  }, [])
 
   const kljuc = (r) => `${r.primka_id}-${r.idx}`
+  const razduzi = async (r) => {
+    const tip = razd?.tip === 'osnovno' ? 'osnovno' : 'dijelovi'
+    const gb = (razd?.gb || '').trim() || (tip === 'osnovno' ? osGb : '')
+    const kol = parseFloat(String(razd?.kol || '').replace(',', '.'))
+    if (!gb || !kol) { setGreska(t('Neizdano.unesiGbKol')); return }
+    setGreska('')
+    try {
+      const p = await api.dodajRazduzenje(r.primka_id, r.idx, { gb, kolicina: kol, tip })
+      const zadnje = (p?.stavke?.[r.idx]?.razduzenja || []).slice(-1)[0]
+      setRazduzeno({ artikl: r.artikl, gb: zadnje?.gb || gb, bez: !!zadnje?.bez_naloga })
+      setRazd(null)
+      setZadnjiOs(null)
+      setData(await api.neizdano(0))
+    } catch (e) { setGreska(e.message) }
+  }
   const postaviOs = async (r, os) => {
     setGreska('')
     // Odmah na ekranu: red prelazi među osnovna sredstva (ili natrag), pa se sprema.
@@ -58,6 +84,7 @@ export default function SkladisteNeizdano() {
         : { ...d, os_redovi: bez(d.os_redovi), redovi: [...bez(d.redovi), { ...r, os: false }] }
     })
     setZadnjiOs(os ? r : null)
+    setRazduzeno(null)
     try {
       await api.urediStavku(r.primka_id, r.idx, { os })
     } catch (e) {
@@ -66,9 +93,48 @@ export default function SkladisteNeizdano() {
       api.neizdano(0).then(setData).catch(() => {})   // na grešci vrati stvarno stanje
     }
   }
-  const osRedovi = (data?.os_redovi || []).filter((r) => !bezIzuzetih || !r.izuzeta)
+  // Radnje uz stavku (isto na računalu i mobitelu): Razduži + Osnovno sredstvo.
+  const mali = { padding: '2px 10px', minHeight: 0, fontSize: 12, whiteSpace: 'nowrap' }
+  const radnje = (r, mobitel) => {
+    const otvoren = razd?.kljuc === kljuc(r)
+    const stil = mobitel ? undefined : mali
+    return (
+      <div style={{ marginTop: mobitel ? 6 : 4, display: 'flex', gap: mobitel ? 8 : 6, alignItems: 'center', flexWrap: 'wrap' }}>
+        {r.os && <span className="sdr-chip sdr-oschip">🏷 {t('Neizdano.osChip')}</span>}
+        {!r.os && !otvoren && (
+          <button className="btn mali" style={stil}
+            onClick={() => { setGreska(''); setRazd({ kljuc: kljuc(r), gb: (r.za_gb || [])[0] || '', kol: String(r.neizdano ?? ''), tip: 'dijelovi' }) }}>
+            📤 {t('Neizdano.razduzi')}
+          </button>
+        )}
+        {!otvoren && (
+          <button className="btn sekund mali" style={stil} title={r.os ? undefined : t('Neizdano.osTitle')} onClick={() => postaviOs(r, !r.os)}>
+            {r.os ? `↩ ${t('Neizdano.nijeOs')}` : `🏷 ${t('Neizdano.osGumb')}`}
+          </button>
+        )}
+        {otvoren && (
+          <div className="nz-razd">
+            <input value={razd.gb} placeholder={(razd.tip === 'osnovno' && osGb) || 'GB'} maxLength={20} autoFocus style={{ width: 70 }}
+              onChange={(e) => setRazd((p) => ({ ...p, gb: e.target.value.toUpperCase() }))} />
+            <input value={razd.kol} type="text" inputMode="decimal" style={{ width: 60 }} aria-label={t('Neizdano.kolicina')}
+              onChange={(e) => setRazd((p) => ({ ...p, kol: e.target.value.replace(/[^0-9.,]/g, '') }))}
+              onKeyDown={(e) => { if (e.key === 'Enter') razduzi(r) }} />
+            <select className={razd.tip === 'osnovno' ? 'sdr-tip os' : 'sdr-tip'} value={razd.tip}
+              onChange={(e) => setRazd((p) => ({ ...p, tip: e.target.value }))}>
+              <option value="dijelovi">{t('Neizdano.tipDijelovi')}</option>
+              <option value="osnovno">{t('Neizdano.tipOsnovno')}</option>
+            </select>
+            <button className="btn mali" onClick={() => razduzi(r)}>{t('Neizdano.razduzi')}</button>
+            <button className="btn sekund mali" onClick={() => setRazd(null)} title={t('Neizdano.odustani')}>✕</button>
+          </div>
+        )}
+      </div>
+    )
+  }
   const sviRedovi = data?.redovi || []
   const izuzeti = [...new Set(sviRedovi.filter((r) => r.izuzeta).map((r) => r.upisao).filter(Boolean))]
+  const bezIzuzetih = bezRucno ?? !izuzeti.includes(korisnik?.ime)
+  const osRedovi = (data?.os_redovi || []).filter((r) => !bezIzuzetih || !r.izuzeta)
   const svi = bezIzuzetih ? sviRedovi.filter((r) => !r.izuzeta) : sviRedovi
   const qn = norm(q.trim())
   const vidljivi = (prikaziOs ? [...svi, ...osRedovi] : svi)
@@ -147,6 +213,14 @@ export default function SkladisteNeizdano() {
           <button className="btn sekund mali" onClick={() => postaviOs(zadnjiOs, false)}>↩ {t('Neizdano.osPonisti')}</button>
         </div>
       )}
+      {razduzeno && (
+        <div className="karta" style={{ padding: '8px 12px', margin: '0 0 8px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', background: '#f4f8ff' }}>
+          <span style={{ flex: '1 1 200px', minWidth: 0 }}>
+            📤 {t(razduzeno.bez ? 'Neizdano.razduzenoBez' : 'Neizdano.razduzenoNalog', { artikl: razduzeno.artikl || '', gb: razduzeno.gb })}
+          </span>
+          {razduzeno.bez && <Link className="btn sekund mali" to="/skladiste/izdatnice?bez=1">{t('Neizdano.otvoriIzdatnice')}</Link>}
+        </div>
+      )}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Neizdano.trazi')} style={{ marginBottom: 6 }} />
       {data === null ? (greska ? null : <Spinner />) : vidljivi.length === 0 ? <p className="meta">{t('Neizdano.nema')}</p> : (
         <>
@@ -171,12 +245,7 @@ export default function SkladisteNeizdano() {
                         {r.upisao ? ` · ${t('Neizdano.upisao')}: ${r.upisao}` : ''}
                         {((r.za_gb || []).length > 0 || r.skladiste) ? ` · ${[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ')}` : ''}
                       </div>
-                      <div style={{ marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        {r.os && <span className="sdr-chip sdr-oschip">🏷 {t('Neizdano.osChip')}</span>}
-                        <button className="btn sekund mali" onClick={() => postaviOs(r, !r.os)}>
-                          {r.os ? `↩ ${t('Neizdano.nijeOs')}` : `🏷 ${t('Neizdano.osGumb')}`}
-                        </button>
-                      </div>
+                      {radnje(r, true)}
                     </div>
                   </div>
                 </div>
@@ -202,14 +271,8 @@ export default function SkladisteNeizdano() {
                   <tr key={`${r.primka_id}-${r.idx}`} className={r.os ? 'os-red' : undefined}>
                     <td className="num" style={{ fontWeight: 700, color: r.dani > 30 ? '#b91c1c' : r.dani > 7 ? '#b45309' : undefined }}>{r.dani}</td>
                     <td>{r.artikl}{r.sifra ? <span className="meta"> · {r.sifra}</span> : ''}
-                      {/* Gumb je ispod naziva (ne u novom stupcu) da tablica ne postane šira od ekrana. */}
-                      <div style={{ marginTop: 4, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-                        {r.os && <span className="sdr-chip sdr-oschip">🏷 {t('Neizdano.osChip')}</span>}
-                        <button className="btn sekund mali" style={{ padding: '2px 10px', minHeight: 0, fontSize: 12, whiteSpace: 'nowrap' }}
-                          title={r.os ? undefined : t('Neizdano.osTitle')} onClick={() => postaviOs(r, !r.os)}>
-                          {r.os ? `↩ ${t('Neizdano.nijeOs')}` : `🏷 ${t('Neizdano.osGumb')}`}
-                        </button>
-                      </div>
+                      {/* Gumbi su ispod naziva (ne u novom stupcu) da tablica ne postane šira od ekrana. */}
+                      {radnje(r, false)}
                     </td>
                     <td className="num" style={{ whiteSpace: 'nowrap' }}>
                       {broj(r.neizdano)} {r.jedinica}

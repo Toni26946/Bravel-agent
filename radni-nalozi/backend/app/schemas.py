@@ -680,11 +680,24 @@ class Razduzenje(BaseModel):
     nalog_id: int | None = None      # razduženo na nalogu (izdatnica)
     izdatnica_id: int | None = None
     sa_skladista: bool = False       # dio je bio na skladištu (nije naručen za taj GB)
+    bez_naloga: bool = False         # izdatnica vezana samo uz GB — čeka ručno slanje u Apross
 
 
 class RazduzenjeIn(BaseModel):
-    gb: str
+    gb: str = ""
     kolicina: float = 1
+    # Tip izdatnice: dijelovi | osnovno (Toni 17.12.2026.). Osnovno sredstvo bez upisanog GB-a ide
+    # na zadano mjesto troška radione.
+    tip: str | None = None
+
+
+class IzdatnicaBezNalogaIn(BaseModel):
+    tip: str | None = None
+    gb: str | None = None
+
+
+class IzdatniceSlanjeIn(BaseModel):
+    ids: list[int] = []
 
 
 class ZaVozilo(BaseModel):

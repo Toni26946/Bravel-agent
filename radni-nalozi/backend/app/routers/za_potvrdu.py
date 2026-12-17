@@ -201,8 +201,10 @@ def _ocijeni(db: Session, p: NeizdanoPrijedlog, odluka: str, gb: str | None, red
                    f"Primka je naručena za GB {', '.join(za_gb)}, a odgovor kaže GB {gb}.",
                    f"The receipt was ordered for GB {', '.join(za_gb)}, but the answer says GB {gb}.")
         elif izd:
-            spremi("provjereno", f"Izdatnica #{izd.id} stvorena na nalogu (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).",
-                   f"Issue slip #{izd.id} created on the work order (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).")
+            gdje_hr, gdje_en = (("na nalogu", "on the work order") if izd.nalog_id
+                                else ("bez naloga — čeka slanje", "without a work order — waiting to be sent"))
+            spremi("provjereno", f"Izdatnica #{izd.id} stvorena {gdje_hr} (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).",
+                   f"Issue slip #{izd.id} created {gdje_en} (GB {izd.vozilo_gb}, {izd.kolicina:g} {izd.jmj}).")
         else:
             spremi("na_provjeri", "Razduženje na nalog nije pronađeno u izdatnicama.",
                    "The issue to the work order was not found among the issue slips.")
