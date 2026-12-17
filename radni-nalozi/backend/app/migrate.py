@@ -25,6 +25,7 @@ _STUPCI = [
     ("korisnici", "radi_na_nalozima", "BOOLEAN DEFAULT FALSE"),
     ("korisnici", "skupine_poslova", "TEXT"),
     ("korisnici", "lozinka_vidljiva", "TEXT"),
+    ("korisnici", "mora_promijeniti_lozinku", "BOOLEAN DEFAULT FALSE"),
     ("izdatnice", "primka_id", "INTEGER"),
     ("izdatnice", "primka_idx", "INTEGER"),
     ("izdatnice", "apross_greska", "TEXT"),

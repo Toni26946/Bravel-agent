@@ -350,7 +350,6 @@ function Korisnici() {
   // uvoz radnika
   const [uvozOtvori, setUvozOtvori] = useState(false)
   const [uvozTekst, setUvozTekst] = useState('')
-  const [uvozLozinka, setUvozLozinka] = useState('radnik123')
   const [uvozRezultat, setUvozRezultat] = useState(null)
   const [uvozRadi, setUvozRadi] = useState(false)
 
@@ -368,7 +367,7 @@ function Korisnici() {
   const uvezi = async () => {
     setGreska(''); setUvozRezultat(null); setUvozRadi(true)
     try {
-      const r = await api.uvozKorisnika(uvozTekst, 'radnik', uvozLozinka)
+      const r = await api.uvozKorisnika(uvozTekst, 'radnik')
       setUvozRezultat(r); setUvozTekst(''); ucitaj()
     } catch (e) { setGreska(e.message) } finally { setUvozRadi(false) }
   }
@@ -380,7 +379,7 @@ function Korisnici() {
       // Uvijek serviser (radnik koji se prijavljuje). Bez korisničkog imena i
       // lozinke — server generira; prikažemo za predaju.
       const nk = await api.kreirajKorisnika({ ime: f.ime, telefon: f.telefon, uloga: 'radnik', prijavljuje_se: true })
-      setNoviRezultat({ ime: nk.ime, korisnicko_ime: nk.korisnicko_ime, lozinka: 'radnik123' })
+      setNoviRezultat({ ime: nk.ime, korisnicko_ime: nk.korisnicko_ime, lozinka: nk.pocetna_lozinka })
       setF({ ime: '', telefon: '' })
       ucitaj()
     } catch (err) { setGreska(err.message) }
@@ -431,17 +430,15 @@ function Korisnici() {
             placeholder={'Kobeščak Davor\nAzinović Mario\nKarthik Raju'}
             style={{ minHeight: 140 }}
           />
-          <label>{t('sif.pocetnaLozinka')}</label>
-          <input value={uvozLozinka} onChange={(e) => setUvozLozinka(e.target.value)} />
           {uvozRezultat && (
             <>
-              <div className="uspjeh">{t('sif.uvozRadRezultat', { d: uvozRezultat.dodano, p: uvozRezultat.preskoceno, l: uvozRezultat.lozinka })}</div>
+              <div className="uspjeh">{t('sif.uvozRadRezultat', { d: uvozRezultat.dodano, p: uvozRezultat.preskoceno })}</div>
               {uvozRezultat.korisnici.length > 0 && (
                 <div className="dio-lista" style={{ marginTop: 8 }}>
                   {uvozRezultat.korisnici.map((u) => (
                     <div key={u.korisnicko_ime} className="steta-stavka">
                       <span>{u.ime}</span>
-                      <span className="c">@{u.korisnicko_ime}</span>
+                      <span className="c">@{u.korisnicko_ime} · <b style={{ fontFamily: 'monospace' }}>{u.lozinka}</b></span>
                     </div>
                   ))}
                 </div>
@@ -458,7 +455,7 @@ function Korisnici() {
       {noviRezultat && (
         <div className="karta dr-ok">
           <div><b>✅ {t('radnik.dodan')}:</b> {noviRezultat.ime}</div>
-          <div className="meta">{t('radnik.korisnicko')}: <b>{noviRezultat.korisnicko_ime}</b> · {t('radnik.lozinka')}: <b>{noviRezultat.lozinka}</b></div>
+          <div className="meta">{t('radnik.korisnicko')}: <b>{noviRezultat.korisnicko_ime}</b> · {t('radnik.lozinka')}: <b style={{ fontFamily: 'monospace', fontSize: 15 }}>{noviRezultat.lozinka}</b></div>
           <p className="meta" style={{ margin: '4px 0 0' }}>{t('sif.predaj')}</p>
           <div className="btn-red" style={{ marginTop: 6 }}>
             <button className="btn mali" onClick={() => { setNoviRezultat(null); setOtvori(true) }}>➕ {t('radnik.josJedan')}</button>

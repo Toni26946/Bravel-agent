@@ -10,7 +10,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import Korisnik
 from ..ogranicenje import klijent_ip, ocisti, provjeri, zabiljezi_neuspjeh
-from ..schemas import KorisnikOut, PromjenaLozinke, Token
+from ..schemas import KorisnikOut, PromjenaLozinke, PrvaLozinka, Token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -101,4 +101,24 @@ def promijeni_lozinku(
         raise HTTPException(status_code=400, detail="Trenutna lozinka nije točna")
     korisnik.lozinka_hash = hash_lozinka(podaci.nova_lozinka)
     korisnik.lozinka_vidljiva = None   # osobnu lozinku korisnika ne čuvamo (vidi lozinke_vidljive.py)
+    korisnik.mora_promijeniti_lozinku = False
+    db.commit()
+
+
+@router.post("/prva-lozinka", status_code=204)
+def prva_lozinka(
+    podaci: PrvaLozinka,
+    korisnik: Korisnik = Depends(trenutni_korisnik),
+    db: Session = Depends(get_db),
+):
+    """Novi račun ima privremenu lozinku koju zna i onaj tko ga je otvorio → pri prvoj prijavi
+    korisnik postavlja SVOJU. Dok to ne napravi, ostatak aplikacije mu je zatvoren
+    (vidi auth.trenutni_korisnik). Radi samo dok je zastavica postavljena."""
+    if not korisnik.mora_promijeniti_lozinku:
+        raise HTTPException(status_code=400, detail="Lozinka je već postavljena")
+    if provjeri_lozinku(podaci.nova_lozinka, korisnik.lozinka_hash):
+        raise HTTPException(status_code=400, detail="Nova lozinka mora biti drugačija od privremene")
+    korisnik.lozinka_hash = hash_lozinka(podaci.nova_lozinka)
+    korisnik.lozinka_vidljiva = None
+    korisnik.mora_promijeniti_lozinku = False
     db.commit()
