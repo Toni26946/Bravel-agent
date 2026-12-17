@@ -10,6 +10,7 @@ za kopiranje — iz programa se NIŠTA ne šalje i NIŠTA se ne kupuje automatsk
 ne idu naše cijene ni GB (interni podaci).
 """
 import re
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 from .. import cijene as C
 from ..auth import zahtijevaj_uloge
 from ..database import get_db
-from ..models import Korisnik, NarudzbaDio, PonudaDio, Uloga
+from ..models import DobavljacKontakt, Korisnik, NarudzbaDio, PonudaDio, Uloga
 from .narudzbe import _danas_hr, _gb_kljuc, _out as _nar_out, _reg_mapa
 
 router = APIRouter(prefix="/ponude", tags=["ponude"])
@@ -197,14 +198,9 @@ def _zn_van(zn: dict | None) -> dict | None:
             "datum": zn["datum"].isoformat() if zn.get("datum") else None}
 
 
-@router.get("/upit")
-def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
-    """Pripremljen tekst upita za dijelove „za naručiti" + tko je koji dio već isporučio
-    (iz povijesti primki i cjenika) + popis dobavljača. SAMO priprema — ništa se ne šalje."""
-    odabrani = [int(x) for x in ids.split(",") if x.strip().isdigit()]
-    red = _otvoreni(db, odabrani or None)
-    reg = _reg_mapa(db)
-    zap = C.zapisi(db) if red else []
+def _povijest_indeks(db: Session) -> tuple[list[dict], dict, dict]:
+    """Zapisi cijena (primke, nabava, cjenici) + indeksi po kataloškom broju i po šifri."""
+    zap = C.zapisi(db)
     po_kat: dict[str, list[dict]] = {}
     po_sifri: dict[str, list[dict]] = {}
     for z in zap:
@@ -213,6 +209,32 @@ def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Se
                 po_kat.setdefault(k[2:], []).append(z)
             elif k.startswith("S:"):
                 po_sifri.setdefault(k[2:], []).append(z)
+    return zap, po_kat, po_sifri
+
+
+def _prije(n: NarudzbaDio, po_kat: dict, po_sifri: dict) -> list[dict]:
+    """Tko je ovaj dio već isporučio (zadnji zapis po dobavljaču), najjeftiniji prvi."""
+    k = C.norm_kat(n.kataloski)
+    nadjeno = list(po_kat.get(k, [])) if k else []
+    if n.sifra:
+        nadjeno += [z for z in po_sifri.get(str(n.sifra), []) if z not in nadjeno]
+    prije: dict[str, dict] = {}
+    for z in nadjeno:
+        tr = prije.get(z["dob"])
+        if tr is None or (z["datum"] or "") > (tr["datum"] or ""):
+            prije[z["dob"]] = {"dobavljac": z["dobavljac"], "cijena": z["cijena"], "datum": z["datum"],
+                               "izvor": z["izvor"]}
+    return sorted(prije.values(), key=lambda x: x["cijena"])
+
+
+@router.get("/upit")
+def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
+    """Pripremljen tekst upita za dijelove „za naručiti" + tko je koji dio već isporučio
+    (iz povijesti primki i cjenika) + popis dobavljača. SAMO priprema — ništa se ne šalje."""
+    odabrani = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    red = _otvoreni(db, odabrani or None)
+    reg = _reg_mapa(db)
+    zap, po_kat, po_sifri = _povijest_indeks(db) if red else ([], {}, {})
     stavke = []
     ukupno_dob: dict[str, dict] = {}
     # ista cijena kao svugdje u portalu = zadnja nabavna (Toni 15.12.2026.)
@@ -220,17 +242,7 @@ def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Se
     zc = ZadnjeCijene(db)
     for n in red:
         sasija, vozilo = reg.get(_gb_kljuc(n.vozilo_gb), (None, None)) if n.vozilo_gb else (None, None)
-        k = C.norm_kat(n.kataloski)
-        nadjeno = list(po_kat.get(k, [])) if k else []
-        if n.sifra:
-            nadjeno += [z for z in po_sifri.get(str(n.sifra), []) if z not in nadjeno]
-        prije: dict[str, dict] = {}
-        for z in nadjeno:
-            tr = prije.get(z["dob"])
-            if tr is None or (z["datum"] or "") > (tr["datum"] or ""):
-                prije[z["dob"]] = {"dobavljac": z["dobavljac"], "cijena": z["cijena"], "datum": z["datum"],
-                                   "izvor": z["izvor"]}
-        lista = sorted(prije.values(), key=lambda x: x["cijena"])
+        lista = _prije(n, po_kat, po_sifri)
         for x in lista:
             d = ukupno_dob.setdefault(x["dobavljac"], {"dobavljac": x["dobavljac"], "dijelova": 0})
             d["dijelova"] += 1
@@ -252,6 +264,108 @@ def upit(ids: str = "", jezik: str = "hr", _: Korisnik = Depends(nabava), db: Se
         d["zadnja_kupnja"] = zadnja.get(d["dobavljac"]) or None
     return {"tekst": tekst_upita(stavke, jezik if jezik in _UPIT else "hr"), "stavke": stavke,
             "dobavljaci": dobavljaci + ostali}
+
+
+# --- Za naručiti PO DOBAVLJAČU + adresa dobavljača + „upit poslan" (Toni 17.12.2026.) ---
+# Dobavljač dijela: onaj kojeg je skladištar odabrao (pamti se na dijelu), inače onaj kod kojeg je
+# dio ZADNJI put kupljen (povijest primki / nabave / cjenika). Adresa dobavljača se upiše jednom.
+# Nacrt upita se samo PRIPREMA (mailto: / kopiranje) — program ga NIKAD ne šalje.
+_RE_EMAIL = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]{2,}$")
+
+
+def dob_kljuc(naziv: str | None) -> str:
+    s = unicodedata.normalize("NFKD", (naziv or "").lower())
+    return re.sub(r"[^a-z0-9]+", "", "".join(c for c in s if not unicodedata.combining(c)))[:200]
+
+
+@router.get("/po-dobavljacu")
+def po_dobavljacu(_: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
+    """Za svaki dio „za naručiti": dobavljač (odabran ili iz povijesti), zadnja cijena kod njega
+    i je li upit već pripremljen; uz to zapamćene e-mail adrese tih dobavljača."""
+    red = _otvoreni(db)
+    _zap, po_kat, po_sifri = _povijest_indeks(db) if red else ([], {}, {})
+    dijelovi: dict[int, dict] = {}
+    for n in red:
+        prije = [x for x in _prije(n, po_kat, po_sifri) if x.get("dobavljac") and x["dobavljac"] != "?"]
+        d = {"dobavljac": None, "dobavljac_sifra": None, "izvor": None, "cijena": None, "datum": None,
+             "upit_poslan": n.upit_poslan.isoformat() if n.upit_poslan else None}
+        if (n.dobavljac or "").strip():
+            isti = next((x for x in prije if dob_kljuc(x["dobavljac"]) == dob_kljuc(n.dobavljac)), None)
+            d.update(dobavljac=n.dobavljac.strip(), dobavljac_sifra=n.dobavljac_sifra, izvor="odabran",
+                     cijena=round(isti["cijena"], 2) if isti else None, datum=isti["datum"] if isti else None)
+        elif prije:
+            zadnji = max(prije, key=lambda x: x["datum"] or "")
+            d.update(dobavljac=zadnji["dobavljac"], izvor="povijest", cijena=round(zadnji["cijena"], 2), datum=zadnji["datum"])
+        dijelovi[n.id] = d
+    kontakti = {k.kljuc: k.email for k in db.query(DobavljacKontakt).all() if k.email}
+    emailovi = {}
+    for d in dijelovi.values():
+        if d["dobavljac"] and kontakti.get(dob_kljuc(d["dobavljac"])):
+            emailovi[d["dobavljac"]] = kontakti[dob_kljuc(d["dobavljac"])]
+    return {"dijelovi": dijelovi, "emailovi": emailovi}
+
+
+class DobavljacEmailIn(BaseModel):
+    dobavljac: str
+    email: str | None = None
+
+
+@router.put("/dobavljac-email")
+def spremi_email(p: DobavljacEmailIn, korisnik: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
+    """Zapamti e-mail adresu dobavljača (prazno = obriši). Na adresu se ništa ne šalje iz programa."""
+    kljuc = dob_kljuc(p.dobavljac)
+    if not kljuc:
+        raise HTTPException(status_code=400, detail="Upiši naziv dobavljača.")
+    email = (p.email or "").strip()
+    if email and (len(email) > 200 or not _RE_EMAIL.match(email)):
+        raise HTTPException(status_code=400, detail="E-mail adresa nije ispravna.")
+    k = db.query(DobavljacKontakt).filter(DobavljacKontakt.kljuc == kljuc).first()
+    if k is None:
+        k = DobavljacKontakt(kljuc=kljuc, naziv=p.dobavljac.strip()[:200])
+        db.add(k)
+    k.email = email or None
+    k.azurirao_id = korisnik.id
+    db.commit()
+    return {"dobavljac": k.naziv, "email": k.email}
+
+
+class DobavljacDijelaIn(BaseModel):
+    dobavljac: str | None = None
+    dobavljac_sifra: int | None = None
+
+
+@router.post("/narudzba/{nid}/dobavljac")
+def dobavljac_dijela(nid: int, p: DobavljacDijelaIn, korisnik: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
+    """Skladištar odabere (ili promijeni) dobavljača za dio „za naručiti" — dio sjeda u njegovu
+    grupu. Prazno = natrag na prijedlog iz povijesti. Ništa se ne naručuje."""
+    n = db.get(NarudzbaDio, nid)
+    if not n:
+        raise HTTPException(status_code=404, detail="Narudžba ne postoji")
+    if n.status != "trazeno":
+        raise HTTPException(status_code=409, detail="Dobavljač se ovdje bira samo dok dio još nije naručen.")
+    naziv = (p.dobavljac or "").strip()[:200]
+    n.dobavljac = naziv or None
+    n.dobavljac_sifra = p.dobavljac_sifra if naziv else None
+    n.obradio_id = korisnik.id
+    db.commit()
+    return {"id": n.id, "dobavljac": n.dobavljac, "dobavljac_sifra": n.dobavljac_sifra}
+
+
+class UpitPoslanIn(BaseModel):
+    ids: list[int]
+    poslan: bool = True
+
+
+@router.post("/upit-poslan")
+def upit_poslan(p: UpitPoslanIn, _: Korisnik = Depends(nabava), db: Session = Depends(get_db)):
+    """Oznaka „upit poslan" na dijelovima čiji je nacrt upita skladištar otvorio u mailu ili
+    kopirao (poslan=False je makne). Samo oznaka — program upit ne šalje."""
+    sad = datetime.now(timezone.utc)
+    red = _otvoreni(db, p.ids) if p.ids else []
+    for n in red:
+        n.upit_poslan = sad if p.poslan else None
+    db.commit()
+    return {"oznaceno": len(red)}
 
 
 # --- Uvoz pristigle ponude (zalijepljen tekst / stupci iz Excela) --------------

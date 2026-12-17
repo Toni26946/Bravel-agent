@@ -132,6 +132,8 @@ _STUPCI = [
     ("narudzbe_dijelovi", "kasni_javljeno", "DATE"),
     # Tok dijelova (15.12.2026.): dio izdan sa skladišta → veza na izdatnicu
     ("narudzbe_dijelovi", "izdatnica_id", "INTEGER"),
+    # Naručivanje po dobavljaču (17.12.2026.): oznaka „upit poslan"
+    ("narudzbe_dijelovi", "upit_poslan", "TIMESTAMP"),
     # Jezik korisnika — obavijesti mu idu na tom jeziku (07.12.2026.)
     ("korisnici", "jezik", "VARCHAR(5)"),
     # Kartica „Tko što radi" — kad je korisnik zadnji put otvorio aplikaciju (08.12.2026.)
