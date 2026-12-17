@@ -104,9 +104,28 @@ def trenutni_korisnik(
         raise HTTPException(status_code=403, detail="Noćni test smije samo čitati")
     if podaci.get("kao"):
         korisnik = _pogled_kao(db, korisnik, podaci)
+    if korisnik.mora_promijeniti_lozinku and not _prva_lozinka_dopusteno(request):
+        raise HTTPException(status_code=403, detail="Prvo postavi svoju lozinku")
     if je_samo_evidencija(korisnik) and not _samo_evidencija_dopusteno(request):
         raise HTTPException(status_code=403, detail="Imate pristup samo evidenciji radnog vremena")
     return korisnik
+
+
+# --- Privremena lozinka novog računa (17.12.2026.) ----------------------------------------
+# Novi račun dobiva nasumičnu lozinku koju vidi i voditelj koji ga otvara. Dok korisnik ne
+# postavi SVOJU, poslužitelj mu dopušta samo vlastiti račun (tko sam, jezik, nova lozinka).
+_PRVA_LOZINKA_RUTE = {
+    ("GET", "/api/auth/me"),
+    ("POST", "/api/auth/jezik"),
+    ("POST", "/api/auth/prva-lozinka"),
+    ("POST", "/api/auth/promijeni-lozinku"),
+}
+
+
+def _prva_lozinka_dopusteno(request: Request) -> bool:
+    metoda = "GET" if request.method in ("HEAD", "OPTIONS") else request.method
+    put = request.url.path.rstrip("/") or "/"
+    return (metoda, put) in _PRVA_LOZINKA_RUTE
 
 
 # --- Pogled „kao mehaničar" za živu provjeru (15.12.2026.) --------------------------------

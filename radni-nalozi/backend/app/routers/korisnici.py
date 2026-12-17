@@ -1,14 +1,18 @@
 """Upravljanje korisnicima — samo voditelj."""
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from .. import evidencija_radnici
 from ..auth import hash_lozinka, je_samo_evidencija, trenutni_korisnik, zahtijevaj_ai_poslovodja, zahtijevaj_uloge
 from ..database import get_db
 from ..lozinke_vidljive import desifriraj, zapamti
 from ..models import Korisnik, Uloga
 from ..schemas import (
     KorisnikCreate,
+    KorisnikKreiran,
     KorisnikOut,
     KorisnikUpdate,
     KorisnikUvoz,
@@ -71,10 +75,19 @@ def popis(
     return q.order_by(Korisnik.ime).all()
 
 
-_ZADANA_LOZINKA = "radnik123"
+# Stara zajednička lozinka novih računa (do 17.12.2026.). Više se NIKOME ne dodjeljuje —
+# ostaje samo da se prepoznaju postojeći računi koji je još imaju (ruta /zadana-lozinka).
+STARA_ZADANA_LOZINKA = "radnik123"
+# Bez znakova koji se lako zamijene pri prepisivanju s ekrana (0/O, 1/l/I).
+_ZNAKOVI = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
-@router.post("", response_model=KorisnikOut, status_code=201)
+def nasumicna_lozinka(duljina: int = 10) -> str:
+    """Privremena lozinka novog računa: nasumična, svakome druga."""
+    return "".join(secrets.choice(_ZNAKOVI) for _ in range(duljina))
+
+
+@router.post("", response_model=KorisnikKreiran, status_code=201)
 def kreiraj(podaci: KorisnikCreate, _: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
     korisnicko = (podaci.korisnicko_ime or "").strip()
     if korisnicko:
@@ -83,28 +96,37 @@ def kreiraj(podaci: KorisnikCreate, _: Korisnik = Depends(samo_voditelj), db: Se
     else:
         # nije upisano → generiraj iz imena (jedinstveno)
         korisnicko = _jedinstveno(db, _slug(podaci.ime), set())
+    privremena = None if podaci.lozinka else nasumicna_lozinka()
+    lozinka = podaci.lozinka or privremena
     k = Korisnik(
         ime=podaci.ime,
         korisnicko_ime=korisnicko,
-        lozinka_hash=hash_lozinka(podaci.lozinka or _ZADANA_LOZINKA),
+        lozinka_hash=hash_lozinka(lozinka),
         uloga=podaci.uloga,
         telefon=podaci.telefon,
         funkcija=(podaci.funkcija or None),
         prijavljuje_se=True if podaci.prijavljuje_se is None else podaci.prijavljuje_se,
+        # pristup portalu ≠ radnik radione: u evidenciju sam ulazi samo mehaničar
+        u_evidenciji=(evidencija_radnici.zadano(podaci.uloga) if podaci.u_evidenciji is None
+                      else podaci.u_evidenciji),
+        mora_promijeniti_lozinku=True,   # lozinku zna i onaj tko je otvorio račun → korisnik postavlja svoju
     )
-    zapamti(k, podaci.lozinka or _ZADANA_LOZINKA)
+    zapamti(k, lozinka)
     db.add(k)
     db.commit()
     db.refresh(k)
-    return k
+    out = KorisnikKreiran.model_validate(k)
+    out.pocetna_lozinka = privremena   # jednom, da je voditelj preda radniku
+    return out
 
 
 @router.post("/uvoz", response_model=KorisnikUvozRezultat)
 def uvoz(podaci: KorisnikUvoz, _: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
     """Skupni uvoz korisnika iz zalijepljenog popisa imena (jedno po retku).
 
-    Korisničko ime se generira iz imena (bez kvačica), zadana lozinka je ista za
-    sve (poslije se mijenja). Postojeća imena (isto ime i uloga) se preskaču.
+    Korisničko ime se generira iz imena (bez kvačica). Svatko dobiva SVOJU nasumičnu
+    privremenu lozinku (vraća se jednom, u rezultatu) i pri prvoj prijavi postavlja vlastitu.
+    Postojeća imena (isto ime i uloga) se preskaču.
     """
     postojeca = {
         k.ime.strip().lower()
@@ -133,20 +155,22 @@ def uvoz(podaci: KorisnikUvoz, _: Korisnik = Depends(samo_voditelj), db: Session
         if ime.lower() in postojeca:
             continue
         korisnicko = _jedinstveno(db, _slug(ime), zauzeti)
+        lozinka = nasumicna_lozinka()
         novi = Korisnik(
             ime=ime.title(),
             korisnicko_ime=korisnicko,
-            lozinka_hash=hash_lozinka(podaci.lozinka),
+            lozinka_hash=hash_lozinka(lozinka),
             uloga=podaci.uloga,
+            u_evidenciji=evidencija_radnici.zadano(podaci.uloga),
+            mora_promijeniti_lozinku=True,
         )
-        zapamti(novi, podaci.lozinka)
+        zapamti(novi, lozinka)
         db.add(novi)
         postojeca.add(ime.lower())
-        dodani.append(KorisnikUvozStavka(ime=ime.title(), korisnicko_ime=korisnicko))
+        dodani.append(KorisnikUvozStavka(ime=ime.title(), korisnicko_ime=korisnicko, lozinka=lozinka))
     db.commit()
     return KorisnikUvozRezultat(
-        dodano=len(dodani), preskoceno=ukupno - len(dodani), ukupno=ukupno,
-        lozinka=podaci.lozinka, korisnici=dodani,
+        dodano=len(dodani), preskoceno=ukupno - len(dodani), ukupno=ukupno, korisnici=dodani,
     )
 
 
@@ -176,6 +200,8 @@ def azuriraj(
         k.prijavljuje_se = podaci.prijavljuje_se
     if podaci.narucitelj is not None:
         k.narucitelj = podaci.narucitelj
+    if podaci.u_evidenciji is not None:
+        k.u_evidenciji = podaci.u_evidenciji
     if podaci.radi_na_nalozima is not None:
         k.radi_na_nalozima = podaci.radi_na_nalozima
         if podaci.radi_na_nalozima:
@@ -199,6 +225,20 @@ def lozinke(_: Korisnik = Depends(samo_vlasnik), db: Session = Depends(get_db)):
         str(k.id): desifriraj(k.lozinka_vidljiva)
         for k in db.query(Korisnik).all()
     }
+
+
+@router.get("/zadana-lozinka")
+def na_zadanoj_lozinki(_: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
+    """Računi koji su još na STAROJ zajedničkoj lozinki (sigurnosni pregled 17.12.2026.).
+    Samo popis tko — lozinke se ne vraćaju i ništa se ne mijenja. Oslanja se na šifriranu
+    kopiju lozinke koju je postavio portal (briše se čim korisnik sam promijeni lozinku)."""
+    out = [
+        {"id": k.id, "ime": k.ime, "korisnicko_ime": k.korisnicko_ime, "uloga": k.uloga.value,
+         "aktivan": bool(k.aktivan), "prijavljuje_se": k.prijavljuje_se is not False}
+        for k in db.query(Korisnik).order_by(Korisnik.ime).all()
+        if k.lozinka_vidljiva and desifriraj(k.lozinka_vidljiva) == STARA_ZADANA_LOZINKA
+    ]
+    return {"broj": len(out), "aktivnih": sum(1 for x in out if x["aktivan"]), "korisnici": out}
 
 
 @router.patch("/{korisnik_id}/odsutnost", response_model=KorisnikOut)

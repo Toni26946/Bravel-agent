@@ -43,6 +43,10 @@ class PromjenaLozinke(BaseModel):
     nova_lozinka: str = Field(min_length=8)
 
 
+class PrvaLozinka(BaseModel):
+    nova_lozinka: str = Field(min_length=8, max_length=128)
+
+
 # --- Korisnik ----------------------------------------------------------------
 class KorisnikBase(BaseModel):
     ime: str
@@ -54,10 +58,11 @@ class KorisnikBase(BaseModel):
 
 class KorisnikCreate(KorisnikBase):
     # Korisničko ime i lozinka su neobavezni — ako ih nema, server ih generira
-    # (korisničko iz imena, lozinka zadana). Voditelj upisuje samo ime i „što je".
+    # (korisničko iz imena, lozinka NASUMIČNA i jednokratna). Voditelj upisuje samo ime i „što je".
     korisnicko_ime: str | None = None
     lozinka: str | None = Field(default=None, min_length=8)
     prijavljuje_se: bool | None = None  # serviser (True) ili npr. skladištar (False); default True
+    u_evidenciji: bool | None = None    # evidencija radnog vremena; None = po ulozi (samo mehaničar)
 
 
 class KorisnikUpdate(BaseModel):
@@ -70,6 +75,7 @@ class KorisnikUpdate(BaseModel):
     prijavljuje_se: bool | None = None
     narucitelj: bool | None = None
     radi_na_nalozima: bool | None = None
+    u_evidenciji: bool | None = None   # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: list[str] | None = None   # kućice „što smije raditi" (ključevi iz skupine.py)
     lozinka: str | None = Field(default=None, min_length=8)
 
@@ -86,11 +92,13 @@ class KorisnikOut(ORM):
     prijavljuje_se: bool = True
     narucitelj: bool = False
     radi_na_nalozima: bool | None = False   # None = stari redak prije migracije → kao False
+    u_evidenciji: bool | None = None        # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: str | None = None      # "motor,podvozje" — None = nije postavljeno
     odsutnost_vrsta: str | None = None   # 'godisnji' | 'bolovanje'
     odsutnost_od: date | None = None
     odsutnost_do: date | None = None
     jezik: str | None = None             # jezik aplikacije (obavijesti na tom jeziku)
+    mora_promijeniti_lozinku: bool | None = False   # privremena lozinka → prvo postavi svoju
 
     @computed_field
     @property
@@ -118,22 +126,27 @@ class OdsutnostUpdate(BaseModel):
     do: date | None = None
 
 
+class KorisnikKreiran(KorisnikOut):
+    # Privremena lozinka novog računa — vraća se SAMO jednom, odmah nakon kreiranja
+    # (None kad je voditelj lozinku upisao sam).
+    pocetna_lozinka: str | None = None
+
+
 class KorisnikUvoz(BaseModel):
     tekst: str  # imena, jedno po retku
     uloga: Uloga = Uloga.radnik
-    lozinka: str = Field(default="radnik123", min_length=4)
 
 
 class KorisnikUvozStavka(BaseModel):
     ime: str
     korisnicko_ime: str
+    lozinka: str   # privremena, SVAKOME DRUGA — korisnik je mijenja pri prvoj prijavi
 
 
 class KorisnikUvozRezultat(BaseModel):
     dodano: int
     preskoceno: int
     ukupno: int
-    lozinka: str
     korisnici: list[KorisnikUvozStavka] = []
 
 
@@ -667,11 +680,24 @@ class Razduzenje(BaseModel):
     nalog_id: int | None = None      # razduženo na nalogu (izdatnica)
     izdatnica_id: int | None = None
     sa_skladista: bool = False       # dio je bio na skladištu (nije naručen za taj GB)
+    bez_naloga: bool = False         # izdatnica vezana samo uz GB — čeka ručno slanje u Apross
 
 
 class RazduzenjeIn(BaseModel):
-    gb: str
+    gb: str = ""
     kolicina: float = 1
+    # Tip izdatnice: dijelovi | osnovno (Toni 17.12.2026.). Osnovno sredstvo bez upisanog GB-a ide
+    # na zadano mjesto troška radione.
+    tip: str | None = None
+
+
+class IzdatnicaBezNalogaIn(BaseModel):
+    tip: str | None = None
+    gb: str | None = None
+
+
+class IzdatniceSlanjeIn(BaseModel):
+    ids: list[int] = []
 
 
 class ZaVozilo(BaseModel):
@@ -717,6 +743,9 @@ class PrimkaStavka(BaseModel):
     za: list[ZaVozilo] = []
     za_gb: str | None = None            # ZASTARJELO (prva verzija, samo jedan GB) → prebacuje se u `za`
     razduzenja: list[Razduzenje] = []   # kamo je dio otišao (GB + količina)
+    # Osnovno sredstvo (Toni 17.12.2026.): stavka se izdaje u Aprossu, ne na radni nalog —
+    # ne broji se u „Ušlo, nije izašlo", prijedloge ni podsjetnik i ne nudi se na nalogu.
+    os: bool = False
 
     @field_validator("za_gb", mode="before")
     @classmethod
@@ -829,6 +858,7 @@ class PrimkaOut(ORM):
     stavke: list[PrimkaStavka] | None = None
     apross_broj: int | None = None
     je_storno: bool = False
+    izuzeta: bool = False   # primka osobe čije se primke ne uzimaju u obzir (kvačica na popisima)
     storno_obradjen: datetime | None = None
     kreirao: KorisnikOut | None = None
     kreiran: datetime

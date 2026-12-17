@@ -87,6 +87,7 @@ export const api = {
   kartaGooglePotrosnja: (n) => zahtjev('/karta/google-potrosnja', { method: 'POST', body: { n } }),
   // Jezik aplikacije → server (na njemu idu i push/WhatsApp obavijesti, 07.12.2026.)
   postaviJezik: (jezik) => zahtjev('/auth/jezik', { method: 'POST', body: { jezik } }),
+  prvaLozinka: (nova_lozinka) => zahtjev('/auth/prva-lozinka', { method: 'POST', body: { nova_lozinka } }),
   promijeniLozinku: (stara_lozinka, nova_lozinka) =>
     zahtjev('/auth/promijeni-lozinku', { method: 'POST', body: { stara_lozinka, nova_lozinka } }),
 
@@ -108,8 +109,8 @@ export const api = {
   // Korisnici
   korisnici: (uloga) => zahtjev('/korisnici' + (uloga ? `?uloga=${uloga}` : '')),
   kreirajKorisnika: (b) => zahtjev('/korisnici', { method: 'POST', body: b }),
-  uvozKorisnika: (tekst, uloga = 'radnik', lozinka) =>
-    zahtjev('/korisnici/uvoz', { method: 'POST', body: { tekst, uloga, lozinka } }),
+  uvozKorisnika: (tekst, uloga = 'radnik') =>
+    zahtjev('/korisnici/uvoz', { method: 'POST', body: { tekst, uloga } }),
   azurirajKorisnika: (id, b) => zahtjev(`/korisnici/${id}`, { method: 'PATCH', body: b }),
   lozinkeKorisnika: () => zahtjev('/korisnici/lozinke'),   // samo vlasnik: {id: lozinka|null}
   postaviOdsutnost: (id, b) => zahtjev(`/korisnici/${id}/odsutnost`, { method: 'PATCH', body: b }),
@@ -423,6 +424,11 @@ export const api = {
   // Primke robe (otpremnice dobavljača — skladište)
   primke: () => zahtjev('/primke'),
   izdatniceSve: () => zahtjev('/primke/izdatnice'),
+  // Izdatnice bez naloga (Toni 17.12.2026.): vezane samo uz GB; označe se i pošalju u Apross
+  izdatniceBezNaloga: () => zahtjev('/primke/izdatnice-bez-naloga'),
+  urediIzdatnicuBezNaloga: (id, b) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'PATCH', body: b }),
+  vratiIzdatnicuBezNaloga: (id) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'DELETE' }),
+  posaljiIzdatniceBezNaloga: (ids) => zahtjev('/primke/izdatnice-bez-naloga/posalji', { method: 'POST', body: { ids } }),
   neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
   // Skladište → Za potvrdu (14.12.2026.): prijedlog kamo je otišla stavka; ✅ potvrdi / ✏️ ispravi
   zaPotvrdu: (stanje = 'ceka', vrsta = '', pouzdanost = '') =>

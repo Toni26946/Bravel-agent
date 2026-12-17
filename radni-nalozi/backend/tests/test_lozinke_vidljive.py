@@ -34,8 +34,11 @@ def test_portal_postavi_pa_korisnik_sam_promijeni():
     from app.routers.auth import promijeni_lozinku
     from app.schemas import KorisnikCreate, KorisnikUpdate, PromjenaLozinke
     db = _db()
-    k = kreiraj(KorisnikCreate(ime="Ivo Ivić", uloga=Uloga.radnik), _=None, db=db)
-    assert lozinke(_=None, db=db)[str(k.id)] == "radnik123"
+    novi = kreiraj(KorisnikCreate(ime="Ivo Ivić", uloga=Uloga.radnik), _=None, db=db)
+    k = db.get(Korisnik, novi.id)
+    # nova lozinka je nasumična (ne više zajednička) i vlasnik je vidi
+    assert novi.pocetna_lozinka and novi.pocetna_lozinka != "radnik123"
+    assert lozinke(_=None, db=db)[str(k.id)] == novi.pocetna_lozinka
     azuriraj(k.id, KorisnikUpdate(lozinka="Nova12345"), _=None, db=db)
     assert lozinke(_=None, db=db)[str(k.id)] == "Nova12345"
     promijeni_lozinku(PromjenaLozinke(stara_lozinka="Nova12345", nova_lozinka="Osobna999"), korisnik=k, db=db)

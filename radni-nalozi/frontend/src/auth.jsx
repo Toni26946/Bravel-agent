@@ -45,6 +45,9 @@ export function AuthProvider({ children }) {
     return r.korisnik
   }
 
+  // Nakon postavljanja vlastite lozinke (prva prijava) — ponovno pročitaj račun sa servera.
+  const osvjezi = () => api.me().then(setKorisnik)
+
   const odjava = () => {
     setToken(null)
     setKorisnik(null)
@@ -52,7 +55,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, odjava, demoUlaz }}>
+    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, odjava, demoUlaz, osvjezi }}>
       {children}
     </AuthCtx.Provider>
   )

@@ -119,6 +119,9 @@ class Korisnik(Base):
     # Šifrirana (Fernet) kopija lozinke koju je postavio portal — vidi je SAMO vlasnik
     # (lozinke_vidljive.py). None = nepoznata (korisnik ju je sam promijenio ili stari račun).
     lozinka_vidljiva: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Privremena lozinka koju je složio portal (novi račun) → pri prvoj prijavi korisnik MORA
+    # postaviti svoju (17.12.2026.). Stari računi: NULL/False = ne traži se.
+    mora_promijeniti_lozinku: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
     uloga: Mapped[Uloga] = mapped_column(Enum(Uloga), index=True)
     telefon: Mapped[str | None] = mapped_column(String(40), nullable=True)
     # Slobodan naziv funkcije uz ime (npr. "vozač u radioni") — samo za prikaz;
@@ -136,6 +139,10 @@ class Korisnik(Base):
     # Ne-mehaničar (npr. skladištar Akshay) kojeg se SMIJE dodijeliti na nalog kao
     # mehaničara — pojavljuje se u popisu radnika naloga/plana i prima poveznicu.
     radi_na_nalozima: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Vodi li se u evidenciji radnog vremena radione (i u izvozu za obračun). Pristup portalu
+    # NIJE isto što i radnik radione (Toni 17.12.2026.): ured/uprava s ulogom skladištara ili
+    # voditelja ovdje ima False. None = još nije označeno → vidi evidencija_radnici.u_evidenciji.
+    u_evidenciji: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Skupine poslova koje majstor smije dobiti AUTOMATSKI (ključevi iz skupine.py,
     # odvojeni zarezom; npr. "pranje" ili "motor,podvozje"). None = još nije postavljeno.
     # Tekst, ne JSON (Postgres DISTINCT nad json stupcem puca).
@@ -552,6 +559,14 @@ class Primka(Base):
     kreirao: Mapped["Korisnik"] = relationship(foreign_keys=[kreirao_id])
 
     @property
+    def izuzeta(self) -> bool:
+        """Primka osobe čije se primke ne uzimaju u obzir (`cijene.BEZ_PRIMKI_KORISNIKA`; Toni
+        16. i 17.12.2026.) — popisi je po zadanom skrivaju, uz kvačicu da se prikaže."""
+        from .cijene import BEZ_PRIMKI_KORISNIKA
+        k = self.kreirao
+        return bool(k and (k.korisnicko_ime or "").strip().lower() in BEZ_PRIMKI_KORISNIKA)
+
+    @property
     def je_storno(self) -> bool:
         """Storno račun / odobrenje / povrat: negativna količina ili riječ na dokumentu."""
         for s in (self.stavke or []):
@@ -572,8 +587,10 @@ class Izdatnica(Base):
     __tablename__ = "izdatnice"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    nalog_id: Mapped[int] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True)
-    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga
+    # Prazno = izdatnica BEZ NALOGA (Toni 17.12.2026.): vezana samo uz GB; u Apross ne ide sama,
+    # nego je skladištar označi i pošalje sa Skladište → Izdatnice → „Bez naloga".
+    nalog_id: Mapped[int | None] = mapped_column(ForeignKey("nalozi.id", ondelete="CASCADE"), index=True, nullable=True)
+    vozilo_gb: Mapped[str] = mapped_column(String(40), index=True)   # snimka GB vozila naloga (bez naloga: upisani GB)
     artikl_sifra: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Apross šifra
     artikl_naziv: Mapped[str] = mapped_column(String(200))
     kataloski: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -594,7 +611,7 @@ class Izdatnica(Base):
     kreirao_id: Mapped[int] = mapped_column(ForeignKey("korisnici.id"))
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, index=True)
 
-    nalog: Mapped["Nalog"] = relationship()
+    nalog: Mapped["Nalog | None"] = relationship()
     kreirao: Mapped["Korisnik"] = relationship(foreign_keys=[kreirao_id])
 
 

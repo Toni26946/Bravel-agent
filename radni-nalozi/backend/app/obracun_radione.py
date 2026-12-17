@@ -1,9 +1,13 @@
-"""Živo povezivanje s obračunom radione (bravel-obracun.surge.sh).
+"""Povezivanje s obračunom radione — kalibracija €/norma-sat.
 
-Aplikacija obračuna radione u sebi nosi mjesečne podatke kao `const DATA_NN=[...]`
-(NN = mjesec), gdje svaki radnik ima `ime` i `zarada`. Ovdje te podatke dohvaćamo,
-parsiramo i spajamo s poviješću rada (klikane operacije → norma-sati) da bismo
-izračunali revenue-neutral €/norma-sat za SERVISERE NA PODU.
+Podaci o zaradi po mjesecu ({ime, zarada}) dolaze iz živog Obračuna radione
+(bravel-obracun.fly.dev) rutom POST /api/poslovodja/obracun-uvoz uz ključ. Ovdje ih
+spajamo s poviješću rada (klikane operacije → norma-sati) da bismo izračunali
+revenue-neutral €/norma-sat za SERVISERE NA PODU.
+
+Stari način — dohvat javne stranice s `const DATA_NN=[...]` (bravel-obracun.surge.sh) —
+je zadano ISKLJUČEN: ta je kopija ugašena 17.12.2026., a slobodnu adresu može zauzeti
+bilo tko. Dok nema novih podataka, vrijedi zadnja izračunata stopa.
 
 Namjerno NE spremamo pojedinačne plaće — samo izvedenu stopu i meta podatke o
 sinkronizaciji. Poslovođe na fiksnoj osnovici (malo norma-sati) se izostavljaju
@@ -50,9 +54,27 @@ def _ime_set(ime: str | None) -> frozenset[str]:
     return frozenset((ime or "").upper().replace(".", " ").split())
 
 
+# Adrese s kojih se podaci NIKAD ne dohvaćaju (ugašene kopije na javnim besplatnim
+# poslužiteljima — adresu može zauzeti netko drugi), čak i ako ostanu u postavkama.
+_ZABRANJENI_IZVORI = ("surge.sh",)
+
+
+def _dopusten_izvor(url: str) -> bool:
+    try:
+        u = httpx.URL(url)
+    except Exception:
+        return False
+    host = (u.host or "").lower()
+    return u.scheme == "https" and bool(host) and not any(
+        host == z or host.endswith("." + z) for z in _ZABRANJENI_IZVORI)
+
+
 def dohvati_html(url: str | None = None, timeout: float = 20.0) -> str | None:
     url = url or settings.obracun_url
     if not url:
+        return None
+    if not _dopusten_izvor(url):
+        log.warning("Obračun: izvor %s nije dopušten — preskačem dohvat.", url)
         return None
     try:
         r = httpx.get(url, timeout=timeout, follow_redirects=True)

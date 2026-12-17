@@ -5,6 +5,8 @@ engleski (ostali jezici aplikacije i inače padaju na engleski kad prijevoda nem
 Test `test_jezici.py` pada kad se u kod doda nova hrvatska poruka bez prijevoda ovdje.
 Poruke koje završavaju s „: " ili „— " su PREFIKSI (iza slijedi podatak, npr. popis polja).
 """
+import re
+
 EN: dict[str, str] = {
     "Nevažeći ili istekli token": "Invalid or expired session",
     "Nevažeći servisni ključ": "Invalid service key",
@@ -32,6 +34,9 @@ EN: dict[str, str] = {
     "Korisnički račun je deaktiviran": "The user account is deactivated",
     "Nepoznat jezik": "Unknown language",
     "Trenutna lozinka nije točna": "The current password is not correct",
+    "Prvo postavi svoju lozinku": "Set your own password first",
+    "Lozinka je već postavljena": "The password has already been set",
+    "Nova lozinka mora biti drugačija od privremene": "The new password must be different from the temporary one",
     "Previše neodobrenih uređaja — odobri ili obriši postojeće.": "Too many unapproved devices — approve or delete existing ones.",
     "Nedostaje X-Cartec-Token": "Missing X-Cartec-Token",
     "Nepoznat uređaj": "Unknown device",
@@ -92,6 +97,12 @@ EN: dict[str, str] = {
     "Nepoznata akcija (start/stop).": "Unknown action (start/stop).",
     "Količina mora biti veća od 0.": "Quantity must be greater than 0.",
     "Nepoznat tip izdatnice.": "Unknown issue note type.",
+    "Odabrani nalog je zatvoren — na zatvoreni nalog se ne razdužuje.":
+        "The selected work order is closed — parts cannot be issued to a closed work order.",
+    "GB nije u registru vozila: ": "GB is not in the vehicle register: ",
+    "Označi barem jednu stavku.": "Select at least one item.",
+    "Apross nije povezan — izdatnice se ne mogu poslati.": "Apross is not connected — issue notes cannot be sent.",
+    "Već poslano u Apross — ne može se mijenjati.": "Already sent to Apross — it cannot be changed.",
     "Izdatnica ne postoji": "The issue note does not exist",
     "Posao ne postoji.": "The job does not exist.",
     "Upiši GB vozila.": "Enter the vehicle GB.",
@@ -272,6 +283,13 @@ EN: dict[str, str] = {
 }
 
 
+# Poruke s podatkom U SREDINI (ne mogu biti prefiks): (uzorak, engleski s \\1 za podatak).
+UZORCI = [
+    (re.compile(r"^GB (.+) nema otvoren radni nalog — otvori nalog pa razduži\.$"),
+     r"GB \1 has no open work order — open a work order, then issue the part."),
+]
+
+
 def prevedi(detail: str, jezik: str | None) -> str:
     """HR poruka → engleski za svaki jezik osim hrvatskog. Nepoznata poruka ostaje kakva jest."""
     j = (jezik or "hr").strip().lower()[:5]
@@ -282,4 +300,8 @@ def prevedi(detail: str, jezik: str | None) -> str:
     for hr, en in EN.items():   # prefiks + podatak (npr. „Obavezna polja nedostaju: GB, …")
         if hr.endswith((": ", "— ")) and detail.startswith(hr):
             return en + detail[len(hr):]
+    for uzorak, en in UZORCI:   # podatak u sredini poruke (npr. „GB 205 nema otvoren radni nalog…")
+        m = uzorak.match(detail)
+        if m:
+            return m.expand(en)
     return detail

@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 
 from . import auto_popuni
+from . import evidencija_radnici
 from . import skupine
 from . import auto_slanje
 from . import flota
@@ -52,6 +53,7 @@ from .seed import (
     jednokratno_reset_borovyk_gb174,
     oznaci_narucitelje_akshay_marina,
     osiguraj_anamariju_skladiste,
+    osiguraj_mirelu_skladiste,
     osiguraj_mihaela_i_zvonimira,
     osiguraj_pristup_zvonimir,
     ukloni_duplikat_mihael,
@@ -160,6 +162,8 @@ async def lifespan(app: FastAPI):
         jednokratno_reset_borovyk_gb174(db)    # makni lažni mjerač (stari bug) Borovyku na GB174
         oznaci_narucitelje_akshay_marina(db)   # „Naručio…" + Akshay i Marina (#764)
         osiguraj_anamariju_skladiste(db)       # Anamarija = skladištarka uz Akshaya (14.12.2026.)
+        osiguraj_mirelu_skladiste(db)          # Mirela Azinović (ured) = račun skladištara (17.12.2026.)
+        evidencija_radnici.oznaci_postojece(db)   # evidencija radnog vremena = samo radnici radione (17.12.2026.)
         auto_popuni.jednokratno_ocisti_rucni_red(db)   # red mehaničara od 19.11.2026. ide po prioritetima
         auto_popuni.jednokratno_dodjele_u_prijedloge(db)   # auto-popunjavanje samo predlaže (25.11.2026.)
         skupine.jednokratno_popuni(db)                 # kućice „što tko radi" iz povijesti (20.11.2026.)
@@ -447,23 +451,42 @@ def _valjci_index(index: Path) -> Response:
     return Response(content=html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+def _unutar_dist(putanja: str) -> Path | None:
+    """Putanja iz URL-a → stvarna datoteka, ali SAMO ako je unutar mape frontenda.
+    Sigurnost (17.12.2026.): bez ove provjere je `/..%2F..%2Fdata%2Fradni_nalozi.db` (ili
+    apsolutna putanja) BEZ PRIJAVE vraćao bazu s korisnicima. Izvan mape → None."""
+    if "\\" in putanja or "\x00" in putanja:
+        return None   # obrnuta kosa crta nije dio nijedne naše putanje (na Windowsima je razdjelnik mapa)
+    try:
+        korijen = _dist.resolve()
+        datoteka = (korijen / putanja).resolve()
+    except (OSError, ValueError):
+        return None
+    return datoteka if datoteka.is_relative_to(korijen) else None
+
+
+def spa(putanja: str, request: Request):
+    """Izgrađeni frontend: postojeća datoteka ili (SPA) index.html. Bez prijave — zato smije
+    dati ISKLJUČIVO datoteke iz mape frontenda."""
+    if putanja.startswith(("api/", "uploads/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    datoteka = _unutar_dist(putanja)
+    if datoteka is None:
+        # „..", apsolutna putanja i sl. → izvan frontenda (baza, tajne) — NIKAD ne poslužuj.
+        raise HTTPException(status_code=404, detail="Not found")
+    if putanja and datoteka.is_file():
+        return _spa_response(datoteka)
+    index = _dist / "index.html"
+    if (putanja == "valjci" or putanja.startswith("valjci/")) and index.is_file():
+        return _valjci_index(index)
+    if index.is_file():
+        return _spa_response(index)
+    raise HTTPException(status_code=404, detail="Frontend nije izgrađen")
+
+
 if _dist.is_dir():
     # Statičke datoteke (assets, ikone) i SPA fallback na index.html.
     app.mount("/assets", StaticFiles(directory=_dist / "assets"), name="assets")
-
-    @app.get("/{putanja:path}")
-    def spa(putanja: str, request: Request):
-        if putanja.startswith(("api/", "uploads/")):
-            raise HTTPException(status_code=404, detail="Not found")
-        datoteka = _dist / putanja
-        if putanja and datoteka.is_file():
-            return _spa_response(datoteka)
-        index = _dist / "index.html"
-        if (putanja == "valjci" or putanja.startswith("valjci/")) and index.is_file():
-            return _valjci_index(index)
-        if index.is_file():
-            return _spa_response(index)
-        raise HTTPException(status_code=404, detail="Frontend nije izgrađen")
-
+    app.get("/{putanja:path}")(spa)
     log.info("Poslužujem frontend iz %s", _dist)
 

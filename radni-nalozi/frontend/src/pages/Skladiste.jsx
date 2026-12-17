@@ -8,6 +8,7 @@ import { useT } from '../i18n'
 import ZadnjiVozac from '../ZadnjiVozac'
 import FazaDijela from '../FazaDijela'
 import DijeloviPoVozilu from '../DijeloviPoVozilu'
+import IzdatniceBezNaloga from '../IzdatniceBezNaloga'
 import PonudeDijela from '../PonudeDijela'
 import SkladistePrvo from '../SkladistePrvo'
 import ProvjeraDijela from '../ProvjeraDijela'
@@ -920,8 +921,11 @@ export function SkladisteIzdatnice() {
   const [samoNeposlane, setSamoNeposlane] = useState(!!spremljeno.samoNeposlane)
   const [otv, setOtv] = useState(spremljeno.otv || {})
   // Pogled: po nalogu (dosadašnji) | po vozilu | po kataloškom broju (tok dijelova 15.12.2026.)
-  const [pogled, setPogled] = useState(spremljeno.pogled || 'nalog')
-  useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)) }, [])
+  // | bez naloga (izdatnice vezane samo uz GB, čekaju ručno slanje — Toni 17.12.2026.; ?bez=1 otvara taj tab)
+  const [pogled, setPogled] = useState(() => (new URLSearchParams(window.location.search).get('bez') ? 'bez' : (spremljeno.pogled || 'nalog')))
+  const [bezNal, setBezNal] = useState(null)
+  const ucitajBez = () => api.izdatniceBezNaloga().then(setBezNal).catch((e) => setGreska(e.message))
+  useEffect(() => { api.izdatniceSve().then(setData).catch((e) => setGreska(e.message)); ucitajBez() }, [])
   // Filtri i otvoreni nalozi se pamte dok je kartica otvorena (povratak s naloga = isti prikaz).
   useEffect(() => {
     try { sessionStorage.setItem(IZD_KLJUC, JSON.stringify({ ...citajIzd(), q, samoNeposlane, otv, pogled })) } catch { /* nema spremišta */ }
@@ -957,8 +961,10 @@ export function SkladisteIzdatnice() {
         <Cip akt={pogled === 'nalog'} onClick={() => setPogled('nalog')}>{t('Tok.poNalogu')}</Cip>
         <Cip akt={pogled === 'vozilo'} onClick={() => setPogled('vozilo')}>{t('Tok.poVozilu')}</Cip>
         <Cip akt={pogled === 'kat'} onClick={() => setPogled('kat')}>{t('Tok.poKataloskom')}</Cip>
+        <Cip akt={pogled === 'bez'} onClick={() => setPogled('bez')}>{t('IzdBn.tab', { n: bezNal?.ceka?.length ?? 0 })}</Cip>
       </div>
-      {pogled !== 'nalog' ? <DijeloviPoVozilu nacin={pogled} vidiNalog={vidiNalog} /> : <>
+      {pogled === 'bez' ? <IzdatniceBezNaloga data={bezNal} osvjezi={ucitajBez} />
+        : pogled !== 'nalog' ? <DijeloviPoVozilu nacin={pogled} vidiNalog={vidiNalog} /> : <>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         <Cip akt={!samoNeposlane} onClick={() => setSamoNeposlane(false)}>{t('Skladiste.izdSve', { n: svi.length })}</Cip>
         <Cip akt={samoNeposlane} onClick={() => setSamoNeposlane(true)}>{t('Skladiste.izdNijeUApross', { n: neposlano })}</Cip>
@@ -1632,6 +1638,7 @@ export function SkladistePrimke() {
         narucio_id: narId,
         za: zaCisto(s.za),
         sifra: s.sifra ? parseInt(s.sifra, 10) : null,
+        os: !!s.os,
       }))
     // Dobavljač mora biti postojeći Apross partner (Toni 03.12.2026.), ne slobodan tekst.
     if (nova.dobavljac.trim() && !nova.dobavljac_sifra && aprossDobavljaci) {
@@ -1706,6 +1713,16 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
+  // Oznaka „osnovno sredstvo" na stavci (Toni 17.12.2026.): izdaje se u Aprossu, ne traži se na nalogu.
+  const postaviOs = async (pid, idx, os) => {
+    setGreska('')
+    try {
+      const p = await api.urediStavku(pid, idx, { os })
+      setDetalj(p)
+      setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
+    } catch (err) { setGreska(err.message) }
+  }
+
   const tablicaStavki = (stavke, pid) => (
     <div style={{ overflowX: 'auto' }}>
     <table className="skl-tablica">
@@ -1723,9 +1740,17 @@ export function SkladistePrimke() {
       <tbody>
         {stavke.map((s, i) => (
           <Fragment key={i}>
-          <tr>
+          <tr className={s.os ? 'os-red' : undefined}>
             <td>{s.sifra ?? <span className="meta">—</span>}</td>
-            <td>{s.artikl}</td>
+            <td>{s.artikl}
+              {pid != null && (
+                <label className={'os-oznaka' + (s.os ? ' da' : '')}>
+                  <input type="checkbox" checked={!!s.os} onChange={(e) => postaviOs(pid, i, e.target.checked)} />
+                  {t('Skladiste.osOznaka')}
+                </label>
+              )}
+              {s.os && <div className="meta" style={{ fontSize: 12 }}>{t('Skladiste.osNapomena')}</div>}
+            </td>
             <td className="num">{broj(s.kolicina)}</td>
             <td>{s.jedinica}</td>
             <td className="num">{s.cijena != null ? eur(s.cijena) : ''}
@@ -1976,6 +2001,11 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
+              <label className={'os-oznaka' + (s.os ? ' da' : '')} style={{ margin: '8px 0 2px' }}>
+                <input type="checkbox" checked={!!s.os} onChange={(e) => postaviStavku(i, 'os', e.target.checked)} />
+                {t('Skladiste.osOznaka')}
+              </label>
+              {s.os && <div className="meta" style={{ fontSize: 12 }}>{t('Skladiste.osNapomena')}</div>}
               <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
