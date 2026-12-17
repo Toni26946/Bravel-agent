@@ -730,6 +730,9 @@ class PrimkaStavka(BaseModel):
     za: list[ZaVozilo] = []
     za_gb: str | None = None            # ZASTARJELO (prva verzija, samo jedan GB) → prebacuje se u `za`
     razduzenja: list[Razduzenje] = []   # kamo je dio otišao (GB + količina)
+    # Osnovno sredstvo (Toni 17.12.2026.): stavka se izdaje u Aprossu, ne na radni nalog —
+    # ne broji se u „Ušlo, nije izašlo", prijedloge ni podsjetnik i ne nudi se na nalogu.
+    os: bool = False
 
     @field_validator("za_gb", mode="before")
     @classmethod

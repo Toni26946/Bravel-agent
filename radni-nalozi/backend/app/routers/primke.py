@@ -388,10 +388,12 @@ def neizdano(dani: int = Query(default=0, ge=0, le=3650),
     """„Ušlo, nije izašlo" (Toni 09.12.2026.): stavke primki koje još nisu izdane na nalog,
     starije od `dani` dana (0 = sve). Vidi app/neizdano.py."""
     from ..neizdano import neizdani_dijelovi
-    rez = neizdani_dijelovi(db)
-    redovi = [r for r in rez["redovi"] if r["dani"] > dani] if dani else rez["redovi"]
-    return {"redovi": redovi, "apross": rez["apross"], "stavki": len(redovi),
-            "iznos": round(sum(r["iznos"] or 0 for r in redovi), 2)}
+    rez = neizdani_dijelovi(db, s_os=True)
+    svi = [r for r in rez["redovi"] if r["dani"] > dani] if dani else rez["redovi"]
+    redovi = [r for r in svi if not r["os"]]
+    # Stavke označene kao osnovno sredstvo ne broje se; šalju se zasebno da se oznaka može vratiti.
+    return {"redovi": redovi, "os_redovi": [r for r in svi if r["os"]], "apross": rez["apross"],
+            "stavki": len(redovi), "iznos": round(sum(r["iznos"] or 0 for r in redovi), 2)}
 
 
 @router.get("/izdatnice")
@@ -717,8 +719,8 @@ def _stavke_kopija(p: Primka, idx: int) -> list[dict]:
 @router.patch("/{primka_id}/stavka/{idx}", response_model=PrimkaOut)
 def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
                  _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
-    """Uredi stavku: naručitelj (`narucio_id`) i/ili za koji kamion je naručena (`za_gb`).
-    Mijenja se samo poslano polje."""
+    """Uredi stavku: naručitelj (`narucio_id`), za koji kamion je naručena (`za_gb`) i/ili
+    oznaka „osnovno sredstvo" (`os`). Mijenja se samo poslano polje."""
     p = db.get(Primka, primka_id)
     if not p:
         raise HTTPException(status_code=404, detail="Primka ne postoji")
@@ -730,6 +732,8 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
             izmjena["narucio_id"] = int(v) if v not in (None, "") else None
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="Neispravan naručitelj.")
+    if "os" in podaci:   # osnovno sredstvo — izdaje se u Aprossu, ne na nalog (Toni 17.12.2026.)
+        izmjena["os"] = podaci.get("os") in (True, 1, "1", "true")
     if "sifra" in podaci:
         v = str(podaci.get("sifra") or "").strip()
         if v and not v.isdigit():

@@ -1632,6 +1632,7 @@ export function SkladistePrimke() {
         narucio_id: narId,
         za: zaCisto(s.za),
         sifra: s.sifra ? parseInt(s.sifra, 10) : null,
+        os: !!s.os,
       }))
     // Dobavljač mora biti postojeći Apross partner (Toni 03.12.2026.), ne slobodan tekst.
     if (nova.dobavljac.trim() && !nova.dobavljac_sifra && aprossDobavljaci) {
@@ -1706,6 +1707,16 @@ export function SkladistePrimke() {
     } catch (err) { setGreska(err.message) }
   }
 
+  // Oznaka „osnovno sredstvo" na stavci (Toni 17.12.2026.): izdaje se u Aprossu, ne traži se na nalogu.
+  const postaviOs = async (pid, idx, os) => {
+    setGreska('')
+    try {
+      const p = await api.urediStavku(pid, idx, { os })
+      setDetalj(p)
+      setLista((l) => (l || []).map((x) => (x.id === p.id ? p : x)))
+    } catch (err) { setGreska(err.message) }
+  }
+
   const tablicaStavki = (stavke, pid) => (
     <div style={{ overflowX: 'auto' }}>
     <table className="skl-tablica">
@@ -1723,9 +1734,17 @@ export function SkladistePrimke() {
       <tbody>
         {stavke.map((s, i) => (
           <Fragment key={i}>
-          <tr>
+          <tr className={s.os ? 'os-red' : undefined}>
             <td>{s.sifra ?? <span className="meta">—</span>}</td>
-            <td>{s.artikl}</td>
+            <td>{s.artikl}
+              {pid != null && (
+                <label className={'os-oznaka' + (s.os ? ' da' : '')}>
+                  <input type="checkbox" checked={!!s.os} onChange={(e) => postaviOs(pid, i, e.target.checked)} />
+                  {t('Skladiste.osOznaka')}
+                </label>
+              )}
+              {s.os && <div className="meta" style={{ fontSize: 12 }}>{t('Skladiste.osNapomena')}</div>}
+            </td>
             <td className="num">{broj(s.kolicina)}</td>
             <td>{s.jedinica}</td>
             <td className="num">{s.cijena != null ? eur(s.cijena) : ''}
@@ -1976,6 +1995,11 @@ export function SkladistePrimke() {
                 </div>
                 <button className="btn sekund mali" onClick={() => makniStavku(i)} title={t('skl.makni')}>✕</button>
               </div>
+              <label className={'os-oznaka' + (s.os ? ' da' : '')} style={{ margin: '8px 0 2px' }}>
+                <input type="checkbox" checked={!!s.os} onChange={(e) => postaviStavku(i, 'os', e.target.checked)} />
+                {t('Skladiste.osOznaka')}
+              </label>
+              {s.os && <div className="meta" style={{ fontSize: 12 }}>{t('Skladiste.osNapomena')}</div>}
               <RasporedVozila za={s.za || []} kolicina={s.kolicina} jedinica={s.jedinica} narudzbe={narudzbe} artikl={s.artikl} onChange={(za) => postaviStavku(i, 'za', za)} />
               {redIznos(s) != null && (
                 <p className="meta" style={{ textAlign: 'right', margin: '4px 2px 0' }}>{t('skl.iznos')}: {eur(redIznos(s))}</p>
