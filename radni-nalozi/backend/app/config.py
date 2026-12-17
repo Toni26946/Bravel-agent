@@ -88,9 +88,12 @@ class Settings(BaseSettings):
     flota_interval_s: int = 60           # koliko često provjeravati (Flota keš je 30 s)
     flota_max_starost_s: int = 1800      # ignoriraj GPS stariji od ovoga (izbjegni lažne alarme)
 
-    # Obračun radione (vanjska aplikacija) — izvor stvarnih plaća servisera za
-    # kalibraciju €/norma-sat. App dohvaća stranicu i parsira mjesečne podatke.
-    obracun_url: str = "https://bravel-obracun.surge.sh"
+    # Obračun radione — izvor stvarnih plaća servisera za kalibraciju €/norma-sat.
+    # Stara javna kopija (surge.sh) je UGAŠENA 17.12.2026. — adresa je slobodna, pa bi je
+    # mogao zauzeti bilo tko i podmetnuti podatke. Zato je dohvat sa stranice zadano
+    # ISKLJUČEN (prazno): vrijedi zadnja izračunata stopa, a novu šalje živi Obračun
+    # (bravel-obracun.fly.dev, iza prijave) rutom POST /api/poslovodja/obracun-uvoz uz ključ.
+    obracun_url: str = ""
 
     # APROSS / Zagreb Data — API za skladišne dokumente (šifrarnici, stanje zalihe,
     # kreiranje primki/artikala u ERP-u). Dvostruka autentifikacija: API-KEY u URL-u
