@@ -446,7 +446,7 @@ export const api = {
   urediIzdatnicuBezNaloga: (id, b) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'PATCH', body: b }),
   vratiIzdatnicuBezNaloga: (id) => zahtjev(`/primke/izdatnice-bez-naloga/${id}`, { method: 'DELETE' }),
   posaljiIzdatniceBezNaloga: (ids) => zahtjev('/primke/izdatnice-bez-naloga/posalji', { method: 'POST', body: { ids } }),
-  neizdano: (dani = 0) => zahtjev(`/primke/neizdano?dani=${dani}`),
+  neizdano: (dani = 0, prijedlozi = false) => zahtjev(`/primke/neizdano?dani=${dani}${prijedlozi ? '&prijedlozi=1' : ''}`),
   // Skladište → Evidencija artikala (17.12.2026.): stavke na nalozima (rezervirano / izdano / zapelo)
   evidencijaArtikala: (f = {}) => zahtjev('/evidencija-artikala' + upitEvArt(f)),
   evidencijaPoArtiklu: (q = '', bezPrimki = true) => zahtjev(`/evidencija-artikala/po-artiklu?q=${encodeURIComponent(q)}${bezPrimki ? '' : '&bez_primki=0'}`),
@@ -500,6 +500,9 @@ export const api = {
   urediStavku: (id, idx, b) => zahtjev(`/primke/${id}/stavka/${idx}`, { method: 'PATCH', body: b }),
   dodajRazduzenje: (id, idx, b) => zahtjev(`/primke/${id}/stavka/${idx}/razduzenje`, { method: 'POST', body: b }),
   obrisiRazduzenje: (id, idx, rid) => zahtjev(`/primke/${id}/stavka/${idx}/razduzenje/${rid}`, { method: 'DELETE' }),
+  gbSkupno: (b) => zahtjev('/primke/gb-skupno', { method: 'POST', body: b }),
+  razduziSkupno: (b) => zahtjev('/primke/razduzi-skupno', { method: 'POST', body: b }),
+  ponistiSkupno: (b) => zahtjev('/primke/razduzi-skupno/ponisti', { method: 'POST', body: b }),
   // Dispečer dijelovi: operacije koje čekaju dijelove (po GB) + „dio stigao → vrati mehaničaru"
   cekaDijelove: (gb) => zahtjev('/dispecer/ceka-dijelove' + (gb ? `?gb=${encodeURIComponent(gb)}` : '')),
   dioStigao: (zadatakId) => zahtjev(`/dispecer/dio-stigao/${zadatakId}`, { method: 'POST' }),

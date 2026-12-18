@@ -942,6 +942,29 @@ tr.os-red td { background: #f1f3f7; }
 /* „Ušlo, nije izašlo": obrazac Razduži ispod naziva stavke */
 .nz-razd { flex-basis: 100%; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .nz-razd input, .nz-razd select, .nz-razd .btn { margin: 0; height: 34px; flex: none; }
+/* „Ušlo, nije izašlo": skupno razduživanje (kućice → GB → Potvrdi sve); traka ostaje pri vrhu dok se lista */
+.nz-skupno { position: sticky; top: 0; z-index: 20; padding: 8px 12px; margin: 0 0 8px; background: #f4f8ff; border: 1px solid #b9cdf2; display: grid; gap: 6px; box-shadow: 0 3px 10px rgba(0,0,0,.10); }
+/* Prijedlog GB-a uz stavku: sivo i isprekidano dok ga osoba ne potvrdi; 💡 jak / ❔ slab + razlog. */
+.nz-sk-polje { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+.nz-sk-znak { font-size: 15px; line-height: 1; cursor: help; }
+input.nz-sk-gb.nz-sk-prijedlog { color: #6b7280; font-style: italic; background: #f9fafb; border-style: dashed; }
+input.nz-sk-gb.nz-sk-prijedlog.jak { color: #92400e; background: #fffbeb; border-color: #f59e0b; }
+.nz-sk-makni { border: 0; background: none; color: #6b7280; font-size: 15px; line-height: 1; padding: 4px 6px; cursor: pointer; border-radius: 6px; }
+.nz-sk-makni:hover { background: #fee2e2; color: #b91c1c; }
+.nz-sk-razlog { flex-basis: 100%; font-size: 11.5px; line-height: 1.25; color: #6b7280; white-space: normal; }
+.nz-sk-prijedlozi { font-size: 13px; color: #374151; }
+@media (max-width: 600px) {
+  .nz-skupno { padding: 6px 8px; gap: 4px; font-size: 13px; }
+  .nz-sk-red { gap: 6px; }
+  .nz-skupno .nz-sk-red .btn.mali { padding: 0 8px; min-height: 0; height: 32px; font-size: 13px; }
+  .nz-skupno input.nz-sk-gb { width: 58px; height: 32px; }
+}
+.nz-sk-red { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.nz-sk-red .btn { width: auto; margin: 0; }
+input.nz-sk-gb { width: 76px; margin: 0; height: 34px; padding: 0 8px; flex: none; text-transform: uppercase; }
+input.nz-sk-kucica { width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer; }
+tr.nz-sk-ozn td { background: #eaf2ff; }
+.nz-sk-mob { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 .izd-bn-dno { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-top: 10px; }
 .izd-bn-dno .btn { width: auto; margin: 0; }
 @media (max-width: 600px) { .izd-bn-glava { flex-basis: calc(100% - 40px); } .izd-bn-radnje { padding-left: 32px; }

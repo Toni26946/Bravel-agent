@@ -223,3 +223,103 @@ def test_osnovno_sredstvo_se_ne_nudi_na_nalogu():
     P.uredi_stavku(p.id, 2, {"os": True}, _=k, db=db)
     assert IA.predvideni_dijelovi(db, n) == []
     assert {x["artikl"] for x in IA.skladisni_dijelovi(db)} == {"Filter ulja"}
+
+
+def test_skupno_razduzivanje_zasebnih_primki():
+    """Toni 18.12.2026.: isti GB uz više stavki odjednom, pa „Potvrdi sve" → izdatnice BEZ naloga
+    (ništa u Apross samo); samo primke koje se vode zasebno; „Poništi sve" vraća neposlane."""
+    from fastapi import HTTPException
+    db, k = _db()
+    laura = Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add_all([laura, Vozilo(gb="452"), Vozilo(gb="1108")])
+    db.commit()
+    p = _primka(db, laura, date(2026, 12, 1), [_st("Filter zraka", 1, 3.5, sifra=1), _st("Disk ploča", 2, 13.8, sifra=2),
+                                               _st("Termostat", 1, 27.0, sifra=3)], broj="FR-1")
+    a = _primka(db, k, date(2026, 12, 1), [_st("Remen", 1, 20.0, sifra=4)], broj="OT-A")
+    st = lambda pr, i, **kw: {"primka_id": pr.id, "idx": i, **kw}  # noqa: E731
+
+    assert P.gb_skupno({"gb": " 452 ", "stavke": [st(p, 0), st(p, 1)]}, _=k, db=db) == {"postavljeno": 2, "gb": "452"}
+    red = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["redovi"]}
+    assert red["Filter zraka"]["za_gb"] == ["452"] and red["Disk ploča"]["za_gb"] == ["452"] and red["Termostat"]["za_gb"] == []
+    for lose in ({"gb": "99999", "stavke": [st(p, 2)]}, {"gb": "452", "stavke": []}):
+        try:
+            P.gb_skupno(lose, _=k, db=db)
+            raise AssertionError("mora biti odbijeno")
+        except HTTPException as e:
+            assert e.status_code == 400
+    P.gb_skupno({"gb": "1108", "stavke": [st(p, 1)]}, _=k, db=db)            # ispravak jedne stavke
+    P.gb_skupno({"gb": "452", "stavke": [st(p, 2)]}, _=k, db=db)
+    P.gb_skupno({"gb": "", "stavke": [st(p, 2)]}, _=k, db=db)                # prazan GB briše upis
+    red = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["redovi"]}
+    assert red["Disk ploča"]["za_gb"] == ["1108"] and red["Termostat"]["za_gb"] == []
+
+    rez = P.razduzi_skupno({"stavke": [st(p, 0, gb="452", kolicina=1), st(p, 1, gb="1108", kolicina=2),
+                                       st(a, 0, gb="452", kolicina=1),       # obična primka → ne ovdje
+                                       st(p, 2, gb="", kolicina=1),          # bez GB-a
+                                       st(p, 2, gb="452", kolicina=5)]},     # više nego što je zaprimljeno
+                           korisnik=k, db=db)
+    assert [(x["artikl"], x["gb"], x["iznos"]) for x in rez["razduzeno"]] == [("Filter zraka", "452", 3.5), ("Disk ploča", "1108", 27.6)]
+    assert [g["kod"] for g in rez["greske"]] == ["nije_zasebna", "gb", "kolicina"]
+    izd = db.query(Izdatnica).order_by(Izdatnica.id).all()
+    assert len(izd) == 2 and all(i.nalog_id is None and i.apross_broj is None and i.primka_id == p.id for i in izd)
+    assert {x["artikl"] for x in P.neizdano(dani=0, _=k, db=db)["redovi"]} == {"Termostat", "Remen"}
+
+    izd[1].apross_broj = 77                                                  # jedna je u međuvremenu poslana
+    db.commit()
+    assert P.ponisti_skupno({"izdatnice": [i.id for i in izd]}, _=k, db=db) == {"ponisteno": 1, "poslano": 1}
+    assert {x["artikl"] for x in P.neizdano(dani=0, _=k, db=db)["redovi"]} == {"Filter zraka", "Termostat", "Remen"}
+    assert db.query(Izdatnica).count() == 1
+
+
+def test_prijedlog_gb_uz_zasebne_stavke():
+    """Toni 18.12.2026.: uz svaku stavku primke koja se vodi zasebno program ponudi GB i kaže koliko
+    je pouzdan: narudžba (jak) → otvoren nalog s odgovarajućim poslom → isti dio zadnji put →
+    vozilo u radioni tih dana (sve slabo). Maknut prijedlog (✕) se više ne nudi; ništa se ne sprema."""
+    from app.models import NarudzbaDio, Operacija
+    db, k = _db()
+    laura = Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    v452, v1108 = Vozilo(gb="452"), Vozilo(gb="1108")
+    db.add_all([laura, v452, v1108, Vozilo(gb="97")])
+    db.commit()
+    n = Nalog(broj="RN-7", vozilo_id=v1108.id, naslov="x", kreirao_id=k.id, kreiran=datetime(2026, 11, 30, 8, 0))
+    n.operacije.append(Operacija(kategorija="KOČNICE 2. OSOVINA", redoslijed=0))
+    stari = Nalog(broj="RN-2", vozilo_id=v452.id, naslov="x", kreirao_id=k.id, kreiran=datetime(2026, 10, 1, 8, 0),
+                  zatvoren=datetime(2026, 10, 5, 8, 0))      # zatvoren davno prije primke → ne računa se
+    stari.operacije.append(Operacija(kategorija="KOČNICE 1. OSOVINA", redoslijed=0))
+    db.add_all([n, stari,
+                NarudzbaDio(vozilo_gb="452", naziv="Filter zraka", kataloski="20-02-262", trazio_id=k.id,
+                            trazeno=datetime(2026, 11, 28, 9, 0)),
+                NarudzbaDio(vozilo_gb="97", naziv="Termostat", kataloski="7243.83J", trazio_id=k.id,
+                            trazeno=datetime(2026, 9, 1, 9, 0))])       # prestara narudžba → nije signal
+    db.commit()
+    _primka(db, k, date(2026, 11, 10), [_st("Termostat (7243.83J)", 1, 27.0, sifra=3, razd=[{"gb": "97", "kolicina": 1}])], broj="OT-0")
+    p = _primka(db, laura, date(2026, 12, 1), [
+        _st("Filter zraka (20-02-262)", 1, 3.5, sifra=1), _st("Disk ploča (BG3568)", 2, 13.8, sifra=2),
+        _st("Termostat (7243.83J)", 1, 27.0, sifra=3), _st("Podloška", 1, 1.0, sifra=5),
+        _st("Vijak M8", 1, 1.0, sifra=6, za=[{"gb": "452", "kolicina": 1}])], broj="FR-1")
+    daleko = _primka(db, laura, date(2026, 6, 1), [_st("Opruga", 1, 9.0, sifra=8)], broj="FR-0")
+    a = _primka(db, k, date(2026, 12, 1), [_st("Disk ploča (BG3568)", 1, 20.0, sifra=2)], broj="OT-A")
+
+    assert "prijedlog" not in P.neizdano(dani=0, _=k, db=db)["redovi"][0]        # bez parametra ništa se ne računa
+    rez = P.neizdano(dani=0, prijedlozi=True, _=k, db=db)
+    assert rez["prijedlozi"] is True
+    red = {(x["primka_id"], x["idx"]): x for x in rez["redovi"]}
+    pr = lambda i: red[(p.id, i)]["prijedlog"]  # noqa: E731
+    assert (pr(0)["gb"], pr(0)["jak"], pr(0)["vrsta"], pr(0)["datum"]) == ("452", True, "narudzba", "2026-11-28")
+    assert (pr(1)["gb"], pr(1)["jak"], pr(1)["vrsta"], pr(1)["nalog"], pr(1)["posao"]) == (
+        "1108", False, "nalog", "RN-7", "KOČNICE 2. OSOVINA")
+    assert (pr(2)["gb"], pr(2)["jak"], pr(2)["vrsta"], pr(2)["datum"]) == ("97", False, "zadnji", "2026-11-10")
+    assert (pr(3)["gb"], pr(3)["jak"], pr(3)["vrsta"], pr(3)["nalog"]) == ("1108", False, "radiona", "RN-7")
+    assert pr(4) is None and red[(p.id, 4)]["za_gb"] == ["452"]                  # GB već upisan → bez prijedloga
+    assert red[(daleko.id, 0)]["prijedlog"] is None                              # nema oslonca → ništa se ne izmišlja
+    assert "prijedlog" not in red[(a.id, 0)]                                     # obična primka: bez prijedloga
+    assert db.get(Primka, p.id).stavke[0]["za"] == []                            # prijedlog ništa ne sprema
+
+    # ✕ makni: prijedlog se uz tu stavku više ne nudi; upis GB-a i dalje radi
+    P.gb_skupno({"gb": "", "bez_prijedloga": True, "stavke": [{"primka_id": p.id, "idx": 3}, {"primka_id": p.id, "idx": 4}]}, _=k, db=db)
+    red = {(x["primka_id"], x["idx"]): x for x in P.neizdano(dani=0, prijedlozi=True, _=k, db=db)["redovi"]}
+    assert red[(p.id, 3)]["prijedlog"] is None and red[(p.id, 4)]["prijedlog"] is None and red[(p.id, 4)]["za_gb"] == []
+    assert red[(p.id, 1)]["prijedlog"]["gb"] == "1108"
+    P.gb_skupno({"gb": "452", "stavke": [{"primka_id": p.id, "idx": 3}]}, _=k, db=db)
+    red = {(x["primka_id"], x["idx"]): x for x in P.neizdano(dani=0, prijedlozi=True, _=k, db=db)["redovi"]}
+    assert red[(p.id, 3)]["za_gb"] == ["452"] and red[(p.id, 3)]["prijedlog"] is None
