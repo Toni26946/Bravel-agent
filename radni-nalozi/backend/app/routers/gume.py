@@ -179,7 +179,7 @@ def _provjeri(db: Session, k: Korisnik, gb: str | None, pol: PolozajIn | None) -
     BEZ provjere blizine (voditelj/poslovođa iznimno) — zapis tada dobije oznaku. Djelatnik koji
     nije uz vozilo dobiva neutralnu poruku (bez udaljenosti)."""
     post = GP.postavke(db)
-    if not post["provjera"]:
+    if not post["provjera"] or not GP.novo_za(k):
         return False
     r = _registar(db, gb) if gb else None
     mob = GP.mobitel(pol.lat, pol.lon, pol.tocnost) if pol else GP.mobitel(None, None)
@@ -362,7 +362,7 @@ def vozilo(gb: str, k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db
     post = GP.postavke(db)
     puni = GP.bez_provjere(k)
     r = _registar(db, gb)
-    if post["provjera"] and not puni:
+    if post["provjera"] and not puni and GP.novo_za(k):
         # Djelatnik: ekran vozila postoji samo dok je uz vozilo (isto pravilo kao popis).
         mob = GP.mobitel_iz_zaglavlja(_zaglavlje(x_polozaj))
         if r is None or not GP.uz_vozilo(db, r, mob, post):
@@ -442,7 +442,7 @@ def blizu(k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db),
     """Vozila oko mobitela, najbliže prvo — BEZ udaljenosti. Daleka vozila se ne vraćaju.
     stanje: ok | bez_lokacije (mobitel nije dao položaj) | ucitavanje (položaji vozila još nisu stigli)."""
     post = GP.postavke(db)
-    if not post["provjera"]:      # provjera ugašena → svi biraju s cijelog popisa
+    if not post["provjera"] or not GP.novo_za(k):      # provjera ugašena → svi biraju s cijelog popisa
         return {"stanje": "sve", "vozila": _sva(db, post, GP.bez_provjere(k), None), "boje": _boje(post)}
     mob = GP.mobitel_iz_zaglavlja(_zaglavlje(x_polozaj))
     if mob is None:
@@ -460,9 +460,15 @@ def sva_vozila(q: str | None = None, k: Korisnik = Depends(_ovlast), db: Session
     osim kad je provjera blizine ugašena, tad i on bira s cijelog popisa)."""
     post = GP.postavke(db)
     puni = GP.bez_provjere(k)
-    if post["provjera"] and not puni:
+    if post["provjera"] and not puni and GP.novo_za(k):
         raise HTTPException(status_code=403, detail="Nemate pristup evidenciji guma")
     return {"vozila": _sva(db, post, puni, q), "boje": _boje(post)}
+
+
+@router.get("/nacin")
+def nacin(k: Korisnik = Depends(_ovlast)):
+    """Koji ekran Gume dobiva korisnik: novi (uz vozilo) ili dosadašnji."""
+    return {"novo": GP.novo_za(k)}
 
 
 def _sva(db: Session, post: dict, puni: bool, q: str | None) -> list[dict]:
@@ -500,12 +506,12 @@ class PostavkeIn(BaseModel):
 
 @router.get("/postavke")
 def citaj_postavke(_: Korisnik = Depends(_voditelj), db: Session = Depends(get_db)):
-    return GP.postavke(db)
+    return {**GP.postavke(db), "pusteno": GP.pusteno()}
 
 
 @router.put("/postavke/spremi")
 def spremi_postavke(p: PostavkeIn, _: Korisnik = Depends(_voditelj), db: Session = Depends(get_db)):
-    return GP.spremi_postavke(db, p.model_dump())
+    return {**GP.spremi_postavke(db, p.model_dump()), "pusteno": GP.pusteno()}
 
 
 class ShemaIn(BaseModel):

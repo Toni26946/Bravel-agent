@@ -176,6 +176,9 @@ class Settings(BaseSettings):
     # i bez ijedne vanjske veze (WhatsApp, Flota, Apross, push, mail). Vidi app/demo.py.
     # Živi portal: uvijek False.
     demo: bool = False
+    # 🛞 Gume uz vozilo (18.12.2026.): dok je False, novi ekran i pravilo „samo vozila oko tebe” vidi
+    # SAMO voditelj; djelatnicima (vulkanizer, poslovođa) Gume rade kao prije. True tek nakon Tonijeve potvrde.
+    gume_uz_vozilo_svima: bool = False
 
     # Početni voditelj (seed) — kreira se pri prvom pokretanju ako baza je prazna
     seed_admin_username: str = "voditelj"

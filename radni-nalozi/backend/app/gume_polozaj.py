@@ -80,6 +80,16 @@ def spremi_postavke(db: Session, novo: dict) -> dict:
     return p
 
 
+def pusteno() -> bool:
+    """Je li novi ekran (upis samo uz vozilo) pušten i djelatnicima. Demo ga uvijek ima."""
+    return bool(settings.demo or settings.gume_uz_vozilo_svima)
+
+
+def novo_za(k: Korisnik) -> bool:
+    """Vrijedi li za ovog korisnika novi način. Dok nije pušteno: samo voditelj — ostalima sve kao prije."""
+    return pusteno() or k.uloga == Uloga.voditelj
+
+
 def bez_provjere(k: Korisnik) -> bool:
     """Voditelj i poslovođa smiju upisati i kad nisu uz vozilo (zapis dobije oznaku)."""
     return k.uloga in (Uloga.voditelj, Uloga.poslovodja)

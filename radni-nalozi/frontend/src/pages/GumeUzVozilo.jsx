@@ -700,6 +700,7 @@ export function GumePostavke() {
           {spremljeno && <span className="gu-znacka gu-zelena">✓ {t('GumeV.post.spremljeno')}</span>}</h3>
         {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
         <p className="gu-sitno">{t('GumeV.post.opis')}</p>
+        {!p.pusteno && <p className="gu-napomena">{t('GumeV.post.nijePusteno')}</p>}
         <div className="gu-post-red"><Prekidac k="provjera" tekst={t('GumeV.post.provjera')} /></div>
         <div className="gu-post-red"><div>{t('GumeV.post.kamioni')}: <b>{p.prag_kamion_m} m</b></div>
           <input type="range" min="200" max="500" step="50" value={Math.max(200, Math.min(500, p.prag_kamion_m))} disabled={!p.provjera}

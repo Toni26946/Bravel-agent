@@ -133,6 +133,7 @@ def gps(monkeypatch):
     monkeypatch.setattr(settings, "radiona_lat", RAD[0])
     monkeypatch.setattr(settings, "radiona_lon", RAD[1])
     monkeypatch.setattr(settings, "demo", False)
+    monkeypatch.setattr(settings, "gume_uz_vozilo_svima", True)     # pušteno i djelatnicima
     monkeypatch.setattr(flota, "_zadnje_pozicije", {
         "438": {"lat": KOD_KAMIONA[0], "lon": KOD_KAMIONA[1], "vrijeme": "2026-12-18T08:00:00+00:00",
                 "odometar": 498765.4}})
@@ -292,3 +293,26 @@ def test_voditelj_bez_provjere_dobiva_oznaku_i_postavke(gps):
     assert r["stanje"] == "sve" and {"438", "045"} <= {x["gb"] for x in r["vozila"]}
     b = G.unos(G.UnosIn(gume=[G.GumaIn(broj="B2")]), f, db)[0]["id"]
     assert G.zamijeni("438", G.ZamijeniIn(pozicija="1D", nova_id=b), f, db)["guma"]["pozicija"] == "1D"
+
+
+def test_dok_nije_pusteno_djelatniku_sve_kao_prije(gps, monkeypatch):
+    """Toni još nije potvrdio (18.12.2026.): novi način vidi SAMO voditelj. Vulkanizeru i poslovođi
+    Gume rade kao prije — vozilo bez položaja mobitela, montaža bez provjere, stari ekran."""
+    monkeypatch.setattr(settings, "gume_uz_vozilo_svima", False)
+    db = _db()
+    f = _florijan(db)
+    posl = _k(db, Uloga.poslovodja, None, ime="Dominik")
+    vod = _k(db, Uloga.voditelj, None, ime="Mario")
+    assert G.nacin(f) == {"novo": False} and G.nacin(posl) == {"novo": False} and G.nacin(vod) == {"novo": True}
+    assert G.vozilo("438", f, db, None)["gb"] == "438"                 # bez položaja, i daleko od vozila
+    [g] = G.unos(G.UnosIn(gume=[G.GumaIn(broj="5000 0001")]), f, db)
+    G.montiraj(g["id"], G.MontirajIn(gb="438", pozicija="1L"), f, db)       # bez položaja → prolazi kao prije
+    m = G.detalj(g["id"], f, db)
+    assert m["gb"] == "438" and m["pozicija"] == "1L"
+    assert G.sva_vozila(None, f, db)["vozila"]                           # stari odabir vozila po GB-u radi
+    # voditelju novi način vrijedi odmah: upis bez položaja dobiva oznaku
+    [g2] = G.unos(G.UnosIn(gume=[G.GumaIn(broj="5000 0002")]), vod, db)
+    G.montiraj(g2["id"], G.MontirajIn(gb="438", pozicija="1D"), vod, db)
+    d = [x for x in G.detalj(g2["id"], vod, db)["povijest"] if x["vrsta"] == "montaza"][0]
+    assert d["bez_provjere"] is True
+    assert G.citaj_postavke(vod, db)["pusteno"] is False

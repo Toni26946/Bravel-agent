@@ -220,6 +220,7 @@ export const api = {
   procitajGume: (fotke) => zahtjev('/gume/procitaj', { method: 'POST', body: { fotke } }),
   gumePrimke: (q) => zahtjev('/gume/primke' + (q ? '?q=' + encodeURIComponent(q) : '')),
   // 🛞 Gume uz vozilo (18.12.2026.): položaj mobitela ide u zaglavlju (GET) ili u tijelu, nikad u adresi
+  gumeNacin: () => zahtjev('/gume/nacin'),
   gumeBlizu: (pol) => zahtjev('/gume/blizu', { zaglavlja: polZag(pol) }),
   gumeSvaVozila: (q) => zahtjev('/gume/vozila' + (q ? '?q=' + encodeURIComponent(q) : '')),
   gumeVoziloUz: (gb, pol) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}`, { zaglavlja: polZag(pol) }),
