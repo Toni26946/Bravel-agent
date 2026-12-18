@@ -54,18 +54,25 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
   // 🔒 Zaključan (Toni 25.11.2026.): ostaje raširen i klik na karticu ga ne skuplja
   // (samo na računalu — na mobitelu je izbornik panel preko sadržaja pa se uvijek zatvara).
   const mobitel = () => typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 760px)').matches
+  // Veljko 18.12.2026. (#1013): na računalu je izbornik ZADANO otvoren i zaključan.
+  // Novi ključ (`nav_zakljucan2`) da vrijedi i onima kojima je stari ključ već bio „0";
+  // tko ga ☰ gumbom skupi ili otključa, taj izbor se pamti.
   const [zakljucan, setZakljucan] = useState(() => {
-    try { return localStorage.getItem('nav_zakljucan') === '1' } catch (_) { return false }
+    try {
+      const v = localStorage.getItem('nav_zakljucan2')
+      if (v !== null) return v === '1'
+      return !mobitel()
+    } catch (_) { return false }
   })
   const [navOtvoren, setNavOtvoren] = useState(() => {
     try {
-      if (localStorage.getItem('nav_zakljucan') === '1' && !mobitel()) return true
+      if (zakljucan && !mobitel()) return true
       const v = localStorage.getItem('nav_otvoren'); if (v !== null) return v === '1'
     } catch (_) { /* */ }
     return false   // zadano skupljeno; otvara/zatvara se ☰ gumbom kraj loga
   })
   const postaviZakljucan = (z) => {
-    try { localStorage.setItem('nav_zakljucan', z ? '1' : '0') } catch (_) { /* */ }
+    try { localStorage.setItem('nav_zakljucan2', z ? '1' : '0') } catch (_) { /* */ }
     setZakljucan(z)
   }
   const toggleNav = () => setNavOtvoren((o) => {
