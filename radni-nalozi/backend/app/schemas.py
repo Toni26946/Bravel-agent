@@ -47,6 +47,10 @@ class PrvaLozinka(BaseModel):
     nova_lozinka: str = Field(min_length=8, max_length=128)
 
 
+class GooglePrijava(BaseModel):
+    credential: str = Field(max_length=8192)   # Googleova potpisana potvrda (ID token)
+
+
 # --- Korisnik ----------------------------------------------------------------
 class KorisnikBase(BaseModel):
     ime: str
@@ -78,6 +82,9 @@ class KorisnikUpdate(BaseModel):
     u_evidenciji: bool | None = None   # vodi li se u evidenciji radnog vremena radione
     skupine_poslova: list[str] | None = None   # kućice „što smije raditi" (ključevi iz skupine.py)
     lozinka: str | None = Field(default=None, min_length=8)
+    # Gmail adresa za prijavu preko Googlea; "" = makni. Namjerno je NEMA u KorisnikOut (popis
+    # korisnika vide i druge uloge) — čita se zasebno, samo voditelj: GET /korisnici/google.
+    google_email: str | None = Field(default=None, max_length=200)
 
 
 class KorisnikOut(ORM):

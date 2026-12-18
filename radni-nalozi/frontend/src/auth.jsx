@@ -45,6 +45,14 @@ export function AuthProvider({ children }) {
     return r.korisnik
   }
 
+  // Prijava preko Googlea: Googleova potvrda → naš token (isti račun i iste stranice kao dosad).
+  const prijavaGoogle = async (credential) => {
+    const r = await api.loginGoogle(credential)
+    setToken(r.access_token)
+    setKorisnik(r.korisnik)
+    return r.korisnik
+  }
+
   // Nakon postavljanja vlastite lozinke (prva prijava) — ponovno pročitaj račun sa servera.
   const osvjezi = () => api.me().then(setKorisnik)
 
@@ -55,7 +63,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, odjava, demoUlaz, osvjezi }}>
+    <AuthCtx.Provider value={{ korisnik, ucitavanje, prijava, prijavaGoogle, odjava, demoUlaz, osvjezi }}>
       {children}
     </AuthCtx.Provider>
   )

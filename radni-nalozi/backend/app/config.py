@@ -136,6 +136,10 @@ class Settings(BaseSettings):
     # GOOGLE_MAPS_KLJUC). Besplatno je 100.000 pločica mjesečno za obje aplikacije zajedno, pa RN smije
     # najviše `google_plocice_prag` mjesečno; poslije toga i bez ključa karta je besplatna Esri.
     google_maps_kljuc: str = ""
+    # Prijava preko Googlea (Toni 18.12.2026.): client ID klijenta „Bravel portali" (isti kao Flota OS) —
+    # javan podatak, NIJE tajna (fly.toml [env] GOOGLE_CLIENT_ID). Prazno = gumba nema. Tajna (client
+    # secret) se ne koristi: preglednik dobije potpisanu potvrdu, a mi je provjerimo (google_prijava.py).
+    google_client_id: str = ""
     google_plocice_prag: int = 20000
     # Aplikacija Valjci (vlastita adresa) i tko dobiva WhatsApp kad valjci rade bez upisanog
     # vozila (korisnička imena, zarezom) — Toni 19.11.2026.: Zvonimir Azinović i Dominik Bahal.

@@ -10,7 +10,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import Korisnik
 from ..ogranicenje import klijent_ip, ocisti, provjeri, zabiljezi_neuspjeh
-from ..schemas import KorisnikOut, PromjenaLozinke, PrvaLozinka, Token
+from ..schemas import GooglePrijava, KorisnikOut, PromjenaLozinke, PrvaLozinka, Token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,6 +42,40 @@ def login(
         raise HTTPException(status_code=401, detail="Pogrešno korisničko ime ili lozinka")
     if not korisnik.aktivan:
         raise HTTPException(status_code=403, detail="Korisnički račun je deaktiviran")
+    ocisti(kljuc)
+    zabiljezi_viden(db, korisnik)
+    return Token(access_token=kreiraj_token(korisnik), korisnik=KorisnikOut.model_validate(korisnik))
+
+
+# --- Prijava preko Googlea (Toni 18.12.2026.) — dodatni gumb; stara prijava ostaje -------------
+@router.get("/google-postavke")
+def google_postavke():
+    """Javno: client ID za Googleov gumb na ekranu prijave (prazno = gumba nema). Nije tajna."""
+    from .. import google_prijava
+    return {"client_id": google_prijava.client_id()}
+
+
+@router.post("/google", response_model=Token)
+def login_google(zahtjev: GooglePrijava, request: Request, db: Session = Depends(get_db)):
+    """Googleova potpisana potvrda → naš obični token, ali SAMO za Gmail adresu koja je već upisana
+    kod aktivnog korisnika (Šifrarnik → Radnici). Nepoznata adresa = 403; nikad se ne stvara korisnik."""
+    from sqlalchemy import func
+
+    from .. import google_prijava
+    if not google_prijava.ukljuceno():
+        raise HTTPException(status_code=503, detail="Prijava preko Googlea nije uključena.")
+    kljuc = klijent_ip(request)
+    provjeri(kljuc, _MAKS_PRIJAVA, _PROZOR_S)
+    tko = google_prijava.provjeri(zahtjev.credential)
+    if not tko:
+        zabiljezi_neuspjeh(kljuc, _PROZOR_S)
+        raise HTTPException(status_code=401, detail="Prijava preko Googlea nije uspjela.")
+    korisnik = (db.query(Korisnik).filter(func.lower(Korisnik.google_email) == tko["email"])
+                .order_by(Korisnik.aktivan.desc(), Korisnik.id).first())
+    if not korisnik or not korisnik.aktivan:
+        zabiljezi_neuspjeh(kljuc, _PROZOR_S)
+        print("[GOOGLE] odbijena adresa koja nije na popisu korisnika", flush=True)
+        raise HTTPException(status_code=403, detail="Nemaš pristup. Ova Gmail adresa nije na popisu korisnika.")
     ocisti(kljuc)
     zabiljezi_viden(db, korisnik)
     return Token(access_token=kreiraj_token(korisnik), korisnik=KorisnikOut.model_validate(korisnik))

@@ -86,6 +86,24 @@ export const api = {
     }
     return res.json()
   },
+  // Prijava preko Googlea (18.12.2026.): client ID za gumb (prazno = gumba nema) i zamjena
+  // Googleove potvrde za naš token. Greška nosi `status` (403 = adresa nije na popisu korisnika).
+  googlePostavke: () => fetch(BASE + '/api/auth/google-postavke').then((r) => (r.ok ? r.json() : {})),
+  loginGoogle: async (credential) => {
+    const res = await fetch(BASE + '/api/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Jezik': jezikAplikacije() },
+      body: JSON.stringify({ credential }),
+    })
+    if (!res.ok) {
+      let poruka = ''
+      try { const j = await res.json(); if (typeof j.detail === 'string') poruka = j.detail } catch (e) {}
+      const greska = new Error(poruka)
+      greska.status = res.status
+      throw greska
+    }
+    return res.json()
+  },
   me: () => zahtjev('/auth/me'),
   // samo DEMO build: ulaz bez lozinke kao demo korisnik odabrane uloge (na živom portalu ruta ne postoji)
   demoUlaz: (uloga) => zahtjev('/auth/demo-ulaz', { method: 'POST', body: { uloga } }),
@@ -122,6 +140,7 @@ export const api = {
     zahtjev('/korisnici/uvoz', { method: 'POST', body: { tekst, uloga } }),
   azurirajKorisnika: (id, b) => zahtjev(`/korisnici/${id}`, { method: 'PATCH', body: b }),
   lozinkeKorisnika: () => zahtjev('/korisnici/lozinke'),   // samo vlasnik: {id: lozinka|null}
+  googleAdrese: () => zahtjev('/korisnici/google'),        // samo voditelj: {ukljuceno, adrese: {id: gmail}}
   postaviOdsutnost: (id, b) => zahtjev(`/korisnici/${id}/odsutnost`, { method: 'PATCH', body: b }),
 
   // Prijave

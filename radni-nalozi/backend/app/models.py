@@ -124,6 +124,9 @@ class Korisnik(Base):
     mora_promijeniti_lozinku: Mapped[bool | None] = mapped_column(Boolean, default=False, nullable=True)
     uloga: Mapped[Uloga] = mapped_column(Enum(Uloga), index=True)
     telefon: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Gmail adresa za prijavu preko Googlea (Toni 18.12.2026.) — mala slova, jedna adresa = jedan
+    # račun. Upisuje je voditelj (Šifrarnik → Radnici). None = prijava samo korisničkim imenom i lozinkom.
+    google_email: Mapped[str | None] = mapped_column(String(200), nullable=True)
     # Slobodan naziv funkcije uz ime (npr. "vozač u radioni") — samo za prikaz;
     # ne mijenja ulogu ni ponašanje (radnik i dalje ide u evidenciju).
     funkcija: Mapped[str | None] = mapped_column(String(60), nullable=True)
