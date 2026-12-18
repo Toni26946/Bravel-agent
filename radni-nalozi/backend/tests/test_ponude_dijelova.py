@@ -222,6 +222,35 @@ def test_po_dobavljacu_zadnji_iz_povijesti_odabrani_i_adresa():
     assert r["dijelovi"][a.id]["dobavljac"] == "NOVIJI DOBAVLJAČ" and r["emailovi"] == {}
 
 
+def test_adresa_dobavljaca_dva_spremanja_u_isti_tren():
+    """Izlazak iz polja + klik na gumb pošalju dva spremanja iste NOVE adrese: drugo ne vidi redak
+    koji je prvo upravo upisalo. Prije je to bila greška 500 (jedinstveni ključ), sad se redak ažurira."""
+    db = _db()
+    skl, *_ = _scena(db)
+    P.spremi_email(P.DobavljacEmailIn(dobavljac="Novi d.o.o.", email="a@novi.example"), korisnik=skl, db=db)
+    pravi, prvi = db.query, [True]
+
+    class Prazno:
+        def filter(self, *a):
+            return self
+
+        def first(self):
+            return None
+
+    def upit(*a, **k):
+        if prvi and a and a[0] is P.DobavljacKontakt:
+            prvi.clear()
+            return Prazno()
+        return pravi(*a, **k)
+
+    db.query = upit
+    r = P.spremi_email(P.DobavljacEmailIn(dobavljac="NOVI D.O.O.", email="b@novi.example"), korisnik=skl, db=db)
+    db.query = pravi
+    assert r["email"] == "b@novi.example"
+    svi = db.query(P.DobavljacKontakt).all()
+    assert len(svi) == 1 and svi[0].email == "b@novi.example" and svi[0].azurirao_id == skl.id
+
+
 def test_adresa_dobavljaca_i_odabir_granice():
     db = _db()
     skl, _, a, _b = _scena(db)

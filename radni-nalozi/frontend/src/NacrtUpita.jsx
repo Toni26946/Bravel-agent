@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './api'
 import { useT } from './i18n'
 import { Spinner } from './ui'
@@ -25,11 +25,20 @@ export default function NacrtUpita({ dobavljac, dijelovi, email, onZatvori, onPr
   }, [jz, ids.join(',')])
 
   // Adresa se pamti čim je ispravno upisana (i prazna = obrisana); neispravna javi grešku.
-  const spremiAdresu = async () => {
+  // Izlazak iz polja i klik na gumb dogode se u isti tren → oba čekaju ISTO spremanje (prije su
+  // išla dva usporedna i jedno je javilo grešku iako je adresa spremljena).
+  const uTijeku = useRef(null)
+  const spremljena = useRef(email || '')
+  const spremiAdresu = () => {
     const a = adresa.trim()
-    if (a === (email || '')) return true
-    try { await api.dobavljacEmail({ dobavljac, email: a }); onPromjena && onPromjena(); return true }
-    catch (e) { setGreska(e.message); return false }
+    if (uTijeku.current && uTijeku.current.a === a) return uTijeku.current.p
+    if (a === spremljena.current) return Promise.resolve(true)
+    const p = api.dobavljacEmail({ dobavljac, email: a })
+      .then(() => { spremljena.current = a; onPromjena && onPromjena(); return true })
+      .catch((e) => { setGreska(e.message); return false })
+      .finally(() => { if (uTijeku.current && uTijeku.current.p === p) uTijeku.current = null })
+    uTijeku.current = { a, p }
+    return p
   }
   const oznaci = () => api.upitPoslan({ ids }).then(() => onPromjena && onPromjena()).catch(() => {})
   const uMail = async () => {
