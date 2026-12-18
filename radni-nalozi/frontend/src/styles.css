@@ -1716,6 +1716,7 @@ body:has(.kr-wrap) .fab-novi { display: none; }
 .gu-samo-siroko { display: none; }
 /* mobitel: jedan ekran odjednom */
 @media (max-width: 999px) {
+  .gu { padding-bottom: 96px; }   /* mjesto za plutajući gumb „+” (voditelj) — ne smije prekriti kotač ni prekidač */
   .gu-e-vozilo .gu-popis, .gu-e-spremljeno .gu-raspored { display: none; }
   .gu-kotac-otvoren .gu-vozilo-gl ~ .gu-par, .gu-kotac-otvoren .gu-legenda, .gu-kotac-otvoren .gu-rezerve { display: none; }
   .gu-kotac-otvoren .gu-crtez { background: radial-gradient(circle at 50% 55%, #334155, #0f172a 75%); border-radius: 20px 20px 0 0; box-shadow: none; max-width: none; }
