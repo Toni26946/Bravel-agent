@@ -66,6 +66,29 @@ def _apross_stanje(db) -> dict | None:
     return {sif: sum(x[1] for x in lst) for sif, lst in mapa.items()}
 
 
+def _raspored(s: dict, za: list[dict], ost: float) -> list[dict]:
+    """Upisani GB-ovi stavke s količinom koja na svakom JOŠ nije razdužena: [{gb, kolicina}].
+    Raspored „za vozilo" umanjen za razduženja na isti GB; zbroj nikad veći od neizdanog."""
+    from .izdatnice_auto import gb_kljuc
+    razd: dict[str, float] = defaultdict(float)
+    for x in (s.get("razduzenja") or []):
+        if isinstance(x, dict) and x.get("gb"):
+            razd[gb_kljuc(x.get("gb"))] += _kol(x.get("kolicina"))
+    out, slobodno = [], ost
+    for z in za:
+        if z.get("skladiste") or not z.get("gb"):
+            continue
+        k = gb_kljuc(z.get("gb"))
+        kol = _kol(z.get("kolicina")) or _kol(s.get("kolicina"))   # stari upis bez količine = cijela stavka
+        uzeto = min(kol, razd[k])
+        razd[k] -= uzeto
+        kol = round(min(kol - uzeto, slobodno), 4)
+        if kol > 1e-9:
+            out.append({"gb": str(z.get("gb")), "kolicina": kol})
+            slobodno -= kol
+    return out
+
+
 def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool = True,
                       s_os: bool = False) -> dict:
     """{redovi, apross} — svaka stavka primke koja još nije (sva) izdana.
@@ -127,6 +150,9 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
         cij = _kol(s.get("cijena")) if s.get("cijena") not in (None, "") else None
         za = [z for z in (s.get("za") or []) if isinstance(z, dict)]
         out.append({
+            "raspored": _raspored(s, za, r["ost"]),
+            "bez_prijedloga": bool(s.get("bez_prijedloga")),
+            "bez_gb": [str(g) for g in (s.get("bez_gb") or []) if g],
             "primka_id": p.id, "idx": r["idx"], "datum": r["d"].isoformat(),
             "dani": (danas - r["d"]).days, "dobavljac": p.dobavljac,
             "broj_otpremnice": p.broj_otpremnice, "apross_primka": p.apross_broj,

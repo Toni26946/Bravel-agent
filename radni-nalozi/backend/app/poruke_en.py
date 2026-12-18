@@ -158,6 +158,7 @@ EN: dict[str, str] = {
     "Nije označena nijedna stavka.": "No item is selected.",
     "Previše stavki odjednom.": "Too many items at once.",
     "Neispravan popis stavki.": "Invalid list of items.",
+    "Količina po vozilima je veća od količine stavke.": "The quantity split by vehicle is larger than the item quantity.",
     "Razduženje ne postoji": "The return record does not exist",
     "Prijedlog ne postoji": "The suggestion does not exist",
     "O ovom prijedlogu je već odlučeno.": "This suggestion has already been decided.",

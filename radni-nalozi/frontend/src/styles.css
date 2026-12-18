@@ -972,9 +972,15 @@ input.nz-sk-gb.nz-sk-prijedlog.jak { color: #92400e; background: #fffbeb; border
 .nz-sk-red { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .nz-sk-red .btn { width: auto; margin: 0; }
 input.nz-sk-gb { width: 76px; margin: 0; height: 34px; padding: 0 8px; flex: none; text-transform: uppercase; }
+.nz-sk-linije { display: grid; gap: 5px; justify-items: start; min-width: 0; }
+input.nz-sk-kol { width: 46px; margin: 0; height: 34px; padding: 0 4px; flex: none; text-align: center; }
+.nz-sk-puta, .nz-sk-kol-tekst { color: #6b7280; font-size: 13px; }
+.nz-sk-svi { border: 0; background: none; color: var(--plava); font-size: 12.5px; font-weight: 600; padding: 2px 0; cursor: pointer; text-align: left; }
+.nz-sk-svi:hover { text-decoration: underline; }
 input.nz-sk-kucica { width: 20px; height: 20px; margin: 0; flex: none; cursor: pointer; }
 tr.nz-sk-ozn td { background: #eaf2ff; }
-.nz-sk-mob { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.nz-sk-mob { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+.nz-sk-mob > .meta { padding-top: 8px; flex: none; }
 .izd-bn-dno { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-top: 10px; }
 .izd-bn-dno .btn { width: auto; margin: 0; }
 @media (max-width: 600px) { .izd-bn-glava { flex-basis: calc(100% - 40px); } .izd-bn-radnje { padding-left: 32px; }
