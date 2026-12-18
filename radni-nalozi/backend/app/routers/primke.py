@@ -390,21 +390,16 @@ def neizdano(dani: int = Query(default=0, ge=0, le=3650), prijedlozi: bool = Fal
              _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """„Ušlo, nije izašlo" (Toni 09.12.2026.): stavke primki koje još nisu izdane na nalog,
     starije od `dani` dana (0 = sve). Vidi app/neizdano.py.
-    `prijedlozi=1`: uz stavke primki koje se vode zasebno i još nemaju GB dodaj `prijedlog`
-    (GB + koliko je pouzdan + zašto) — vidi app/prijedlog_gb.py. Ništa se ne sprema."""
+    `prijedlozi=1`: uz stavke primki koje se vode zasebno dodaj `prijedlozi` — GB + količina +
+    koliko je pouzdan + zašto, za svaki dio količine koji još nema upisan GB (više komada se dijeli
+    na više vozila) — vidi app/prijedlog_gb.py. Ništa se ne sprema."""
     from ..neizdano import neizdani_dijelovi
     rez = neizdani_dijelovi(db, s_os=True)
     svi = [r for r in rez["redovi"] if r["dani"] > dani] if dani else rez["redovi"]
     redovi = [r for r in svi if not r["os"]]
     if prijedlozi:
         from ..prijedlog_gb import dopuni
-        zasebni = [r for r in redovi if r.get("izuzeta")]
-        odbijeni = set()
-        for pid in {r["primka_id"] for r in zasebni}:
-            pr = db.get(Primka, pid)
-            odbijeni |= {(pid, i) for i, st in enumerate((pr.stavke if pr else None) or [])
-                         if isinstance(st, dict) and st.get("bez_prijedloga")}
-        dopuni(db, zasebni, odbijeni)
+        dopuni(db, [r for r in redovi if r.get("izuzeta")])
     # Stavke označene kao osnovno sredstvo ne broje se; šalju se zasebno da se oznaka može vratiti.
     return {"redovi": redovi, "os_redovi": [r for r in svi if r["os"]], "apross": rez["apross"], "prijedlozi": bool(prijedlozi),
             "stavki": len(redovi), "iznos": round(sum(r["iznos"] or 0 for r in redovi), 2)}
@@ -979,7 +974,8 @@ def _skupne_stavke(podaci: dict) -> list[dict]:
 def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Isti GB uz više stavki odjednom (prazan GB briše upis). Samo „za koje vozilo" — ništa se
     ne razdužuje i ništa ne ide u Apross. `bez_prijedloga` uz prazan GB: osoba je maknula (✕)
-    i programov prijedlog, pa se uz te stavke više ne nudi."""
+    i programov prijedlog, pa se uz te stavke više ne nudi. `zadrzi_upis` (uz prazan GB): miču se
+    samo prijedlozi, već upisani GB-ovi ostaju („Makni slabe")."""
     from ..izdatnice_auto import poznati_gb
     from .narudzbe import uskladi_s_primkom
     trazene = _skupne_stavke(podaci)
@@ -999,8 +995,11 @@ def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste),
         for idx in idxs:
             if 0 <= idx < len(stavke) and isinstance(stavke[idx], dict):
                 kol = stavke[idx].get("kolicina") or 1
-                stavke[idx] = {**stavke[idx], "za_gb": None,
-                               "za": ([{"gb": gb_n, "skladiste": False, "kolicina": kol}] if gb_n else [])}
+                if gb_n or not podaci.get("zadrzi_upis"):
+                    stavke[idx] = {**stavke[idx], "za_gb": None,
+                                   "za": ([{"gb": gb_n, "skladiste": False, "kolicina": kol}] if gb_n else [])}
+                else:
+                    stavke[idx] = dict(stavke[idx])
                 if not gb_n and podaci.get("bez_prijedloga") is not None:
                     stavke[idx]["bez_prijedloga"] = bool(podaci.get("bez_prijedloga"))
                 n += 1
@@ -1008,6 +1007,65 @@ def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste),
         uskladi_s_primkom(db, p)
     db.commit()
     return {"postavljeno": n, "gb": gb_n}
+
+
+@router.post("/raspored")
+def raspored_stavke(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Količina po GB-u uz JEDNU stavku (Toni 18.12.2026., „komadno"): `raspored` = [{gb, kolicina}]
+    je sve što je osoba upisala za količinu koja još nije razdužena (prazno = ništa upisano).
+    `bez_gb` = GB-ovi koje je uz tu stavku odbila (program ih više ne nudi), `bez_prijedloga` =
+    za ostatak ne nudi ništa. Samo „za koje vozilo" — ništa se ne razdužuje i ništa ne ide u Apross."""
+    from ..izdatnice_auto import gb_kljuc, poznati_gb
+    from .narudzbe import uskladi_s_primkom
+    try:
+        p = db.get(Primka, int(podaci.get("primka_id")))
+        idx = int(podaci.get("idx"))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Neispravan popis stavki.")
+    if not p:
+        raise HTTPException(status_code=404, detail="Primka ne postoji")
+    stavke = _stavke_kopija(p, idx)
+    s = stavke[idx]
+    lista = podaci.get("raspored")
+    if not isinstance(lista, list) or len(lista) > 50:
+        raise HTTPException(status_code=400, detail="Neispravan raspored po vozilima.")
+    novo: dict[str, dict] = {}
+    for x in lista:
+        if not isinstance(x, dict):
+            raise HTTPException(status_code=400, detail="Neispravan raspored po vozilima.")
+        kol = _broj(x.get("kolicina"))
+        v = str(x.get("gb") or "").strip()
+        if kol <= 0 or not v:
+            continue
+        gb_n = poznati_gb(db, v)
+        if gb_n is None:
+            raise HTTPException(status_code=400, detail="GB nije u registru vozila.")
+        k = gb_kljuc(gb_n)
+        novo[k] = {"gb": gb_n, "skladiste": False, "kolicina": round(novo.get(k, {}).get("kolicina", 0) + kol, 4)}
+    razd: dict[str, dict] = {}
+    for r in (s.get("razduzenja") or []):
+        if isinstance(r, dict) and r.get("gb"):
+            k = gb_kljuc(r.get("gb"))
+            razd[k] = {"gb": str(r.get("gb")), "kolicina": razd.get(k, {}).get("kolicina", 0) + _broj(r.get("kolicina"))}
+    ostalo = _broj(s.get("kolicina")) - sum(x["kolicina"] for x in razd.values())
+    if sum(x["kolicina"] for x in novo.values()) > ostalo + 1e-6:
+        raise HTTPException(status_code=400, detail="Količina po vozilima je veća od količine stavke.")
+    # U rasporedu ostaje i ono što je na isti GB već razduženo (inače bi se novi upis „pojeo").
+    za = [z for z in (s.get("za") or []) if isinstance(z, dict) and z.get("skladiste")]
+    for k in list(razd) + [k for k in novo if k not in razd]:
+        kol = round((razd[k]["kolicina"] if k in razd and k in novo else 0) + (novo[k]["kolicina"] if k in novo else 0), 4)
+        if k in novo:
+            za.append({"gb": novo[k]["gb"], "skladiste": False, "kolicina": kol})
+    izmjena: dict = {"za": za, "za_gb": None}
+    if isinstance(podaci.get("bez_gb"), list):
+        izmjena["bez_gb"] = sorted({gb_kljuc(g) for g in list(s.get("bez_gb") or []) + podaci["bez_gb"] if gb_kljuc(g)})[:50]
+    if podaci.get("bez_prijedloga") is not None:
+        izmjena["bez_prijedloga"] = bool(podaci.get("bez_prijedloga"))
+    stavke[idx] = {**s, **izmjena}
+    p.stavke = stavke
+    uskladi_s_primkom(db, p)
+    db.commit()
+    return {"raspored": [{"gb": x["gb"], "kolicina": x["kolicina"]} for x in novo.values()]}
 
 
 @router.post("/razduzi-skupno")
