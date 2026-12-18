@@ -319,13 +319,23 @@ def spremi_email(p: DobavljacEmailIn, korisnik: Korisnik = Depends(nabava), db: 
     email = (p.email or "").strip()
     if email and (len(email) > 200 or not _RE_EMAIL.match(email)):
         raise HTTPException(status_code=400, detail="E-mail adresa nije ispravna.")
-    k = db.query(DobavljacKontakt).filter(DobavljacKontakt.kljuc == kljuc).first()
-    if k is None:
-        k = DobavljacKontakt(kljuc=kljuc, naziv=p.dobavljac.strip()[:200])
-        db.add(k)
-    k.email = email or None
-    k.azurirao_id = korisnik.id
-    db.commit()
+    from sqlalchemy.exc import IntegrityError
+    for pokusaj in (1, 2):
+        k = db.query(DobavljacKontakt).filter(DobavljacKontakt.kljuc == kljuc).first()
+        if k is None:
+            k = DobavljacKontakt(kljuc=kljuc, naziv=p.dobavljac.strip()[:200])
+            db.add(k)
+        k.email = email or None
+        k.azurirao_id = korisnik.id
+        try:
+            db.commit()
+            break
+        except IntegrityError:
+            # Dva spremanja iste nove adrese u isti tren (izlazak iz polja + klik na gumb): drugo
+            # je naletjelo na već upisan redak → pročitaj ga i samo ažuriraj (prije: greška 500).
+            db.rollback()
+            if pokusaj == 2:
+                raise
     return {"dobavljac": k.naziv, "email": k.email}
 
 
