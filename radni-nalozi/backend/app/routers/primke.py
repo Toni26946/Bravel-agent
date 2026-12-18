@@ -938,3 +938,135 @@ def obrisi_razduzenje(primka_id: int, idx: int, rid: int,
     db.commit()
     db.refresh(p)
     return p
+
+
+# --- Skupno razduživanje primki koje se vode zasebno (Toni 18.12.2026.) ---------------------
+# Osoba čije se primke vode zasebno ima zbirne račune s po 200 stavki. GB se upiše uz više stavki
+# odjednom (polje „Naručeno za"), pa „Potvrdi sve" razduži sve stavke s upisanim GB-om: nastaju
+# izdatnice BEZ NALOGA koje čekaju ručno slanje (postojeći tok) — u Apross se ništa ne šalje samo.
+# Sve se može poništiti dok izdatnica nije poslana. Program GB NE pogađa (test na suho 18.12.2026.:
+# „zadnji GB za isti dio" točan je u 1 % slučajeva).
+SKUPNO_MAX = 2000
+
+
+def _skupne_stavke(podaci: dict) -> list[dict]:
+    lista = podaci.get("stavke") if isinstance(podaci, dict) else None
+    if not isinstance(lista, list) or not lista:
+        raise HTTPException(status_code=400, detail="Nije označena nijedna stavka.")
+    if len(lista) > SKUPNO_MAX:
+        raise HTTPException(status_code=400, detail="Previše stavki odjednom.")
+    out = []
+    for x in lista:
+        try:
+            out.append({**x, "primka_id": int(x["primka_id"]), "idx": int(x["idx"])})
+        except (TypeError, ValueError, KeyError):
+            raise HTTPException(status_code=400, detail="Neispravan popis stavki.")
+    return out
+
+
+@router.post("/gb-skupno")
+def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """Isti GB uz više stavki odjednom (prazan GB briše upis). Samo „za koje vozilo" — ništa se
+    ne razdužuje i ništa ne ide u Apross."""
+    from ..izdatnice_auto import poznati_gb
+    from .narudzbe import uskladi_s_primkom
+    trazene = _skupne_stavke(podaci)
+    v = str(podaci.get("gb") or "").strip()
+    gb_n = poznati_gb(db, v) if v else None
+    if v and gb_n is None:
+        raise HTTPException(status_code=400, detail="GB nije u registru vozila.")
+    po_primki: dict[int, list[int]] = {}
+    for x in trazene:
+        po_primki.setdefault(x["primka_id"], []).append(x["idx"])
+    n = 0
+    for pid, idxs in po_primki.items():
+        p = db.get(Primka, pid)
+        if not p:
+            continue
+        stavke = [dict(s) if isinstance(s, dict) else s for s in (p.stavke or [])]
+        for idx in idxs:
+            if 0 <= idx < len(stavke) and isinstance(stavke[idx], dict):
+                kol = stavke[idx].get("kolicina") or 1
+                stavke[idx] = {**stavke[idx], "za_gb": None,
+                               "za": ([{"gb": gb_n, "skladiste": False, "kolicina": kol}] if gb_n else [])}
+                n += 1
+        p.stavke = stavke
+        uskladi_s_primkom(db, p)
+    db.commit()
+    return {"postavljeno": n, "gb": gb_n}
+
+
+@router.post("/razduzi-skupno")
+def razduzi_skupno(podaci: dict = Body(default={}), korisnik: Korisnik = Depends(skladiste),
+                   db: Session = Depends(get_db)):
+    """Razduži više stavki odjednom, svaku na svoj GB: [{primka_id, idx, gb, kolicina}]. Samo za
+    primke koje se vode zasebno → izdatnice bez naloga (čekaju ručno slanje). Vraća što je
+    razduženo (s `izdatnica_id` za „Poništi") i što nije, s razlogom (`kod`)."""
+    from ..izdatnice_auto import razduzi_na_nalog
+    razduzeno, greske = [], []
+    for x in _skupne_stavke(podaci):
+        p = db.get(Primka, x["primka_id"])
+        idx = x["idx"]
+        s = (p.stavke or [])[idx] if p and 0 <= idx < len(p.stavke or []) else None
+        red = {"primka_id": x["primka_id"], "idx": idx, "artikl": (s or {}).get("artikl") if isinstance(s, dict) else None}
+        if not isinstance(s, dict):
+            greske.append({**red, "kod": "stavka"})
+            continue
+        if not p.izuzeta or s.get("os"):
+            greske.append({**red, "kod": "nije_zasebna"})
+            continue
+        gb = str(x.get("gb") or "").strip()
+        try:
+            kol = float(x.get("kolicina"))
+        except (TypeError, ValueError):
+            kol = 0.0
+        ostalo = _broj(s.get("kolicina")) - sum(_broj(r.get("kolicina")) for r in (s.get("razduzenja") or [])
+                                                 if isinstance(r, dict))
+        if not gb:
+            greske.append({**red, "kod": "gb"})
+            continue
+        if kol <= 0 or kol > ostalo + 1e-9:
+            greske.append({**red, "kod": "kolicina"})
+            continue
+        try:
+            i = razduzi_na_nalog(db, p, idx, gb, kol, korisnik)
+        except ValueError:
+            db.rollback()
+            greske.append({**red, "kod": "gb", "gb": gb})
+            continue
+        razduzeno.append({**red, "gb": i.vozilo_gb, "kolicina": kol, "izdatnica_id": i.id,
+                          "iznos": round(kol * _broj(s.get("cijena")), 2)})
+    return {"razduzeno": razduzeno, "greske": greske}
+
+
+@router.post("/razduzi-skupno/ponisti")
+def ponisti_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
+    """„Poništi" nakon skupnog razduženja: briše izdatnice bez naloga (po id-u) i njihova
+    razduženja na primkama. Što je već poslano u Apross ostaje (broji se u `poslano`)."""
+    from ..izdatnice_auto import ukloni_razduzenje
+    ids = podaci.get("izdatnice") if isinstance(podaci, dict) else None
+    if not isinstance(ids, list) or not ids or len(ids) > SKUPNO_MAX:
+        raise HTTPException(status_code=400, detail="Neispravan popis stavki.")
+    ponisteno = poslano = 0
+    for iid in ids:
+        try:
+            izd = db.get(Izdatnica, int(iid))
+        except (TypeError, ValueError):
+            izd = None
+        if not izd or not izd.primka_id or izd.nalog_id is not None:
+            continue
+        if izd.apross_broj:
+            poslano += 1
+            continue
+        ukloni_razduzenje(db, izd)
+        db.delete(izd)
+        ponisteno += 1
+    db.commit()
+    return {"ponisteno": ponisteno, "poslano": poslano}
+
+
+def _broj(x) -> float:
+    try:
+        return float(str(x).replace(",", ".")) if x not in (None, "") else 0.0
+    except (TypeError, ValueError):
+        return 0.0

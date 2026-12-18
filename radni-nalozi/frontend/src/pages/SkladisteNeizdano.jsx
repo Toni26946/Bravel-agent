@@ -56,6 +56,15 @@ export default function SkladisteNeizdano() {
   const [razd, setRazd] = useState(null)             // { kljuc, gb, kol, tip } — otvoren obrazac
   const [razduzeno, setRazduzeno] = useState(null)   // { artikl, gb, bez } — zadnje razduženje
   const [osGb, setOsGb] = useState('')               // zadani GB za osnovno sredstvo (radiona)
+  // Skupno razduživanje primki koje se vode zasebno (Toni 18.12.2026.): kućice → isti GB uz više
+  // stavki → „Potvrdi sve" (sažetak: broj, iznos, po GB-u) → izdatnice bez naloga; „Poništi sve".
+  // Program GB ne pogađa (test na suho: 1 % točnih) — GB upisuje osoba.
+  const [ozn, setOzn] = useState(() => new Set())    // označene stavke (ključevi)
+  const [skGb, setSkGb] = useState('')
+  const [skGreska, setSkGreska] = useState('')
+  const [skSazetak, setSkSazetak] = useState(false)  // otvoren sažetak prije razduženja
+  const [skRez, setSkRez] = useState(null)           // { n, iznos, vozila, izdatnice, nije, ponisteno }
+  const [skRadi, setSkRadi] = useState(false)
   useEffect(() => {
     api.neizdano(0).then(setData).catch((e) => setGreska(e.message))
     api.izdatniceBezNaloga().then((d) => setOsGb(d?.os_gb || '')).catch(() => {})
@@ -183,6 +192,66 @@ export default function SkladisteNeizdano() {
   const iznos = vidljivi.reduce((s, r) => s + (r.iznos || 0), 0)
   const brojZa = (g) => svi.filter((r) => !g || r.dani > g).length
 
+  // --- skupno razduživanje (samo stavke s primki koje se vode zasebno, kad su prikazane) ---
+  const skupno = izuzeti.length > 0 && !bezIzuzetih
+  const zasebne = skupno ? vidljivi.filter((r) => r.izuzeta) : []
+  const oznRedovi = zasebne.filter((r) => ozn.has(kljuc(r)))
+  const sGb = zasebne.filter((r) => (r.za_gb || []).length > 0)
+  const zbroj = (l) => l.reduce((z, r) => z + (r.iznos || 0), 0)
+  const poGb = Object.entries(sGb.reduce((m, r) => {
+    const g = r.za_gb[0]; m[g] = m[g] || { n: 0, iznos: 0 }; m[g].n += 1; m[g].iznos += r.iznos || 0; return m
+  }, {})).sort((a, b) => a[0].localeCompare(b[0], 'hr', { numeric: true }))
+  const samo = (l) => l.map((r) => ({ primka_id: r.primka_id, idx: r.idx }))
+  const prebaci = (r) => setOzn((st) => { const n = new Set(st); if (n.has(kljuc(r))) n.delete(kljuc(r)); else n.add(kljuc(r)); return n })
+  const osvjezi = async () => setData(await api.neizdano(0))
+  const upisiGb = async (lista, gb) => {
+    setSkGreska('')
+    setSkRadi(true)
+    try {
+      await api.gbSkupno({ gb, stavke: samo(lista) })
+      await osvjezi()
+      return true
+    } catch (e) { setSkGreska(e.message); return false } finally { setSkRadi(false) }
+  }
+  const upisiOznacenima = async () => {
+    const gb = skGb.trim()
+    if (!oznRedovi.length) { setSkGreska(t('Neizdano.skOznaci')); return }
+    if (!gb) { setSkGreska(t('Neizdano.osUnesiGb')); return }
+    if (await upisiGb(oznRedovi, gb)) { setOzn(new Set()); setSkGb('') }
+  }
+  const potvrdiSve = async () => {
+    setSkGreska('')
+    setSkRadi(true)
+    try {
+      const rez = await api.razduziSkupno({ stavke: sGb.map((r) => ({ primka_id: r.primka_id, idx: r.idx, gb: r.za_gb[0], kolicina: r.neizdano })) })
+      const ok = rez?.razduzeno || []
+      setSkRez({ n: ok.length, iznos: ok.reduce((z, x) => z + (x.iznos || 0), 0), vozila: new Set(ok.map((x) => x.gb)).size,
+        izdatnice: ok.map((x) => x.izdatnica_id), nije: (rez?.greske || []).length })
+      setSkSazetak(false)
+      setRazduzeno(null)
+      await osvjezi()
+    } catch (e) { setSkGreska(e.message); setSkSazetak(false) } finally { setSkRadi(false) }
+  }
+  const ponistiSkupno = async () => {
+    setSkGreska('')
+    setSkRadi(true)
+    try {
+      const rez = await api.ponistiSkupno({ izdatnice: skRez.izdatnice })
+      setSkRez({ ponisteno: rez?.ponisteno || 0 })
+      await osvjezi()
+    } catch (e) { setSkGreska(e.message) } finally { setSkRadi(false) }
+  }
+  // Polje GB uz jednu stavku: ispravak pojedinačno (sprema se na Enter ili izlaskom iz polja).
+  const gbPolje = (r) => (
+    <input key={kljuc(r) + '|' + ((r.za_gb || [])[0] || '')} className="nz-sk-gb" defaultValue={(r.za_gb || [])[0] || ''}
+      placeholder="GB" maxLength={20} aria-label={t('Neizdano.skGbStavke')} disabled={skRadi}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}
+      onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (v !== ((r.za_gb || [])[0] || '')) upisiGb([r], v) }} />
+  )
+  const kucica = (r) => (
+    <input type="checkbox" className="nz-sk-kucica" checked={ozn.has(kljuc(r))} onChange={() => prebaci(r)} aria-label={t('Neizdano.skOznaciRed')} />
+  )
+
   return (
     <Layout naslov={t('Neizdano.naslov')}>
       {greska && <div className="greska">{greska}</div>}
@@ -291,7 +360,40 @@ export default function SkladisteNeizdano() {
           {razduzeno.bez && <Link className="btn sekund mali" to="/skladiste/izdatnice?bez=1">{t('Neizdano.otvoriIzdatnice')}</Link>}
         </div>
       )}
+      {skRez && (
+        <div className="karta nz-sk-poruka" role="status" style={{ padding: '8px 12px', margin: '0 0 8px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', background: '#eefaf0', border: '1px solid #9ad5a6' }}>
+          <span style={{ flex: '1 1 220px', minWidth: 0 }}>
+            {skRez.ponisteno != null ? `↩ ${t('Neizdano.skPonisteno', { n: skRez.ponisteno })}`
+              : `✅ ${t('Neizdano.skGotovo', { n: skRez.n, v: skRez.vozila, iznos: eur(skRez.iznos) })}`}
+            {skRez.nije > 0 && <b style={{ color: '#b45309' }}> {t('Neizdano.skNije', { n: skRez.nije })}</b>}
+          </span>
+          {skRez.ponisteno == null && skRez.n > 0 && <button className="btn sekund mali" disabled={skRadi} onClick={ponistiSkupno}>↩ {t('Neizdano.skPonisti')}</button>}
+          {skRez.ponisteno == null && skRez.n > 0 && <Link className="btn sekund mali" to="/skladiste/izdatnice?bez=1">{t('Neizdano.otvoriIzdatnice')}</Link>}
+          <button className="btn sekund mali" onClick={() => setSkRez(null)} title={t('Neizdano.osZatvori')} aria-label={t('Neizdano.osZatvori')}>✕</button>
+        </div>
+      )}
       <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Neizdano.trazi')} style={{ marginBottom: 6 }} />
+      {skupno && zasebne.length > 0 && (
+        <div className="karta nz-skupno">
+          <div className="nz-sk-red">
+            <b>☑ {t('Neizdano.skOznaceno', { n: oznRedovi.length, iznos: eur(zbroj(oznRedovi)) })}</b>
+            <input value={skGb} placeholder="GB" maxLength={20} aria-label="GB" className="nz-sk-gb"
+              onChange={(e) => { setSkGb(e.target.value.toUpperCase()); setSkGreska('') }}
+              onKeyDown={(e) => { if (e.key === 'Enter') upisiOznacenima() }} />
+            <button className="btn mali" disabled={skRadi} onClick={upisiOznacenima}>{t(mob ? 'Neizdano.skUpisiGbKratko' : 'Neizdano.skUpisiGb')}</button>
+          </div>
+          <div className="nz-sk-red">
+            <span style={{ flex: '1 1 110px', minWidth: 0 }}>{t(mob ? 'Neizdano.skSGbKratko' : 'Neizdano.skSGb', { n: sGb.length, m: zasebne.length, iznos: eur(zbroj(sGb)) })}</span>
+            <button className="btn sekund mali" onClick={() => setOzn(oznRedovi.length === zasebne.length ? new Set() : new Set(zasebne.map(kljuc)))}>
+              {oznRedovi.length === zasebne.length ? t(mob ? 'Neizdano.skOdznaciKratko' : 'Neizdano.skOdznaci') : t(mob ? 'Neizdano.skOznaciSveKratko' : 'Neizdano.skOznaciSve', { n: zasebne.length })}
+            </button>
+            <button className="btn mali nz-sk-potvrdi" disabled={skRadi || sGb.length === 0} onClick={() => { setSkGreska(''); setSkSazetak(true) }}>
+              ✅ {t('Neizdano.skPotvrdi', { n: sGb.length })}
+            </button>
+          </div>
+          {skGreska && <div className="nz-sk-greska" style={{ color: '#b91c1c', fontWeight: 600 }}>{skGreska}</div>}
+        </div>
+      )}
       {data === null ? (greska ? null : <Spinner />) : vidljivi.length === 0 ? <p className="meta">{t('Neizdano.nema')}</p> : (
         <>
           <p style={{ margin: '4px 0 6px' }}>{t('Neizdano.ukupno', { n: brojStavki })} <b>{eur(iznos)}</b></p>
@@ -301,6 +403,7 @@ export default function SkladisteNeizdano() {
               {vidljivi.map((r) => (
                 <div key={`${r.primka_id}-${r.idx}`} className="karta" style={{ padding: '10px 12px', marginBottom: 8,  }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                    {skupno && r.izuzeta && kucica(r)}
                     <b style={{ fontSize: 18, minWidth: 34, color: r.dani > 30 ? '#b91c1c' : r.dani > 7 ? '#b45309' : undefined }}>{r.dani}d</b>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ fontWeight: 600 }}>{r.artikl}{r.sifra ? <span className="meta"> · {r.sifra}</span> : ''}</div>
@@ -315,6 +418,7 @@ export default function SkladisteNeizdano() {
                         {r.upisao ? ` · ${t('Neizdano.upisao')}: ${r.upisao}` : ''}
                         {((r.za_gb || []).length > 0 || r.skladiste) ? ` · ${[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ')}` : ''}
                       </div>
+                      {skupno && r.izuzeta && <div className="nz-sk-mob"><span className="meta">{t('Neizdano.skZaGb')}</span>{gbPolje(r)}</div>}
                       {radnje(r, true)}
                     </div>
                   </div>
@@ -326,6 +430,7 @@ export default function SkladisteNeizdano() {
             <table className="skl-tablica">
               <thead>
                 <tr>
+                  {skupno && <th style={{ width: 28 }}></th>}
                   <th className="num">{t('Neizdano.dana')}</th>
                   <th>{t('Neizdano.artikl')}</th>
                   <th className="num">{t('Neizdano.nijeIzdano')}</th>
@@ -338,7 +443,8 @@ export default function SkladisteNeizdano() {
               </thead>
               <tbody>
                 {vidljivi.map((r) => (
-                  <tr key={`${r.primka_id}-${r.idx}`}>
+                  <tr key={`${r.primka_id}-${r.idx}`} className={skupno && ozn.has(kljuc(r)) ? 'nz-sk-ozn' : undefined}>
+                    {skupno && <td>{r.izuzeta ? kucica(r) : null}</td>}
                     <td className="num" style={{ fontWeight: 700, color: r.dani > 30 ? '#b91c1c' : r.dani > 7 ? '#b45309' : undefined }}>{r.dani}</td>
                     <td>{r.artikl}{r.sifra ? <span className="meta"> · {r.sifra}</span> : ''}
                       {/* Gumbi su ispod naziva (ne u novom stupcu) da tablica ne postane šira od ekrana. */}
@@ -356,7 +462,8 @@ export default function SkladisteNeizdano() {
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{r.upisao || '—'}</td>
                     <td style={{ whiteSpace: 'nowrap' }}>
-                      {[...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ') || '—'}
+                      {skupno && r.izuzeta ? gbPolje(r)
+                        : ([...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ') || '—')}
                     </td>
                   </tr>
                 ))}
@@ -365,6 +472,31 @@ export default function SkladisteNeizdano() {
           </div>
           )}
         </>
+      )}
+      {skSazetak && (
+        <div className="modal-pokrov" onClick={() => !skRadi && setSkSazetak(false)}>
+          <div className="modal-kutija nz-sk-sazetak" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+            <h3 style={{ margin: '0 0 6px' }}>✅ {t('Neizdano.skSazNaslov')}</h3>
+            <p style={{ margin: '0 0 8px', fontSize: 17 }}>
+              <b>{t('Neizdano.skSazBroj', { n: sGb.length, v: poGb.length })}</b> · <b>{eur(zbroj(sGb))}</b>
+            </p>
+            <div style={{ maxHeight: '40vh', overflow: 'auto', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+              <table className="skl-tablica" style={{ width: '100%' }}>
+                <tbody>
+                  {poGb.map(([g, x]) => (
+                    <tr key={g}><td><b>GB {g}</b></td><td className="num">{t('Neizdano.skSazStavki', { n: x.n })}</td><td className="num">{eur(x.iznos)}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="meta" style={{ margin: '8px 0' }}>{t('Neizdano.skSazOpis')}</p>
+            {zasebne.length > sGb.length && <p className="meta" style={{ margin: '0 0 8px' }}>{t('Neizdano.skSazBez', { n: zasebne.length - sGb.length })}</p>}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="btn" style={{ flex: '1 1 160px' }} disabled={skRadi} onClick={potvrdiSve}>✅ {t('Neizdano.skRazduzi')}</button>
+              <button className="btn sekund" style={{ flex: '1 1 120px' }} disabled={skRadi} onClick={() => setSkSazetak(false)}>{t('Neizdano.odustani')}</button>
+            </div>
+          </div>
+        </div>
       )}
     </Layout>
   )

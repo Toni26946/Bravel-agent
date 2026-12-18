@@ -500,6 +500,9 @@ export const api = {
   urediStavku: (id, idx, b) => zahtjev(`/primke/${id}/stavka/${idx}`, { method: 'PATCH', body: b }),
   dodajRazduzenje: (id, idx, b) => zahtjev(`/primke/${id}/stavka/${idx}/razduzenje`, { method: 'POST', body: b }),
   obrisiRazduzenje: (id, idx, rid) => zahtjev(`/primke/${id}/stavka/${idx}/razduzenje/${rid}`, { method: 'DELETE' }),
+  gbSkupno: (b) => zahtjev('/primke/gb-skupno', { method: 'POST', body: b }),
+  razduziSkupno: (b) => zahtjev('/primke/razduzi-skupno', { method: 'POST', body: b }),
+  ponistiSkupno: (b) => zahtjev('/primke/razduzi-skupno/ponisti', { method: 'POST', body: b }),
   // Dispečer dijelovi: operacije koje čekaju dijelove (po GB) + „dio stigao → vrati mehaničaru"
   cekaDijelove: (gb) => zahtjev('/dispecer/ceka-dijelove' + (gb ? `?gb=${encodeURIComponent(gb)}` : '')),
   dioStigao: (zadatakId) => zahtjev(`/dispecer/dio-stigao/${zadatakId}`, { method: 'POST' }),

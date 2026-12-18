@@ -223,3 +223,49 @@ def test_osnovno_sredstvo_se_ne_nudi_na_nalogu():
     P.uredi_stavku(p.id, 2, {"os": True}, _=k, db=db)
     assert IA.predvideni_dijelovi(db, n) == []
     assert {x["artikl"] for x in IA.skladisni_dijelovi(db)} == {"Filter ulja"}
+
+
+def test_skupno_razduzivanje_zasebnih_primki():
+    """Toni 18.12.2026.: isti GB uz više stavki odjednom, pa „Potvrdi sve" → izdatnice BEZ naloga
+    (ništa u Apross samo); samo primke koje se vode zasebno; „Poništi sve" vraća neposlane."""
+    from fastapi import HTTPException
+    db, k = _db()
+    laura = Korisnik(ime="Kraljiček Laura", korisnicko_ime="kraljicek.laura", lozinka_hash="x", uloga=Uloga.skladistar)
+    db.add_all([laura, Vozilo(gb="452"), Vozilo(gb="1108")])
+    db.commit()
+    p = _primka(db, laura, date(2026, 12, 1), [_st("Filter zraka", 1, 3.5, sifra=1), _st("Disk ploča", 2, 13.8, sifra=2),
+                                               _st("Termostat", 1, 27.0, sifra=3)], broj="FR-1")
+    a = _primka(db, k, date(2026, 12, 1), [_st("Remen", 1, 20.0, sifra=4)], broj="OT-A")
+    st = lambda pr, i, **kw: {"primka_id": pr.id, "idx": i, **kw}  # noqa: E731
+
+    assert P.gb_skupno({"gb": " 452 ", "stavke": [st(p, 0), st(p, 1)]}, _=k, db=db) == {"postavljeno": 2, "gb": "452"}
+    red = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["redovi"]}
+    assert red["Filter zraka"]["za_gb"] == ["452"] and red["Disk ploča"]["za_gb"] == ["452"] and red["Termostat"]["za_gb"] == []
+    for lose in ({"gb": "99999", "stavke": [st(p, 2)]}, {"gb": "452", "stavke": []}):
+        try:
+            P.gb_skupno(lose, _=k, db=db)
+            raise AssertionError("mora biti odbijeno")
+        except HTTPException as e:
+            assert e.status_code == 400
+    P.gb_skupno({"gb": "1108", "stavke": [st(p, 1)]}, _=k, db=db)            # ispravak jedne stavke
+    P.gb_skupno({"gb": "452", "stavke": [st(p, 2)]}, _=k, db=db)
+    P.gb_skupno({"gb": "", "stavke": [st(p, 2)]}, _=k, db=db)                # prazan GB briše upis
+    red = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["redovi"]}
+    assert red["Disk ploča"]["za_gb"] == ["1108"] and red["Termostat"]["za_gb"] == []
+
+    rez = P.razduzi_skupno({"stavke": [st(p, 0, gb="452", kolicina=1), st(p, 1, gb="1108", kolicina=2),
+                                       st(a, 0, gb="452", kolicina=1),       # obična primka → ne ovdje
+                                       st(p, 2, gb="", kolicina=1),          # bez GB-a
+                                       st(p, 2, gb="452", kolicina=5)]},     # više nego što je zaprimljeno
+                           korisnik=k, db=db)
+    assert [(x["artikl"], x["gb"], x["iznos"]) for x in rez["razduzeno"]] == [("Filter zraka", "452", 3.5), ("Disk ploča", "1108", 27.6)]
+    assert [g["kod"] for g in rez["greske"]] == ["nije_zasebna", "gb", "kolicina"]
+    izd = db.query(Izdatnica).order_by(Izdatnica.id).all()
+    assert len(izd) == 2 and all(i.nalog_id is None and i.apross_broj is None and i.primka_id == p.id for i in izd)
+    assert {x["artikl"] for x in P.neizdano(dani=0, _=k, db=db)["redovi"]} == {"Termostat", "Remen"}
+
+    izd[1].apross_broj = 77                                                  # jedna je u međuvremenu poslana
+    db.commit()
+    assert P.ponisti_skupno({"izdatnice": [i.id for i in izd]}, _=k, db=db) == {"ponisteno": 1, "poslano": 1}
+    assert {x["artikl"] for x in P.neizdano(dani=0, _=k, db=db)["redovi"]} == {"Filter zraka", "Termostat", "Remen"}
+    assert db.query(Izdatnica).count() == 1
