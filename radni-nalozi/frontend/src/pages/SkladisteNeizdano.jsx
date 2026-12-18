@@ -41,7 +41,9 @@ export default function SkladisteNeizdano() {
   const [q, setQ] = useState('')
   const [redoslijed, setRedoslijed] = useState('dani_sil')
   const [dob, setDob] = useState('')
-  const [osoba, setOsoba] = useState('')   // filtar po tome tko je upisao primku (Toni 14.12.2026.)
+  // Filtar po tome tko je upisao primku (Toni 14.12.2026.). null = nije dirano → zadano: osobi čije se
+  // primke vode zasebno otvaraju se NJENE stavke (Toni 18.12.2026.), svima ostalima sve osobe.
+  const [osobaRucno, setOsoba] = useState(null)
   const { korisnik } = useAuth()
   const [bezRucno, setBezIzuzetih] = useState(null)   // bez primki osoba čije se primke ne uzimaju u obzir (Toni 17.12.2026.)
   // (zadano uključeno; osobi čije su to primke zadano ISKLJUČENO — ona radi baš s tim stavkama)
@@ -169,7 +171,9 @@ export default function SkladisteNeizdano() {
   }
   const sviRedovi = data?.redovi || []
   const izuzeti = [...new Set(sviRedovi.filter((r) => r.izuzeta).map((r) => r.upisao).filter(Boolean))]
-  const bezIzuzetih = bezRucno ?? !izuzeti.includes(korisnik?.ime)
+  const mojeZasebne = !!korisnik?.ime && izuzeti.includes(korisnik.ime)
+  const bezIzuzetih = bezRucno ?? !mojeZasebne
+  const osoba = osobaRucno ?? (mojeZasebne ? korisnik.ime : '')
   // Osnovna sredstva: SVA, bez ijednog filtra (ni „bez primki", ni dani, ni dobavljač).
   const osRedovi = (data?.os_redovi || []).map(sCijenom).sort(RASPORED.datum_nov)
   // Grupe po GB-u; stavke kojima GB još nije upisan su prve (traže „Dodaj GB").
