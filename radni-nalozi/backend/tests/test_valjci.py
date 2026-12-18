@@ -239,3 +239,74 @@ def test_kraj_zavrsi_kad_je_sve_izmjereno_i_uzivo():
     r = cartec.kraj_testa(cartec.KrajIn(vrijeme=datetime.now(timezone.utc)), x_cartec_token=tok, db=db)
     assert r["zavrseno"] is True
     assert valjci.aktivna(db=db, k=vod) is None
+
+
+def test_ponovljeno_mjerenje_ne_duplicira_zadatke():
+    """18.12.2026.: 5 mjerenja istog kamiona dalo je 5 zadataka. Sad: isti kvar = isti zadatak
+    (novi opis), a dobro mjerenje otvoreni zadatak označi gotovim."""
+    db = _db()
+    vod, tok = _okolina(db)
+    v425 = Vozilo(gb="425")
+    db.add(v425)
+    db.flush()
+    nalog = Nalog(broj="RN-1", vozilo_id=v425.id, naslov="x", kreirao_id=vod.id, status=StatusNaloga.u_radu)
+    db.add(nalog)
+    db.commit()
+
+    def mjeri(*koraci):
+        """koraci: (osovina, ručna?, lijevo, desno)"""
+        sid = valjci.nova_sesija(valjci.SesijaIn(kamion_gb="425"), db=db, k=vod)["id"]
+        for osovina, rucna, l, d in koraci:
+            valjci.odabir(sid, valjci.OdabirIn(vozilo=0, osovina=osovina, rucna=rucna), db=db, k=vod)
+            _koci(db, tok, l, d)
+        kraj = valjci.zavrsi_sesiju(sid, db=db, k=vod)
+        db.refresh(nalog)
+        return kraj
+
+    def zadaci():
+        return [(o.kategorija, z.opis, z.gotovo) for o in nalog.operacije for z in o.zadaci]
+
+    # 1. mjerenje: 2. osovina radna loša → jedan zadatak
+    mjeri((2, False, 6000, 4000))
+    assert [(k, g) for k, _, g in zadaci()] == [("KOČNICE 2. OSOVINA", False)]
+    assert "razlika 33 %" in zadaci()[0][1]
+
+    # 2. i 3. mjerenje: opet loša → i dalje JEDAN zadatak, s novim mjerenjem u opisu
+    mjeri((2, False, 6000, 3000))
+    kraj = mjeri((2, False, 6000, 2400))
+    assert len(zadaci()) == 1 and "razlika 60 %" in zadaci()[0][1] and "33 %" not in zadaci()[0][1]
+    assert len(kraj["operacije"]) == 1                      # ekran i dalje javlja što nije dobro
+    assert kraj["vozila"][0]["nalog"]["id"] == nalog.id    # isti nalog, ne novi
+
+    # Ručna na istoj osovini je druga vrsta → svoj zadatak (jedan); radna se ne mjeri → ostaje
+    mjeri((2, True, 3000, 1000))
+    mjeri((2, True, 3000, 1200))
+    assert [(z[1].split(":")[0], z[2]) for z in zadaci()] == [("Radna kočnica", False), ("Ručna kočnica", False)]
+
+    # Radna sad dobra → njen zadatak gotov s oznakom; ručna i dalje otvorena, nalog nije gotov
+    mjeri((2, False, 6000, 5800))
+    radna, rucna = zadaci()
+    assert radna[2] is True and "zatvoreno testom valjaka" in radna[1] and rucna[2] is False
+    z_radna = nalog.operacije[0].zadaci[0]
+    assert z_radna.zavrseno is not None and z_radna.zavrsio_id is None
+    assert nalog.status == StatusNaloga.u_radu
+
+    # Radna opet loša nakon zatvaranja → NOVI zadatak (gotovi se ne diraju)
+    mjeri((2, False, 6000, 4000))
+    assert [(z[1].split(":")[0], z[2]) for z in zadaci()] == [
+        ("Radna kočnica", True), ("Ručna kočnica", False), ("Radna kočnica", False)]
+
+    # Sve dobro → sve zatvoreno, nalog „gotov"; novih zadataka nema
+    kraj = mjeri((2, False, 6000, 5900), (2, True, 3000, 2900))
+    assert all(g for _, _, g in zadaci()) and len(zadaci()) == 3
+    assert kraj["operacije"] == [] and nalog.status == StatusNaloga.gotov
+
+    # Dobro mjerenje bez otvorenog zadatka ne radi ništa (ni zadatak ni operaciju)
+    v77 = Vozilo(gb="77")
+    db.add(v77)
+    db.commit()
+    sid = valjci.nova_sesija(valjci.SesijaIn(kamion_gb="77", osovine={"77": 2}), db=db, k=vod)["id"]
+    _koci(db, tok, 5000, 5000)
+    kraj = valjci.zavrsi_sesiju(sid, db=db, k=vod)
+    n77 = db.get(Nalog, kraj["vozila"][0]["nalog"]["id"])
+    assert n77.operacije == [] and n77.status == StatusNaloga.otvoren
