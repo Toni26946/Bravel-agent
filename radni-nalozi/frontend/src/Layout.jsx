@@ -150,7 +150,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
       { do: '/prikapcanje', ikona: '🔗', txt: t('tab.prikapcanje') },
       { do: '/servisi', ikona: '🛢️', txt: t('tab.servisi') },
       // 🛞 Michelin ugovor (08.12.2026.: prebačeno iz Flota OS-a, RN je glavni izvor)
-      { do: '/michelin', ikona: '🛞', txt: t('tab.michelin') },
+      ...(DEMO ? [] : [{ do: '/michelin', ikona: '🛞', txt: t('tab.michelin') }]),   // demo: bez te kartice
       // 🛞 Evidencija guma (08.12.2026.)
       { do: '/gume', ikona: '🛞', txt: t('Gume.tab') },
     ],

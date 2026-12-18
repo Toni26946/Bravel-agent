@@ -125,6 +125,8 @@ async def dohvati_pozicije() -> dict | None:
             "zastarjelo": zastarjelo,
             # za kartu radione (07.12.2026.): smjer ikone, upaljen motor, registracija s GPS uređaja
             "smjer": v.get("smjer"), "motor": v.get("motor"), "registracija": v.get("registracija"),
+            # brojčanik s GPS uređaja (km) — za gume: km pri montaži/skidanju (18.12.2026.)
+            "odometar": v.get("odometar"),
         }
     return izlaz
 

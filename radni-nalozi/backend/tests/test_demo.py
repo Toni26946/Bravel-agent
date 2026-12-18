@@ -264,3 +264,32 @@ def test_demo_na_racunalu_otvara_plan_radione():
     """Samo demo build: voditelju se na širokom zaslonu prvo otvara Plan radione; inače (i na živom portalu) nalozi."""
     app = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "App.jsx").read_text(encoding="utf-8")
     assert "if (DEMO && uloga === 'voditelj' && korisnik?.ai_poslovodja && window.innerWidth > 760) return '/plan'" in app
+
+
+def test_demo_vulkanizer_vidi_kamion_s_gumom_za_zamjenu(monkeypatch):
+    """Ekran Gume u demu (18.12.2026.): „Vulkanizer" ulazi bez lozinke i oko sebe vidi kamion GUME_GB
+    s gumom za zamjenu; ništa u odgovoru ne otkriva udaljenost ni položaj; marke guma su izmišljene."""
+    from app import demo
+    from app.config import settings
+    c, app, get_db = _klijent_s_demo_podacima()
+    try:
+        monkeypatch.setattr(settings, "demo", True)
+        monkeypatch.setattr(settings, "radiona_lat", demo.RADIONA_LAT)
+        monkeypatch.setattr(settings, "radiona_lon", demo.RADIONA_LON)
+        r = c.post("/api/auth/demo-ulaz", json={"uloga": "vulkanizer"})
+        assert r.status_code == 200 and r.json()["korisnik"]["moduli"] == ["/gume"]
+        z = {"Authorization": "Bearer " + r.json()["access_token"]}
+        db = next(app.dependency_overrides[get_db]())
+        from app import flota
+        from app.models import RegistarVozila
+        rv = db.query(RegistarVozila).filter(RegistarVozila.gb == demo.GUME_GB).one()
+        monkeypatch.setattr(flota, "_zadnje_pozicije", {demo.GUME_GB: {
+            "lat": demo.RADIONA_LAT, "lon": demo.RADIONA_LON, "odometar": rv.km_trenutni, "vrijeme": "2026-12-18T10:00:00+00:00"}})
+        b = c.get("/api/gume/blizu", headers=z).json()
+        assert b["stanje"] == "ok" and b["vozila"][0]["gb"] == demo.GUME_GB and b["vozila"][0]["za_zamjenu"] == 1
+        tekst = c.get("/api/gume/blizu", headers=z).text + c.get(f"/api/gume/vozilo/{demo.GUME_GB}", headers=z).text
+        for rijec in ("udaljen", "polozaj", "prag", "km_izvor", "ichelin"):
+            assert rijec not in tekst, rijec
+        assert c.get("/api/gume/postavke", headers=z).status_code == 403
+    finally:
+        app.dependency_overrides.pop(get_db, None)

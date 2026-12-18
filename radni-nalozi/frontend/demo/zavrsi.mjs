@@ -4,7 +4,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { zamijeni, ZABRANJENO_SUMA, ZABRANJENO_INTERNO } from './zamjene.mjs'
+import { zamijeni, ZABRANJENO_SUMA, ZABRANJENO_INTERNO, ZABRANJENO_MARKA } from './zamjene.mjs'
 
 const DEMO = fileURLToPath(new URL('.', import.meta.url))
 const DIST = join(DEMO, '..', 'dist')
@@ -29,6 +29,8 @@ function prodji(dir) {
     if (s) nadeno.push(`${put.slice(DIST.length + 1)} (šumarstvo: „${novo.slice(Math.max(0, s.index - 30), s.index + 30)}")`)
     const i = ZABRANJENO_INTERNO.exec(novo)
     if (i) nadeno.push(`${put.slice(DIST.length + 1)} (interni sustav: „${novo.slice(Math.max(0, i.index - 30), i.index + 30)}")`)
+    const m = ZABRANJENO_MARKA.exec(novo)
+    if (m) nadeno.push(`${put.slice(DIST.length + 1)} (marka guma: „${novo.slice(Math.max(0, m.index - 30), m.index + 30)}")`)
   }
 }
 prodji(DIST)

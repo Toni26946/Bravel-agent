@@ -92,8 +92,11 @@ def demo_ulaz(p: DemoUlazIn, db: Session = Depends(get_db)):
     Na živom portalu (DEMO nije postavljen) ove rute NEMA (404) i ulazi se samo prijavom."""
     if not settings.demo:
         raise HTTPException(status_code=404)
-    from ..demo import prijave
-    ime = next((k["korisnicko_ime"] for k in prijave()["korisnici"] if k["uloga"] == p.uloga), None)
+    from ..demo import VULKANIZER, prijave
+    if p.uloga == "vulkanizer":      # demo ekrana Gume: radnik kojem je dodijeljen modul /gume
+        ime = VULKANIZER
+    else:
+        ime = next((k["korisnicko_ime"] for k in prijave()["korisnici"] if k["uloga"] == p.uloga), None)
     korisnik = db.query(Korisnik).filter(Korisnik.korisnicko_ime == ime).first() if ime else None
     if not korisnik or not korisnik.aktivan:
         raise HTTPException(status_code=404)

@@ -30,6 +30,8 @@ PRIJAVE_DATOTEKA = Path(__file__).resolve().parent / "demo_prijave.json"
 FIRMA = "Demo Servis d.o.o."
 # Izmišljena lokacija radione (industrijska zona istočno od Zagreba) — za kartu i GPS krug.
 RADIONA_LAT, RADIONA_LON = 45.8030, 16.0960
+VULKANIZER = "demo.vulkanizer"   # demo korisnik za ekran Gume (radnik s modulom /gume)
+GUME_GB = "101"                  # kamion koji u demu uvijek stoji pred radionom i ima gumu za zamjenu
 
 # --- Zamjene naziva (isto kao u frontend/vite.config.js → demoBrend) ------------------
 ZAMJENE: list[tuple[str, str]] = [
@@ -94,6 +96,9 @@ ZAMJENE_INTERNO_RE: list[tuple[re.Pattern, object]] = [
     (re.compile(_RUB + r"(?:Mobilisis|MOBILISIS)(om|a|u)?" + _KRAJ), lambda m: "GPS" + ("-" + m[1] if m[1] else "")),
     (re.compile("Apross"), "Erp"), (re.compile("APROSS"), "ERP"),
     (re.compile("Mobilisis"), "Gps"), (re.compile("MOBILISIS"), "GPS"),
+    # 🛞 demo se pokazuje i proizvođačima guma (18.12.2026.) — isto kao u zamjene.mjs
+    (re.compile(_RUB + r"Michelin(ov\w*)?" + _KRAJ), lambda m: "Trakon" + (m[1] or "")),
+    (re.compile(_RUB + "MICHELIN" + _KRAJ), "TRAKON"),
 ]
 
 
@@ -810,6 +815,70 @@ def napuni(db: Session) -> dict:
                                          vrijeme=t, kreirao_id=poslovodja.id))
                 t += timedelta(days=rnd.randint(1, 6))
 
+    # --- Gume (18.12.2026.): izmišljene marke; kamioni u radioni imaju i gume za zamjenu ---
+    from .models import Guma, GumaDogadaj
+    from .routers.gume import ZADANE_SHEME, _osovine, pozicije as _pozicije_guma
+    dodaj(Korisnik(ime="Vulkanizer", korisnicko_ime=VULKANIZER, lozinka_hash=hash_meh, uloga=Uloga.radnik,
+                   prijavljuje_se=False, moduli=["/gume"]))
+    db.flush()
+    id_u_radioni = {n.vozilo_id for n in db.query(Nalog).filter(
+        Nalog.status.in_([StatusNaloga.u_radu, StatusNaloga.ceka_dijelove])).all()}
+    u_radioni = [x for x in kamioni if x[0].id in id_u_radioni]
+    broj_gume = [0]
+
+    def guma(marka, model, dim, status, mm, prot=False, rv=None, poz=None, dana=0, km=None):
+        broj_gume[0] += 1
+        n = broj_gume[0]
+        g = dodaj(Guma(broj=f"{4400 + n // 50} {1000 + (n * 73) % 9000:04d}", dimenzija=dim, marka=marka, model=model,
+                       protektirana=prot, protektirana_puta=1 if prot else 0, dobavljac="Gume Centar d.o.o.",
+                       cijena=298.0 if prot else 412.0, datum_primke=danas - timedelta(days=dana + 5),
+                       status=status, gb=rv.gb if rv else None, pozicija=poz, dubina_mm=mm, kreirao_id=skladistar.id))
+        db.flush()
+        kad = _utc(danas - timedelta(days=dana + 5), 9)
+        dodaj(GumaDogadaj(guma_id=g.id, vrsta="unos", autor="Vulkanizer", dubina_mm=16.0 if not prot else 14.5, kreiran=kad))
+        if rv is not None:
+            dodaj(GumaDogadaj(guma_id=g.id, vrsta="montaza", gb=rv.gb, pozicija=poz, km=km, km_izvor="gps" if km else None,
+                              autor="Vulkanizer", kreiran=_utc(danas - timedelta(days=dana), 10)))
+            if dana > 30:
+                dodaj(GumaDogadaj(guma_id=g.id, vrsta="mjerenje", gb=rv.gb, pozicija=poz, dubina_mm=mm,
+                                  km=(rv.km_trenutni - 1400) if rv.km_trenutni else None,
+                                  km_izvor="gps" if rv.km_trenutni else None, autor="Vulkanizer",
+                                  kreiran=_utc(danas - timedelta(days=rnd.randint(6, 20)), 11)))
+        return g
+
+    for i, (_v, rv) in enumerate(kamioni + prikljucna[:10]):
+        je_prik = rv.kategorija != "kamion"
+        poz_sve = [x for x in _pozicije_guma(_osovine(ZADANE_SHEME.get(rv.vrsta, "S,T")), 0)]
+        dubine = [round(rnd.uniform(6.6, 14.2), 1) for _x in poz_sve]
+        if rv.gb == GUME_GB:
+            dubine[2], dubine[3] = 2.9, 5.4          # kamion pred radionom: jedna za zamjenu, jedna uskoro
+        elif (_v, rv) in u_radioni[:2] or i % 6 == 4:
+            dubine[rnd.randrange(len(dubine))] = round(rnd.uniform(3.4, 5.8), 1)
+        elif i % 11 == 7:
+            dubine[rnd.randrange(len(dubine))] = round(rnd.uniform(1.8, 2.8), 1)
+        dana = rnd.randint(40, 380)
+        km0 = (rv.km_trenutni - rnd.randint(18_000, 110_000)) if rv.km_trenutni else None
+        for j, (poz, mm) in enumerate(zip(poz_sve, dubine)):
+            if je_prik:
+                marka, model, dim = ("Rekord", "R3", "385/65 R22.5")
+            else:
+                marka, model, dim = ("Trakon", "FS1" if j < 2 else "RD2", "315/80 R22.5")
+            guma(marka, model, dim, "vozilo", mm, rv=rv, poz=poz, dana=dana, km=km0)
+    for _i in range(6):
+        guma("Nordgrip", "X-Line", "315/80 R22.5", "skladiste", 16.0, dana=rnd.randint(2, 20))
+    for _i in range(4):
+        guma("Rekord", "R3", "385/65 R22.5", "skladiste", 15.0, dana=rnd.randint(2, 20))
+    for _i in range(3):
+        guma("Rekord", "ReTread", "315/80 R22.5", "skladiste", 14.5, prot=True, dana=rnd.randint(2, 30))
+    for _i in range(2):
+        guma("Trakon", "RD2", "315/80 R22.5", "protektiranje", 3.6, dana=rnd.randint(10, 40))
+    # Kompozicija pred radionom: šlepa prikopčana na kamion GUME_GB; jedna otkopčana u dvorištu.
+    dodaj(DnevnikPrikapcanja(prikolica_gb=prikljucna[0][1].gb, kamion_gb=GUME_GB, vozac=VOZACI[0],
+                             vrsta=VrstaDogadaja.prikaceno, lokacija="Radiona", vrijeme=sada - timedelta(hours=3),
+                             kreirao_id=poslovodja.id))
+    dodaj(DnevnikPrikapcanja(prikolica_gb=prikljucna[1][1].gb, kamion_gb=None, vrsta=VrstaDogadaja.otkaceno,
+                             lokacija="Radiona", vrijeme=sada - timedelta(hours=2), kreirao_id=poslovodja.id))
+
     # --- Evidencija radnog vremena ---
     for m in meh:
         for d in _radni_dani(danas - timedelta(days=60), danas - timedelta(days=1)):
@@ -949,14 +1018,17 @@ def osvjezi_gps() -> None:
         u_radioni = {n.vozilo.gb for n in db.query(Nalog).filter(Nalog.status.in_(
             [StatusNaloga.u_radu, StatusNaloga.ceka_dijelove])).all() if n.vozilo}
         for i, r in enumerate(db.query(RegistarVozila).filter(RegistarVozila.kategorija == "kamion").all()):
-            if r.gb in u_radioni:
+            if r.gb == GUME_GB:      # ekran Gume: ovaj kamion je uvijek najbliži (točno pred radionom)
+                lat, lon, mj, motor, brz = RADIONA_LAT, RADIONA_LON, "Radiona", False, 0
+            elif r.gb in u_radioni:
                 lat, lon, mj, motor, brz = RADIONA_LAT + rnd.uniform(-.0006, .0006), RADIONA_LON + rnd.uniform(-.0008, .0008), "Radiona", False, 0
             else:
                 ime, la, lo = _MJESTA[(i * 7) % len(_MJESTA)]
                 motor = rnd.random() < 0.6
                 lat, lon, mj, brz = la + rnd.uniform(-.05, .05), lo + rnd.uniform(-.05, .05), ime, (rnd.randint(55, 85) if motor else 0)
             poz[r.gb] = {"lat": lat, "lon": lon, "brzina": brz, "vrijeme": sada, "zastarjelo": False,
-                         "smjer": rnd.randint(0, 359), "motor": motor, "registracija": r.registracija, "mjesto": mj}
+                         "smjer": rnd.randint(0, 359), "motor": motor, "registracija": r.registracija, "mjesto": mj,
+                         "odometar": r.km_trenutni}
             if r.vozac:
                 flota._vozaci_kes[r.gb] = (10**12, r.vozac)   # „zadnji vozač" — nikad ne istječe
     flota._zabiljezi(poz, None)

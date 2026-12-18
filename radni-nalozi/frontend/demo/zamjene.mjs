@@ -66,11 +66,16 @@ export const ZAMJENE_INTERNO_RE = [
   [new RegExp(`${RUB}(?:Mobilisis|MOBILISIS)(om|a|u)?${KRAJ}`, 'gu'), (_, n) => 'GPS' + (n ? '-' + n : '')],
   // unutar imena u kodu (camelCase, ključevi prijevoda) — ostaje valjano ime
   [/Apross/g, 'Erp'], [/APROSS/g, 'ERP'], [/Mobilisis/g, 'Gps'], [/MOBILISIS/g, 'GPS'],
+  // 🛞 Demo se pokazuje i proizvođačima guma (18.12.2026.): stvarna marka iz ugovora → izmišljena.
+  // Samo samostalna riječ (tekst za korisnika); imena datoteka i komponenti (MichelinUgovor) ostaju.
+  [new RegExp(`${RUB}Michelin(ov\\p{L}*)?${KRAJ}`, 'gu'), (_, n) => 'Trakon' + (n || '')],
+  [new RegExp(`${RUB}MICHELIN${KRAJ}`, 'gu'), 'TRAKON'],
 ]
 
 // Riječi koje u demo buildu ne smiju ostati (provjera u zavrsi.mjs i backend testu).
 export const ZABRANJENO_SUMA = /trupc|trupac|trupac|drvn[aeiu]|pilan[aeiu]|šum(a|e|u|sk|ar)|loglift|epsilon|jonsered|palfinger|grajfer|grabilic|dizali|štic|crane|timber/i
 export const ZABRANJENO_INTERNO = /Apross|APROSS|Mobilisis|MOBILISIS|fleet2|Zagreb Data|Telegram|Google tablic|Google Sheet/
+export const ZABRANJENO_MARKA = /(?<![\p{L}\p{N}_$])(Michelin|MICHELIN)(?![\p{L}\p{N}_$])/u
 
 export function zamijeni(tekst) {
   let t = tekst
