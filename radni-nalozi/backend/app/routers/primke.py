@@ -836,6 +836,16 @@ def uredi_stavku(primka_id: int, idx: int, podaci: dict = Body(default={}),
             raise HTTPException(status_code=400, detail="Neispravan naručitelj.")
     if "os" in podaci:   # osnovno sredstvo — izdaje se u Aprossu, ne na nalog (Toni 17.12.2026.)
         izmjena["os"] = podaci.get("os") in (True, 1, "1", "true")
+        if not izmjena["os"]:
+            izmjena["os_gb"] = None
+    if "os_gb" in podaci and izmjena.get("os", stavke[idx].get("os")):
+        # GB uz osnovno sredstvo (Toni 18.12.2026.): popis „Za osnovno sredstvo" po GB-u; u Apross ništa samo.
+        from ..izdatnice_auto import poznati_gb
+        v = str(podaci.get("os_gb") or "").strip()
+        gb_n = poznati_gb(db, v) if v else None
+        if v and gb_n is None:
+            raise HTTPException(status_code=400, detail="GB nije u registru vozila.")
+        izmjena["os_gb"] = gb_n
     if "sifra" in podaci:
         v = str(podaci.get("sifra") or "").strip()
         if v and not v.isdigit():

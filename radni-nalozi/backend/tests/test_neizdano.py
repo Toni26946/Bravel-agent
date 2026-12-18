@@ -175,6 +175,34 @@ def test_osnovno_sredstvo_se_ne_broji_ali_ostaje_u_racunu():
     assert stara.stavke[0].get("os") in (None, False)
 
 
+def test_osnovno_sredstvo_po_gb():
+    """Toni 18.12.2026.: osnovno sredstvo dobiva GB i ostaje na popisu „Za osnovno sredstvo" (po GB-u);
+    nepoznat GB se odbija, poništavanje briše i GB, GB bez oznake se ne sprema."""
+    from fastapi import HTTPException
+    db, k = _db()
+    db.add(Vozilo(gb="174"))
+    db.commit()
+    p = _primka(db, k, date(2026, 12, 1), [_st("Set spojke", 1, 368.0, sifra=700), _st("Ulje", 1, 50.0, sifra=701)])
+    P.uredi_stavku(p.id, 0, {"os": True, "os_gb": " 174 "}, _=k, db=db)
+    P.uredi_stavku(p.id, 1, {"os": True}, _=k, db=db)                      # stara oznaka bez GB-a i dalje radi
+    os_r = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["os_redovi"]}
+    assert os_r["Set spojke"]["os_gb"] == "174" and os_r["Ulje"]["os_gb"] is None
+    assert P.neizdano(dani=0, _=k, db=db)["redovi"] == []
+    try:
+        P.uredi_stavku(p.id, 1, {"os_gb": "99999"}, _=k, db=db)
+        raise AssertionError("nepoznat GB mora biti odbijen")
+    except HTTPException as e:
+        assert e.status_code == 400
+    P.uredi_stavku(p.id, 1, {"os_gb": "174"}, _=k, db=db)                  # naknadno „Dodaj GB"
+    assert {x["os_gb"] for x in P.neizdano(dani=0, _=k, db=db)["os_redovi"]} == {"174"}
+    p = P.uredi_stavku(p.id, 0, {"os": False}, _=k, db=db)                 # Poništi → natrag na popis, bez GB-a
+    assert not p.stavke[0].get("os") and p.stavke[0].get("os_gb") is None
+    r = {x["artikl"]: x for x in P.neizdano(dani=0, _=k, db=db)["redovi"]}
+    assert list(r) == ["Set spojke"] and r["Set spojke"]["os_gb"] is None
+    p = P.uredi_stavku(p.id, 0, {"os_gb": "174"}, _=k, db=db)             # GB bez oznake se ne sprema
+    assert p.stavke[0].get("os_gb") is None
+
+
 def test_osnovno_sredstvo_se_ne_nudi_na_nalogu():
     from app import izdatnice_auto as IA
     db, k = _db()

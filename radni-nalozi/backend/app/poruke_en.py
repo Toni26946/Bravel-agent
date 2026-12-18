@@ -149,6 +149,7 @@ EN: dict[str, str] = {
     "Naziv artikla ne smije biti prazan.": "The item name cannot be empty.",
     "Neispravan raspored po vozilima.": "Invalid split by vehicles.",
     "Upiši garažni broj (GB).": "Enter the garage number (GB).",
+    "GB nije u registru vozila.": "GB is not in the vehicle register.",
     "Razduženje ne postoji": "The return record does not exist",
     "Prijedlog ne postoji": "The suggestion does not exist",
     "O ovom prijedlogu je već odlučeno.": "This suggestion has already been decided.",

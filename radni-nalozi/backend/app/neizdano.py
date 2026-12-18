@@ -137,6 +137,7 @@ def neizdani_dijelovi(db, danas: date | None = None, stanje: dict | None | bool 
             "iznos": round(r["ost"] * cij, 2) if cij is not None else None,
             "za_gb": [str(z.get("gb")) for z in za if not z.get("skladiste") and z.get("gb")],
             "skladiste": any(z.get("skladiste") for z in za), "izvor": r["izvor"], "os": r["os"],
+            "os_gb": (str(s.get("os_gb")) if r["os"] and s.get("os_gb") else None),   # GB osnovnog sredstva
         })
     out.sort(key=lambda x: (-x["dani"], x["dobavljac"] or "", x["primka_id"], x["idx"]))
     return {"redovi": out, "apross": stanje is not None}
