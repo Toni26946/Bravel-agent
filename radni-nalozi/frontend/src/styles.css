@@ -944,6 +944,15 @@ tr.os-red td { background: #f1f3f7; }
 .nz-razd input, .nz-razd select, .nz-razd .btn { margin: 0; height: 34px; flex: none; }
 /* „Ušlo, nije izašlo": skupno razduživanje (kućice → GB → Potvrdi sve); traka ostaje pri vrhu dok se lista */
 .nz-skupno { position: sticky; top: 0; z-index: 20; padding: 8px 12px; margin: 0 0 8px; background: #f4f8ff; border: 1px solid #b9cdf2; display: grid; gap: 6px; box-shadow: 0 3px 10px rgba(0,0,0,.10); }
+/* Prijedlog GB-a uz stavku: sivo i isprekidano dok ga osoba ne potvrdi; 💡 jak / ❔ slab + razlog. */
+.nz-sk-polje { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; max-width: 100%; }
+.nz-sk-znak { font-size: 15px; line-height: 1; cursor: help; }
+input.nz-sk-gb.nz-sk-prijedlog { color: #6b7280; font-style: italic; background: #f9fafb; border-style: dashed; }
+input.nz-sk-gb.nz-sk-prijedlog.jak { color: #92400e; background: #fffbeb; border-color: #f59e0b; }
+.nz-sk-makni { border: 0; background: none; color: #6b7280; font-size: 15px; line-height: 1; padding: 4px 6px; cursor: pointer; border-radius: 6px; }
+.nz-sk-makni:hover { background: #fee2e2; color: #b91c1c; }
+.nz-sk-razlog { flex-basis: 100%; font-size: 11.5px; line-height: 1.25; color: #6b7280; white-space: normal; }
+.nz-sk-prijedlozi { font-size: 13px; color: #374151; }
 @media (max-width: 600px) {
   .nz-skupno { padding: 6px 8px; gap: 4px; font-size: 13px; }
   .nz-sk-red { gap: 6px; }

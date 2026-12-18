@@ -386,16 +386,27 @@ def trosak_po_vozilu(od: str | None = Query(default=None), do: str | None = Quer
 
 
 @router.get("/neizdano")
-def neizdano(dani: int = Query(default=0, ge=0, le=3650),
+def neizdano(dani: int = Query(default=0, ge=0, le=3650), prijedlozi: bool = False,
              _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """„Ušlo, nije izašlo" (Toni 09.12.2026.): stavke primki koje još nisu izdane na nalog,
-    starije od `dani` dana (0 = sve). Vidi app/neizdano.py."""
+    starije od `dani` dana (0 = sve). Vidi app/neizdano.py.
+    `prijedlozi=1`: uz stavke primki koje se vode zasebno i još nemaju GB dodaj `prijedlog`
+    (GB + koliko je pouzdan + zašto) — vidi app/prijedlog_gb.py. Ništa se ne sprema."""
     from ..neizdano import neizdani_dijelovi
     rez = neizdani_dijelovi(db, s_os=True)
     svi = [r for r in rez["redovi"] if r["dani"] > dani] if dani else rez["redovi"]
     redovi = [r for r in svi if not r["os"]]
+    if prijedlozi:
+        from ..prijedlog_gb import dopuni
+        zasebni = [r for r in redovi if r.get("izuzeta")]
+        odbijeni = set()
+        for pid in {r["primka_id"] for r in zasebni}:
+            pr = db.get(Primka, pid)
+            odbijeni |= {(pid, i) for i, st in enumerate((pr.stavke if pr else None) or [])
+                         if isinstance(st, dict) and st.get("bez_prijedloga")}
+        dopuni(db, zasebni, odbijeni)
     # Stavke označene kao osnovno sredstvo ne broje se; šalju se zasebno da se oznaka može vratiti.
-    return {"redovi": redovi, "os_redovi": [r for r in svi if r["os"]], "apross": rez["apross"],
+    return {"redovi": redovi, "os_redovi": [r for r in svi if r["os"]], "apross": rez["apross"], "prijedlozi": bool(prijedlozi),
             "stavki": len(redovi), "iznos": round(sum(r["iznos"] or 0 for r in redovi), 2)}
 
 
@@ -967,7 +978,8 @@ def _skupne_stavke(podaci: dict) -> list[dict]:
 @router.post("/gb-skupno")
 def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste), db: Session = Depends(get_db)):
     """Isti GB uz više stavki odjednom (prazan GB briše upis). Samo „za koje vozilo" — ništa se
-    ne razdužuje i ništa ne ide u Apross."""
+    ne razdužuje i ništa ne ide u Apross. `bez_prijedloga` uz prazan GB: osoba je maknula (✕)
+    i programov prijedlog, pa se uz te stavke više ne nudi."""
     from ..izdatnice_auto import poznati_gb
     from .narudzbe import uskladi_s_primkom
     trazene = _skupne_stavke(podaci)
@@ -989,6 +1001,8 @@ def gb_skupno(podaci: dict = Body(default={}), _: Korisnik = Depends(skladiste),
                 kol = stavke[idx].get("kolicina") or 1
                 stavke[idx] = {**stavke[idx], "za_gb": None,
                                "za": ([{"gb": gb_n, "skladiste": False, "kolicina": kol}] if gb_n else [])}
+                if not gb_n and podaci.get("bez_prijedloga") is not None:
+                    stavke[idx]["bez_prijedloga"] = bool(podaci.get("bez_prijedloga"))
                 n += 1
         p.stavke = stavke
         uskladi_s_primkom(db, p)

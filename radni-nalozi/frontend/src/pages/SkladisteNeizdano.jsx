@@ -58,7 +58,8 @@ export default function SkladisteNeizdano() {
   const [osGb, setOsGb] = useState('')               // zadani GB za osnovno sredstvo (radiona)
   // Skupno razduživanje primki koje se vode zasebno (Toni 18.12.2026.): kućice → isti GB uz više
   // stavki → „Potvrdi sve" (sažetak: broj, iznos, po GB-u) → izdatnice bez naloga; „Poništi sve".
-  // Program GB ne pogađa (test na suho: 1 % točnih) — GB upisuje osoba.
+  // Program uz svaku stavku ponudi GB (💡 jak / ❓ slab + razlog); osoba ispravi ili makne (✕).
+  // Test na suho 18.12.2026.: slabi prijedlozi točni u < 1 % — zato su jasno označeni.
   const [ozn, setOzn] = useState(() => new Set())    // označene stavke (ključevi)
   const [skGb, setSkGb] = useState('')
   const [skGreska, setSkGreska] = useState('')
@@ -82,7 +83,7 @@ export default function SkladisteNeizdano() {
       const zadnje = (p?.stavke?.[r.idx]?.razduzenja || []).slice(-1)[0]
       setRazduzeno({ artikl: r.artikl, gb: zadnje?.gb || gb, bez: !!zadnje?.bez_naloga })
       setRazd(null)
-      setData(await api.neizdano(0))
+      setData(await api.neizdano(0, skupno))
     } catch (e) { setGreska(e.message) }
   }
   const postaviOs = async (r, os, gb = null) => {
@@ -196,19 +197,28 @@ export default function SkladisteNeizdano() {
   const skupno = izuzeti.length > 0 && !bezIzuzetih
   const zasebne = skupno ? vidljivi.filter((r) => r.izuzeta) : []
   const oznRedovi = zasebne.filter((r) => ozn.has(kljuc(r)))
-  const sGb = zasebne.filter((r) => (r.za_gb || []).length > 0)
+  // GB uz stavku: što je osoba upisala, inače programov prijedlog (dok ga ne makne).
+  const prijedlog = (r) => ((r.za_gb || []).length === 0 && r.prijedlog?.gb ? r.prijedlog : null)
+  const gbZa = (r) => (r.za_gb || [])[0] || prijedlog(r)?.gb || ''
+  const sGb = zasebne.filter((r) => gbZa(r))
+  const jaki = zasebne.filter((r) => prijedlog(r)?.jak)
+  const slabi = zasebne.filter((r) => prijedlog(r) && !prijedlog(r).jak)
+  const bezSlabih = sGb.filter((r) => !slabi.includes(r))
   const zbroj = (l) => l.reduce((z, r) => z + (r.iznos || 0), 0)
   const poGb = Object.entries(sGb.reduce((m, r) => {
-    const g = r.za_gb[0]; m[g] = m[g] || { n: 0, iznos: 0 }; m[g].n += 1; m[g].iznos += r.iznos || 0; return m
+    const g = gbZa(r); m[g] = m[g] || { n: 0, iznos: 0, slabih: 0 }; m[g].n += 1; m[g].iznos += r.iznos || 0
+    if (slabi.includes(r)) m[g].slabih += 1
+    return m
   }, {})).sort((a, b) => a[0].localeCompare(b[0], 'hr', { numeric: true }))
   const samo = (l) => l.map((r) => ({ primka_id: r.primka_id, idx: r.idx }))
   const prebaci = (r) => setOzn((st) => { const n = new Set(st); if (n.has(kljuc(r))) n.delete(kljuc(r)); else n.add(kljuc(r)); return n })
-  const osvjezi = async () => setData(await api.neizdano(0))
+  const osvjezi = async () => setData(await api.neizdano(0, skupno))
   const upisiGb = async (lista, gb) => {
     setSkGreska('')
     setSkRadi(true)
     try {
-      await api.gbSkupno({ gb, stavke: samo(lista) })
+      // Prazan GB = osoba je maknula i upis i prijedlog (uz te stavke se više ne nudi).
+      await api.gbSkupno({ gb, stavke: samo(lista), ...(gb ? {} : { bez_prijedloga: true }) })
       await osvjezi()
       return true
     } catch (e) { setSkGreska(e.message); return false } finally { setSkRadi(false) }
@@ -219,11 +229,11 @@ export default function SkladisteNeizdano() {
     if (!gb) { setSkGreska(t('Neizdano.osUnesiGb')); return }
     if (await upisiGb(oznRedovi, gb)) { setOzn(new Set()); setSkGb('') }
   }
-  const potvrdiSve = async () => {
+  const potvrdiSve = async (lista = sGb) => {
     setSkGreska('')
     setSkRadi(true)
     try {
-      const rez = await api.razduziSkupno({ stavke: sGb.map((r) => ({ primka_id: r.primka_id, idx: r.idx, gb: r.za_gb[0], kolicina: r.neizdano })) })
+      const rez = await api.razduziSkupno({ stavke: lista.map((r) => ({ primka_id: r.primka_id, idx: r.idx, gb: gbZa(r), kolicina: r.neizdano })) })
       const ok = rez?.razduzeno || []
       setSkRez({ n: ok.length, iznos: ok.reduce((z, x) => z + (x.iznos || 0), 0), vozila: new Set(ok.map((x) => x.gb)).size,
         izdatnice: ok.map((x) => x.izdatnica_id), nije: (rez?.greske || []).length })
@@ -241,13 +251,40 @@ export default function SkladisteNeizdano() {
       await osvjezi()
     } catch (e) { setSkGreska(e.message) } finally { setSkRadi(false) }
   }
-  // Polje GB uz jednu stavku: ispravak pojedinačno (sprema se na Enter ili izlaskom iz polja).
-  const gbPolje = (r) => (
-    <input key={kljuc(r) + '|' + ((r.za_gb || [])[0] || '')} className="nz-sk-gb" defaultValue={(r.za_gb || [])[0] || ''}
-      placeholder="GB" maxLength={20} aria-label={t('Neizdano.skGbStavke')} disabled={skRadi}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur() }}
-      onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (v !== ((r.za_gb || [])[0] || '')) upisiGb([r], v) }} />
-  )
+  // Zašto program predlaže baš taj GB (jedan redak uz polje).
+  const kratkiDatum = (d) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}.` : '')
+  const razlog = (p) => t(`Neizdano.prRazlog_${p.vrsta}`, {
+    gb: p.gb, datum: kratkiDatum(p.datum), nalog: p.nalog || '', posao: (p.posao || '').toLowerCase() })
+  // Prijedlozi se računaju samo kad su zasebne stavke prikazane (ostalima ne trebaju).
+  useEffect(() => {
+    if (skupno && data && data.prijedlozi === false) api.neizdano(0, true).then(setData).catch(() => {})
+  }, [skupno, data])
+  // Polje GB uz jednu stavku: upisano ili prijedlog (💡 jak / ❓ slab, sivo). Ispravak se sprema
+  // na Enter ili izlaskom iz polja; Enter na prijedlogu ga potvrđuje; ✕ miče GB i prijedlog.
+  const gbPolje = (r) => {
+    const upisan = (r.za_gb || [])[0] || ''
+    const p = prijedlog(r)
+    const pocetno = upisan || p?.gb || ''
+    return (
+      <span className="nz-sk-polje">
+        {p && <span className="nz-sk-znak" title={t(p.jak ? 'Neizdano.prJak' : 'Neizdano.prSlab')} aria-label={t(p.jak ? 'Neizdano.prJak' : 'Neizdano.prSlab')}>{p.jak ? '💡' : '❓'}</span>}
+        <input key={kljuc(r) + '|' + pocetno + (p ? '|p' : '')} className={'nz-sk-gb' + (p ? ' nz-sk-prijedlog' + (p.jak ? ' jak' : '') : '')} defaultValue={pocetno}
+          placeholder="GB" maxLength={20} aria-label={t('Neizdano.skGbStavke')} disabled={skRadi}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            const v = e.target.value.trim().toUpperCase()
+            if (p && v && v === pocetno) upisiGb([r], v)   // potvrda prijedloga
+            else e.target.blur()
+          }}
+          onBlur={(e) => { const v = e.target.value.trim().toUpperCase(); if (v !== pocetno) upisiGb([r], v) }} />
+        {pocetno && (
+          <button type="button" className="nz-sk-makni" disabled={skRadi} onClick={() => upisiGb([r], '')}
+            title={t('Neizdano.prMakni')} aria-label={t('Neizdano.prMakni')}>✕</button>
+        )}
+        {p && <span className="nz-sk-razlog">{razlog(p)}</span>}
+      </span>
+    )
+  }
   const kucica = (r) => (
     <input type="checkbox" className="nz-sk-kucica" checked={ozn.has(kljuc(r))} onChange={() => prebaci(r)} aria-label={t('Neizdano.skOznaciRed')} />
   )
@@ -391,6 +428,16 @@ export default function SkladisteNeizdano() {
               ✅ {t('Neizdano.skPotvrdi', { n: sGb.length })}
             </button>
           </div>
+          {(jaki.length > 0 || slabi.length > 0) && (
+            <div className="nz-sk-red nz-sk-prijedlozi">
+              <span style={{ flex: '1 1 110px', minWidth: 0 }}>{t(mob ? 'Neizdano.prBrojKratko' : 'Neizdano.prBroj', { j: jaki.length, s: slabi.length })}</span>
+              {slabi.length > 0 && (
+                <button className="btn sekund mali nz-sk-makni-slabe" disabled={skRadi} onClick={() => upisiGb(slabi, '')}>
+                  ✕ {t(mob ? 'Neizdano.prMakniSlabeKratko' : 'Neizdano.prMakniSlabe', { n: slabi.length })}
+                </button>
+              )}
+            </div>
+          )}
           {skGreska && <div className="nz-sk-greska" style={{ color: '#b91c1c', fontWeight: 600 }}>{skGreska}</div>}
         </div>
       )}
@@ -461,7 +508,7 @@ export default function SkladisteNeizdano() {
                       <span className="meta"> · {hrDatum(r.datum)}{r.apross_primka ? ` · Apross #${r.apross_primka}` : ''}</span>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>{r.upisao || '—'}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    <td style={skupno && r.izuzeta ? { minWidth: 150, maxWidth: 230 } : { whiteSpace: 'nowrap' }}>
                       {skupno && r.izuzeta ? gbPolje(r)
                         : ([...(r.za_gb || []).map((g) => `GB ${g}`), r.skladiste ? t('Neizdano.skladiste') : ''].filter(Boolean).join(', ') || '—')}
                     </td>
@@ -484,15 +531,26 @@ export default function SkladisteNeizdano() {
               <table className="skl-tablica" style={{ width: '100%' }}>
                 <tbody>
                   {poGb.map(([g, x]) => (
-                    <tr key={g}><td><b>GB {g}</b></td><td className="num">{t('Neizdano.skSazStavki', { n: x.n })}</td><td className="num">{eur(x.iznos)}</td></tr>
+                    <tr key={g}><td><b>GB {g}</b></td><td className="num">{t('Neizdano.skSazStavki', { n: x.n })}{x.slabih > 0 ? <span className="meta"> · ❓ {x.slabih}</span> : ''}</td><td className="num">{eur(x.iznos)}</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            {(jaki.length > 0 || slabi.length > 0) && (
+              <p className="nz-sk-saz-prijedlozi" style={{ margin: '8px 0 0' }}>
+                {t('Neizdano.prSazBroj', { u: sGb.length - jaki.length - slabi.length, j: jaki.length, s: slabi.length })}
+                {slabi.length > 0 && <b style={{ color: '#b45309' }}> {t('Neizdano.prSazUpozorenje')}</b>}
+              </p>
+            )}
             <p className="meta" style={{ margin: '8px 0' }}>{t('Neizdano.skSazOpis')}</p>
             {zasebne.length > sGb.length && <p className="meta" style={{ margin: '0 0 8px' }}>{t('Neizdano.skSazBez', { n: zasebne.length - sGb.length })}</p>}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn" style={{ flex: '1 1 160px' }} disabled={skRadi} onClick={potvrdiSve}>✅ {t('Neizdano.skRazduzi')}</button>
+              <button className="btn" style={{ flex: '1 1 160px' }} disabled={skRadi} onClick={() => potvrdiSve(sGb)}>✅ {t('Neizdano.skRazduzi')} ({sGb.length})</button>
+              {slabi.length > 0 && bezSlabih.length > 0 && (
+                <button className="btn sekund nz-sk-bez-slabih" style={{ flex: '1 1 160px' }} disabled={skRadi} onClick={() => potvrdiSve(bezSlabih)}>
+                  {t('Neizdano.prBezSlabih', { n: bezSlabih.length })}
+                </button>
+              )}
               <button className="btn sekund" style={{ flex: '1 1 120px' }} disabled={skRadi} onClick={() => setSkSazetak(false)}>{t('Neizdano.odustani')}</button>
             </div>
           </div>
