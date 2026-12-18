@@ -139,6 +139,7 @@ _STUPCI = [
     ("korisnici", "jezik", "VARCHAR(5)"),
     # Kartica „Tko što radi" — kad je korisnik zadnji put otvorio aplikaciju (08.12.2026.)
     ("korisnici", "zadnje_viden", "TIMESTAMP"),
+    ("korisnici", "google_email", "VARCHAR(200)"),   # prijava preko Googlea (18.12.2026.)
 ]
 
 

@@ -23,6 +23,9 @@ primary_region = "ams"
   # Dnevni podsjetnik za inventuru skladišta — Akshayu radnim danom 08:30 (Toni 09.12.2026.).
   # Sam se gasi kad su svi regali prebrojani. "0" = ugašeno.
   INVENTURA_PODSJETNIK_ON = "1"
+  # Prijava preko Googlea (Toni 18.12.2026.): client ID klijenta „Bravel portali" (isti kao Flota OS) —
+  # javan podatak, NIJE tajna. Tajna (client secret) se ne koristi.
+  GOOGLE_CLIENT_ID = "973447770259-nrgfurcj3lfc2tcr6547eo13s2ttdp6v.apps.googleusercontent.com"
 
 [http_service]
   internal_port = 8080

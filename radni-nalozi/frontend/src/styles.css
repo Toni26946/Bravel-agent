@@ -664,6 +664,16 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .login-logo-img { width: 220px; max-width: 72%; height: auto; display: block; margin: 0 auto; }
 .login-logo h1 { font-size: 22px; margin: 14px 0 2px; }
 .login-logo p { color: var(--sivo); margin: 0; font-size: 14px; }
+/* Prijava preko Googlea (18.12.2026.): naš gumb je slika, preko njega leži proziran Googleov koji prima klik. */
+.login-google { position: relative; height: 48px; overflow: hidden; border-radius: 10px; }
+.login-google-btn { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; border: 1px solid #747775; border-radius: 10px; font-size: 16px; font-weight: 600; }
+.login-google-pravi { position: absolute; top: 0; left: 0; transform-origin: 0 0; opacity: 0.01; }
+.login-google:hover .login-google-btn { background: #f6f8fb; }
+.login-google:focus-within { outline: 3px solid rgba(13,71,161,.35); outline-offset: 2px; }
+.login-google-hint { color: var(--sivo); font-size: 13px; text-align: center; margin: 8px 0 0; }
+.login-google-blok .greska { margin: 10px 0 0; }
+.login-ili { display: flex; align-items: center; gap: 10px; color: var(--sivo); font-size: 13px; margin: 18px 0 4px; }
+.login-ili::before, .login-ili::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .45; }
 
 /* ====== Desktop / veliki ekrani ====== */
 @media (min-width: 860px) {

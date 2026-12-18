@@ -360,7 +360,12 @@ function Korisnici() {
   const [lozinke, setLozinke] = useState({})
   const ucitajLozinke = () => { if (vlasnik) api.lozinkeKorisnika().then(setLozinke).catch((e) => setGreska(e.message)) }
 
-  const ucitaj = () => { api.korisnici().then(setLista).catch((e) => setGreska(e.message)); if (prikaziLozinke) ucitajLozinke() }
+  // ✉️ Gmail adrese za prijavu preko Googlea (18.12.2026.) — čita i upisuje ih samo voditelj;
+  // dok prijava preko Googlea nije uključena (ili nisi voditelj) polja nema.
+  const [google, setGoogle] = useState(null)
+  const ucitajGoogle = () => { if (ja?.uloga === 'voditelj') api.googleAdrese().then(setGoogle).catch(() => setGoogle(null)) }
+
+  const ucitaj = () => { api.korisnici().then(setLista).catch((e) => setGreska(e.message)); if (prikaziLozinke) ucitajLozinke(); ucitajGoogle() }
   useEffect(() => { ucitaj() }, [])
   useEffect(() => { if (prikaziLozinke) ucitajLozinke() }, [prikaziLozinke])
 
@@ -501,13 +506,14 @@ function Korisnici() {
           prebaciNarucitelja={prebaciNarucitelja} prebaciRadiNaNalozima={prebaciRadiNaNalozima} urediFunkciju={urediFunkciju} setGreska={setGreska}
           imenik={izImenika[kljucImena(k.ime)]}
           lozinka={vlasnik && prikaziLozinke ? (lozinke[String(k.id)] ?? null) : undefined}
-          naLozinkuPostavljenu={ucitajLozinke} />
+          naLozinkuPostavljenu={ucitajLozinke}
+          gmail={google?.ukljuceno ? (google.adrese?.[String(k.id)] || '') : undefined} naGmail={ucitajGoogle} />
       ))}
     </>
   )
 }
 
-function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijavu, prebaciNarucitelja, prebaciRadiNaNalozima, urediFunkciju, setGreska, imenik, lozinka, naLozinkuPostavljenu }) {
+function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijavu, prebaciNarucitelja, prebaciRadiNaNalozima, urediFunkciju, setGreska, imenik, lozinka, naLozinkuPostavljenu, gmail, naGmail }) {
   const { t } = useT()
   const [otvoren, setOtvoren] = useState(false)
   return (
@@ -565,6 +571,7 @@ function KorisnikKartica({ k, ULOGE, prebaciAktivan, prebaciUlogu, prebaciPrijav
           </div>
           <ModuliEditor k={k} naGresku={setGreska} />
           <ResetLozinke korisnikId={k.id} naGresku={setGreska} naPostavljeno={naLozinkuPostavljenu} />
+          {gmail !== undefined && <GmailAdresa korisnikId={k.id} adresa={gmail} naGresku={setGreska} naSpremljeno={naGmail} />}
         </div>
       )}
     </div>
@@ -608,6 +615,47 @@ function ModuliEditor({ k, naGresku }) {
           <button className="btn mali" onClick={spremi} disabled={radi}>{ok ? t('mod.spremljeno') : t('mod.spremi')}</button>
         </div>
       )}
+    </div>
+  )
+}
+
+// ✉️ Gmail adresa s kojom korisnik ulazi gumbom „Prijavi se s Googleom” (stara prijava ostaje).
+function GmailAdresa({ korisnikId, adresa, naGresku, naSpremljeno }) {
+  const { t } = useT()
+  const [otvori, setOtvori] = useState(false)
+  const [nova, setNova] = useState(adresa || '')
+  const [radi, setRadi] = useState(false)
+  const [poruka, setPoruka] = useState('')
+  const spremi = async (vrijednost) => {
+    setRadi(true); naGresku('')
+    try {
+      await api.azurirajKorisnika(korisnikId, { google_email: vrijednost })
+      setPoruka(t(vrijednost ? 'Sifrarnik.gmailSpremljeno' : 'Sifrarnik.gmailMaknuto'))
+      setOtvori(false)
+      naSpremljeno?.()
+    } catch (e) { naGresku(e.message) } finally { setRadi(false) }
+  }
+  if (!otvori) {
+    return (
+      <div className="kk-gmail" style={{ marginTop: 8 }}>
+        {adresa && <p className="meta" style={{ margin: '0 0 6px', overflowWrap: 'anywhere' }}>{t('Sifrarnik.gmail')} <b>{adresa}</b></p>}
+        {poruka && <p className="meta" style={{ color: 'var(--zelena)', margin: '0 0 6px' }}>{poruka}</p>}
+        <button className="btn sekund mali" onClick={() => { setNova(adresa || ''); setPoruka(''); setOtvori(true) }}>
+          {t(adresa ? 'Sifrarnik.gmailPromijeni' : 'Sifrarnik.gmailDodaj')}
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className="kk-gmail" style={{ marginTop: 8 }}>
+      <input type="email" inputMode="email" autoCapitalize="none" autoComplete="off" placeholder="ime.prezime@gmail.com"
+        value={nova} onChange={(e) => setNova(e.target.value)} aria-label={t('Sifrarnik.gmail')} autoFocus />
+      <p className="meta" style={{ margin: '4px 0 0' }}>{t('Sifrarnik.gmailHint')}</p>
+      <div className="btn-red">
+        <button className="btn mali" onClick={() => spremi(nova.trim())} disabled={radi || !nova.trim()}>{t('common.spremi')}</button>
+        {adresa && <button className="btn sekund mali" onClick={() => spremi('')} disabled={radi}>{t('Sifrarnik.gmailMakni')}</button>}
+        <button className="btn sekund mali" onClick={() => setOtvori(false)}>{t('common.odustani')}</button>
+      </div>
     </div>
   )
 }

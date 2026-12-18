@@ -212,9 +212,35 @@ def azuriraj(
     if podaci.lozinka:
         k.lozinka_hash = hash_lozinka(podaci.lozinka)
         zapamti(k, podaci.lozinka)
+    if podaci.google_email is not None:
+        # Gmail adresa za prijavu preko Googlea (18.12.2026.): "" = makni; jedna adresa = jedan račun.
+        from sqlalchemy import func
+
+        from ..google_prijava import uredi_adresu
+        if not podaci.google_email.strip():
+            k.google_email = None
+        else:
+            adresa = uredi_adresu(podaci.google_email)
+            if not adresa:
+                raise HTTPException(status_code=400, detail="Upiši Gmail adresu (npr. ime.prezime@gmail.com).")
+            drugi = (db.query(Korisnik).filter(func.lower(Korisnik.google_email) == adresa, Korisnik.id != k.id)
+                     .first())
+            if drugi:
+                raise HTTPException(status_code=409, detail="Ta Gmail adresa je već upisana kod drugog korisnika.")
+            k.google_email = adresa
     db.commit()
     db.refresh(k)
     return k
+
+
+@router.get("/google")
+def google_adrese(_: Korisnik = Depends(samo_voditelj), db: Session = Depends(get_db)):
+    """Gmail adrese za prijavu preko Googlea — SAMO voditelj. {id: adresa}; bez adrese = nema ga.
+    `ukljuceno`: je li prijava preko Googlea postavljena (inače se polje u Šifrarniku ne prikazuje)."""
+    from .. import google_prijava
+    return {"ukljuceno": google_prijava.ukljuceno(),
+            "adrese": {str(k.id): k.google_email
+                       for k in db.query(Korisnik).filter(Korisnik.google_email.isnot(None)).all()}}
 
 
 @router.get("/lozinke")
