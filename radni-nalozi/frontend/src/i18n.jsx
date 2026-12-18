@@ -272,7 +272,7 @@ const HR = {
   'skl.spremljeno': 'Primka spremljena ✅', 'skl.prazno': 'Primka je prazna — dodaj barem dobavljača, broj otpremnice ili stavku.',
   'skl.nema': 'Još nema primki.', 'skl.bezDobavljaca': '(bez dobavljača)',
   'skl.stavkiBr': '{n} stavki', 'skl.obrisi': 'Obriši', 'skl.potvrdiBrisanje': 'Obrisati ovu primku?',
-  'demo.prikaziKao': 'Prikaži kao', 'demo.mehanicar': 'Mehaničar',
+  'demo.prikaziKao': 'Prikaži kao', 'demo.mehanicar': 'Mehaničar', 'demo.vulkanizer': 'Vulkanizer',
   'uloga.vozac': 'Vozač', 'uloga.voditelj': 'Voditelj', 'uloga.poslovodja': 'Poslovođa', 'uloga.radnik': 'Radnik', 'uloga.skladistar': 'Skladištar',
   // statusi naloga
   'status.otvoren': 'Otvoren', 'status.u_radu': 'U radu', 'status.ceka_dijelove': 'Čeka dijelove',
@@ -716,7 +716,7 @@ const EN = {
   'skl.spremljeno': 'Receipt saved ✅', 'skl.prazno': 'Receipt is empty — add at least a supplier, delivery note number or item.',
   'skl.nema': 'No receipts yet.', 'skl.bezDobavljaca': '(no supplier)',
   'skl.stavkiBr': '{n} items', 'skl.obrisi': 'Delete', 'skl.potvrdiBrisanje': 'Delete this receipt?',
-  'demo.prikaziKao': 'View as', 'demo.mehanicar': 'Mechanic',
+  'demo.prikaziKao': 'View as', 'demo.mehanicar': 'Mechanic', 'demo.vulkanizer': 'Tyre fitter',
   'uloga.vozac': 'Driver', 'uloga.voditelj': 'Manager', 'uloga.poslovodja': 'Foreman', 'uloga.radnik': 'Mechanic', 'uloga.skladistar': 'Warehouse',
   'status.otvoren': 'Open', 'status.u_radu': 'In progress', 'status.ceka_dijelove': 'Waiting for parts',
   'status.gotov': 'Done', 'status.zatvoren': 'Closed',

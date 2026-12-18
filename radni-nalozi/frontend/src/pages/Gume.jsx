@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Layout from '../Layout'
 import { api } from '../api'
 import { Spinner } from '../ui'
 import { useT } from '../i18n'
 import { hrDatum } from '../pregledi'
+import { useAuth } from '../auth'
 import MichelinOznaka from '../MichelinOznaka'
+import GumeUzVozilo, { GumePostavke } from './GumeUzVozilo'
 
 // 🛞 EVIDENCIJA GUMA (Toni 08.12.2026., traži tata — stiglo puno guma). Florijan zaprima i
 // montira gume: svaka guma = jedan zapis (broj s bočnice). Brzi unos s mobitela: slike
@@ -75,24 +77,48 @@ function Status({ g }) {
   )
 }
 
+// Novi način (ekran „uz vozilo”) zasad dobiva samo voditelj — odlučuje poslužitelj (/gume/nacin);
+// ostalima Gume rade kao prije. U novom načinu voditelj i poslovođa vide sva vozila, a djelatnik
+// montira i skida samo kroz karticu Vozila (na vozilima oko sebe).
+const Nacin = createContext(false)
+function useSveRadnje() {
+  const novo = useContext(Nacin)
+  const { korisnik } = useAuth()
+  return !novo || ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
+}
+
 export default function Gume() {
   const { t } = useT()
+  const { korisnik } = useAuth()
   const [sp, setSp] = useSearchParams()
-  const [pogled, setPogled] = useState(sp.get('gb') ? 'vozilo' : 'popis')
-  const prebaci = (p) => { setPogled(p); if (p !== 'vozilo') setSp({}, { replace: true }) }
+  const [novo, setNovo] = useState(null)
+  const [pogled, setPogled] = useState('')
+  useEffect(() => {
+    api.gumeNacin().then((x) => x.novo).catch(() => false).then((n) => {
+      setNovo(n); setPogled(n ? 'vozila' : sp.get('gb') ? 'vozilo' : 'popis')
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const prebaci = (p) => { setPogled(p); if (p !== 'vozila' && p !== 'vozilo') setSp({}, { replace: true }) }
+  if (novo === null) return <Layout naslov={t('Gume.naslov')}><Spinner /></Layout>
+  const tabovi = novo ? ['vozila', 'popis', 'unos', ...(korisnik?.uloga === 'voditelj' ? ['postavke'] : [])]
+    : ['popis', 'unos', 'vozilo']
   return (
-    <Layout naslov={t('Gume.naslov')}>
-      <div className="gm-tabovi">
-        {['popis', 'unos', 'vozilo'].map((p) => (
-          <button key={p} className={'btn mali' + (pogled === p ? '' : ' sekund')} onClick={() => prebaci(p)}>
-            {t('Gume.tab.' + p)}
-          </button>
-        ))}
-      </div>
-      {pogled === 'popis' && <Popis />}
-      {pogled === 'unos' && <Unos gotovo={() => prebaci('popis')} />}
-      {pogled === 'vozilo' && <Vozilo pocetniGb={sp.get('gb') || ''} />}
-    </Layout>
+    <Nacin.Provider value={novo}>
+      <Layout naslov={t('Gume.naslov')} siroko={pogled === 'vozila'}>
+        <div className="gm-tabovi">
+          {tabovi.map((p) => (
+            <button key={p} className={'btn mali' + (pogled === p ? '' : ' sekund')} onClick={() => prebaci(p)}>
+              {t('Gume.tab.' + p)}
+            </button>
+          ))}
+        </div>
+        {pogled === 'vozila' && <GumeUzVozilo pocetniGb={sp.get('gb') || ''} />}
+        {pogled === 'popis' && <Popis />}
+        {pogled === 'unos' && <Unos gotovo={() => prebaci('popis')} />}
+        {pogled === 'vozilo' && <Vozilo pocetniGb={sp.get('gb') || ''} />}
+        {pogled === 'postavke' && <GumePostavke />}
+      </Layout>
+    </Nacin.Provider>
   )
 }
 
@@ -149,6 +175,7 @@ function Popis() {
 // ── Detalj gume: povijest + radnje ─────────────────────────────────────────
 function Detalj({ id, promjena, zatvori }) {
   const { t } = useT()
+  const puni = useSveRadnje()
   const [g, setG] = useState(null)
   const [radnja, setRadnja] = useState('')
   const [f, setF] = useState({ gb: '', pozicija: '', kamo: 'skladiste', razlog: '', dubina: '', km: '' })
@@ -181,10 +208,10 @@ function Detalj({ id, promjena, zatvori }) {
       </div>
       {g.foto && <a href={g.foto} target="_blank" rel="noreferrer"><img src={g.foto} alt="" className="gm-foto" /></a>}
       <div className="btn-red" style={{ flexWrap: 'wrap' }}>
-        {g.status !== 'otpis' && <button className="btn mali" onClick={() => setRadnja(radnja === 'montiraj' ? '' : 'montiraj')}>{t('Gume.montiraj')}</button>}
-        <button className="btn mali sekund" onClick={() => setRadnja(radnja === 'skini' ? '' : 'skini')}>
-          {g.status === 'vozilo' ? t('Gume.skini') : t('Gume.premjesti')}</button>
-        <button className="btn mali sekund" onClick={() => setRadnja(radnja === 'mjeri' ? '' : 'mjeri')}>{t('Gume.mjerenje')}</button>
+        {puni && g.status !== 'otpis' && <button className="btn mali" onClick={() => setRadnja(radnja === 'montiraj' ? '' : 'montiraj')}>{t('Gume.montiraj')}</button>}
+        {(puni || g.status !== 'vozilo') && <button className="btn mali sekund" onClick={() => setRadnja(radnja === 'skini' ? '' : 'skini')}>
+          {g.status === 'vozilo' ? t('Gume.skini') : t('Gume.premjesti')}</button>}
+        {(puni || g.status !== 'vozilo') && <button className="btn mali sekund" onClick={() => setRadnja(radnja === 'mjeri' ? '' : 'mjeri')}>{t('Gume.mjerenje')}</button>}
         <button className="btn mali sekund" disabled={radi} onClick={() => {
           if (!window.confirm(t('Gume.obrisiPotvrda', { b: g.broj }))) return
           setRadi(true)
@@ -193,6 +220,7 @@ function Detalj({ id, promjena, zatvori }) {
         }}>{t('Gume.obrisi')}</button>
       </div>
 
+      {!puni && <div className="pv-meta">{t('Gume.radnjeNaVozilu')}</div>}
       {radnja === 'montiraj' && (
         <div className="gm-obrazac">
           <label>{t('Gume.gb')}<input value={f.gb} inputMode="numeric" onChange={(e) => nadjiVozilo(e.target.value)} /></label>
@@ -248,6 +276,7 @@ function Detalj({ id, promjena, zatvori }) {
 // ── Unos (slike bočnica → AI, ili ručno; više guma odjednom) ───────────────
 function Unos({ gotovo }) {
   const { t } = useT()
+  const puni = useSveRadnje()
   const [redci, setRedci] = useState([])
   const [zaj, setZaj] = useState({ dobavljac: '', datum_primke: '', cijena: '', primka_id: '', protektirana: false })
   const [primke, setPrimke] = useState([])
@@ -299,7 +328,7 @@ function Unos({ gotovo }) {
 
   return (
     <>
-      <p className="meta" style={{ marginTop: 0 }}>{t('Gume.unosOpis')}</p>
+      <p className="meta" style={{ marginTop: 0 }}>{t(puni ? 'Gume.unosOpis' : 'Gume.unosOpisKratko')}</p>
       {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
       {poruka && <div className="meta" style={{ color: '#1f8a5b', marginBottom: 8 }}>✓ {poruka}
         {' '}<button className="btn mali sekund" onClick={gotovo}>{t('Gume.naPopis')}</button></div>}
@@ -348,7 +377,7 @@ function Unos({ gotovo }) {
               <label>DOT<input value={r.dot} onChange={(e) => promijeni(i, 'dot', e.target.value)} /></label>
               <label>{t('Gume.cijenaOva')}<input value={r.cijena} inputMode="decimal" placeholder={zaj.cijena} onChange={(e) => promijeni(i, 'cijena', e.target.value)} /></label>
               <label className="pv-samo"><input type="checkbox" checked={!!r.protektirana} onChange={(e) => promijeni(i, 'protektirana', e.target.checked)} />{t('Gume.protektirana')}</label>
-              <label>{t('Gume.odmahNaVozilo')}<input value={r.gb} inputMode="numeric" placeholder={t('Gume.gb')} onChange={(e) => vozilo(i, e.target.value)} /></label>
+              {puni && <label>{t('Gume.odmahNaVozilo')}<input value={r.gb} inputMode="numeric" placeholder={t('Gume.gb')} onChange={(e) => vozilo(i, e.target.value)} /></label>}
             </div>
             {sh?.postoji && <ShemaGuma shema={sh} gume={sh.gume} odabrana={r.pozicija} malo
               onKlik={(p) => promijeni(i, 'pozicija', r.pozicija === p ? '' : p)} />}

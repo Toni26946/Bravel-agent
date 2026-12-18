@@ -275,6 +275,13 @@ EN: dict[str, str] = {
     "Upiši razlog otpisa.": "Enter the reason for scrapping.",
     "Dubina šare mora biti između 0 i 40 mm.": "Tread depth must be between 0 and 40 mm.",
     "Dodaj sliku bočnice gume.": "Add a photo of the tyre sidewall.",
+    # Gume uz vozilo (18.12.2026.)
+    "Ovo vozilo trenutačno nije na tvom popisu. Javi poslovođi.": "This vehicle is not on your list right now. Tell the foreman.",
+    "Uključi lokaciju na mobitelu pa pokušaj ponovno.": "Turn on location on your phone and try again.",
+    "Ta guma više nije u skladištu.": "That tyre is no longer in store.",
+    "Nema se što poništiti.": "There is nothing to undo.",
+    "Poništiti možeš samo svoj upis.": "You can only undo your own entry.",
+    "Poništavanje više nije moguće — ispravi ručno.": "Undo is no longer possible — correct it by hand.",
     # Tok dijelova (15.12.2026.)
     "Dio je skuplji od 50 € — dodaj sliku dijela.": "The part costs more than €50 — add a photo of the part.",
     "Cijena dijela nije poznata — dodaj sliku dijela.": "The part price is not known — add a photo of the part.",

@@ -1522,6 +1522,13 @@ class GumaDogadaj(Base):
     napomena: Mapped[str | None] = mapped_column(String(300), nullable=True)
     autor: Mapped[str | None] = mapped_column(String(120), nullable=True)
     kreiran: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # 18.12.2026. (upis uz vozilo): otkud km (gps | registar | rucno), je li upis prošao bez
+    # provjere blizine (voditelj/poslovođa iznimno), te skupina događaja jedne radnje + stanje
+    # gume PRIJE nje (JSON kao Text) — za „Poništi" odmah nakon spremanja.
+    km_izvor: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    bez_provjere: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    radnja: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    prije: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class GumeShema(Base):

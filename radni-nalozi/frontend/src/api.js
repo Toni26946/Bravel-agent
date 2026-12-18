@@ -27,8 +27,8 @@ function upitEvArt(f = {}) {
   return s ? `?${s}` : ''
 }
 
-async function zahtjev(putanja, { method = 'GET', body, form } = {}) {
-  const headers = {}
+async function zahtjev(putanja, { method = 'GET', body, form, zaglavlja } = {}) {
+  const headers = { ...(zaglavlja || {}) }
   const token = getToken()
   if (token) headers['Authorization'] = `Bearer ${token}`
   headers['X-Jezik'] = jezikAplikacije()   // poruke o greškama na jeziku korisnika (07.12.2026.)
@@ -68,6 +68,9 @@ async function zahtjev(putanja, { method = 'GET', body, form } = {}) {
   if (res.status === 204) return null
   return res.json()
 }
+
+// Položaj mobitela {lat, lon, tocnost} → zaglavlje X-Polozaj (prazno kad položaja nema)
+const polZag = (p) => (p && p.lat != null ? { 'X-Polozaj': `${p.lat},${p.lon},${Math.round(p.tocnost || 0)}` } : {})
 
 export const api = {
   login: async (korisnicko_ime, lozinka) => {
@@ -216,6 +219,15 @@ export const api = {
   gumaFoto: (file) => { const fd = new FormData(); fd.append('slika', file); return zahtjev('/gume/foto', { method: 'POST', form: fd }) },
   procitajGume: (fotke) => zahtjev('/gume/procitaj', { method: 'POST', body: { fotke } }),
   gumePrimke: (q) => zahtjev('/gume/primke' + (q ? '?q=' + encodeURIComponent(q) : '')),
+  // 🛞 Gume uz vozilo (18.12.2026.): položaj mobitela ide u zaglavlju (GET) ili u tijelu, nikad u adresi
+  gumeNacin: () => zahtjev('/gume/nacin'),
+  gumeBlizu: (pol) => zahtjev('/gume/blizu', { zaglavlja: polZag(pol) }),
+  gumeSvaVozila: (q) => zahtjev('/gume/vozila' + (q ? '?q=' + encodeURIComponent(q) : '')),
+  gumeVoziloUz: (gb, pol) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}`, { zaglavlja: polZag(pol) }),
+  zamijeniGumu: (gb, b) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}/zamijeni`, { method: 'POST', body: b }),
+  ponistiGume: (radnja) => zahtjev(`/gume/radnja/${encodeURIComponent(radnja)}/ponisti`, { method: 'POST' }),
+  gumePostavke: () => zahtjev('/gume/postavke'),
+  spremiGumePostavke: (b) => zahtjev('/gume/postavke/spremi', { method: 'PUT', body: b }),
   parkinzi: () => zahtjev('/vozila/parkinzi'),
   dodajParking: (naziv) => zahtjev('/vozila/parkinzi', { method: 'POST', body: { naziv } }),
   obrisiParking: (id) => zahtjev(`/vozila/parkinzi/${id}`, { method: 'DELETE' }),

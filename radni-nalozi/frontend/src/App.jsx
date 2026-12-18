@@ -62,6 +62,7 @@ function pocetna(korisnik) {
   if (jeSamoEvidencija(korisnik)) return '/evidencija'
   // Samostalni rad (npr. vulkanizer): njegov ekran je „Moj rad".
   if (uloga === 'radnik' && Array.isArray(korisnik?.moduli) && korisnik.moduli.includes('/samostalno')) return '/samostalno'
+  if (DEMO && korisnik?.korisnicko_ime === 'demo.vulkanizer') return '/gume'   // demo ekrana Gume
   if (uloga === 'vozac') return '/prijave'
   // Skladištar: njegov ekran su primke otpremnica (Skladište → Primke).
   if (uloga === 'skladistar') return '/skladiste/primke'
