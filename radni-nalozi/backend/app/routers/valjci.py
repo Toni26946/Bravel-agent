@@ -150,8 +150,38 @@ def _kn(n: int) -> str:
     return f"{n / 1000:.1f}".replace(".", ",")
 
 
+_VRSTE_KOCNICA = (("radna", "Radna"), ("parkirna", "Ručna"))
+
+
+def _otvoreni_zadaci(n: Nalog, br: int, naziv: str) -> list[Zadatak]:
+    """Nezavršeni zadaci s valjaka za tu osovinu i vrstu kočnice (radna/ručna) na nalogu."""
+    kat = f"KOČNICE {br}. OSOVINA"
+    pocetak = f"{naziv} kočnica:"
+    return [z for o in n.operacije if (o.kategorija or "").upper() == kat
+            for z in o.zadaci if not z.gotovo and (z.opis or "").startswith(pocetak)]
+
+
+def _zatvori_testom(z: Zadatak, dan: str) -> None:
+    """Novo mjerenje je dobro → zadatak je gotov (zatvorio ga test, ne osoba)."""
+    from .nalozi import _zaustavi_mjerac
+    _zaustavi_mjerac(z)
+    z.gotovo = True
+    z.zavrseno = _sad()
+    z.zavrsio_id = None
+    z.ceka_potvrdu = False
+    z.razlog_prekida = None
+    z.prekid_vrijeme = None
+    for zr in z.vremena:
+        zr.gotovo = True
+    z.opis = f"{z.opis} — zatvoreno testom valjaka {dan}"
+
+
 def zavrsi(db: Session, s: ValjciSesija) -> list[str]:
-    """Zatvori mjerenje i u nalog upiši operacije SAMO za osovine koje nisu dobre."""
+    """Zatvori mjerenje i u nalog upiši operacije SAMO za osovine koje nisu dobre.
+
+    Bez duplikata (18.12.2026.): ako za istu osovinu i vrstu kočnice već postoji nezavršen
+    zadatak, novo loše mjerenje mu samo prepiše opis; dobro mjerenje ga označi gotovim.
+    """
     if s.zavrsena is not None:
         return []
     from ..pregledi_auto import _aktivni_nalog, _vozilo_za_gb
@@ -161,31 +191,51 @@ def zavrsi(db: Session, s: ValjciSesija) -> list[str]:
         t = db.get(TestKocnica, v["test_id"])
         if t is None:
             continue
-        lose = []
+        lose, dobre = [], []
         for br in range(1, v["osovina"] + 1):
-            for vrsta, naziv in (("radna", "Radna"), ("parkirna", "Ručna")):
+            for vrsta, naziv in _VRSTE_KOCNICA:
                 m = _vazeca(t, br, vrsta)
-                if m is not None and (m.razlika_pct or 0) > LOSA_RAZLIKA_PCT:
-                    lose.append((br, f"{naziv} kočnica: razlika {round(m.razlika_pct)} % "
-                                     f"(L {_kn(m.sila_lijevo)} kN / D {_kn(m.sila_desno)} kN) — valjci "
-                                     f"{_utc(m.vrijeme).astimezone(_zg()).strftime('%d.%m.%Y.')}"))
-        if not lose:
-            continue
+                if m is None:
+                    continue
+                dan = _utc(m.vrijeme).astimezone(_zg())
+                if (m.razlika_pct or 0) > LOSA_RAZLIKA_PCT:
+                    lose.append((br, naziv, f"{naziv} kočnica: razlika {round(m.razlika_pct)} % "
+                                            f"(L {_kn(m.sila_lijevo)} kN / D {_kn(m.sila_desno)} kN) — valjci "
+                                            f"{dan.strftime('%d.%m.%Y.')}"))
+                else:
+                    dobre.append((br, naziv, dan.strftime("%d.%m.")))
         n = db.get(Nalog, t.nalog_id) if t.nalog_id else None
-        if n is None or n.status not in AKTIVNI:
-            n = _aktivni_nalog(db, _vozilo_za_gb(db, v["gb"]), korisnik)
-            t.nalog_id = n.id
-        for br, opis in lose:
-            kat = f"KOČNICE {br}. OSOVINA"
-            op = next((o for o in n.operacije if (o.kategorija or "").upper() == kat), None)
-            if op is None:
-                op = Operacija(kategorija=kat, redoslijed=len(n.operacije))
-                n.operacije.append(op)
-            op.zadaci.append(Zadatak(opis=opis, redoslijed=len(op.zadaci)))
-            dodano.append(f"GB {v['gb']} · {kat}: {opis}")
-        if n.plan_rang is None:   # da se popravak vidi u planu radione
-            mx = db.query(func.max(Nalog.plan_rang)).filter(Nalog.status.in_(AKTIVNI)).scalar()
-            n.plan_rang = (mx if mx is not None else -1) + 1
+        if n is not None and n.status not in AKTIVNI:
+            n = None
+        zatvoreno = False
+        if n is not None:
+            for br, naziv, dan in dobre:
+                for z in _otvoreni_zadaci(n, br, naziv):
+                    _zatvori_testom(z, dan)
+                    zatvoreno = True
+        if lose:
+            if n is None:
+                n = _aktivni_nalog(db, _vozilo_za_gb(db, v["gb"]), korisnik)
+                t.nalog_id = n.id
+            for br, naziv, opis in lose:
+                kat = f"KOČNICE {br}. OSOVINA"
+                otvoreni = _otvoreni_zadaci(n, br, naziv)
+                if otvoreni:      # isti kvar je već u nalogu → samo novo mjerenje u opis
+                    otvoreni[-1].opis = opis
+                else:
+                    op = next((o for o in n.operacije if (o.kategorija or "").upper() == kat), None)
+                    if op is None:
+                        op = Operacija(kategorija=kat, redoslijed=len(n.operacije))
+                        n.operacije.append(op)
+                    op.zadaci.append(Zadatak(opis=opis, redoslijed=len(op.zadaci)))
+                dodano.append(f"GB {v['gb']} · {kat}: {opis}")
+            if n.plan_rang is None:   # da se popravak vidi u planu radione
+                mx = db.query(func.max(Nalog.plan_rang)).filter(Nalog.status.in_(AKTIVNI)).scalar()
+                n.plan_rang = (mx if mx is not None else -1) + 1
+        if zatvoreno and korisnik is not None:
+            from .nalozi import _auto_status_naloga
+            db.flush()
+            _auto_status_naloga(db, n, korisnik)   # svi zadaci gotovi → nalog „gotov"
     s.zavrsena = _sad()
     db.commit()
     return dodano
