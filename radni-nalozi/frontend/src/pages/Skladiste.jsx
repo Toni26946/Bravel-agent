@@ -2296,12 +2296,16 @@ export function SkladistePrimke() {
   // Broj otpremnice uspoređuj bez razmaka/crtica/točaka — isto kao backend kad javi
   // „otpremnica je već upisana" (inače „6409-03-261" ne nađe spremljeni „6409 03 261").
   const qBroj = qn.replace(/[^a-z0-9]/g, '')
+  // Apross broj primke (ERP broj koji Apross vrati pri slanju): točan pogodak ide na vrh popisa
+  // (pretraga „2745" nađe primku #2745, a ne otpremnicu „2745-01-261").
+  const jeAprossBroj = (p) => !!qn && p.apross_broj != null && String(p.apross_broj) === qn
   const odgovara = (p) => !qn
+    || jeAprossBroj(p)
     || norm(p.dobavljac).includes(qn)
     || norm(p.broj_otpremnice).includes(qn)
     || (qBroj.length >= 3 && norm(p.broj_otpremnice).replace(/[^a-z0-9]/g, '').includes(qBroj))
     || matchArtikli(p).length > 0
-  const prikaz = lista.filter(odgovara)
+  const prikaz = lista.filter(odgovara).sort((a, b) => Number(jeAprossBroj(b)) - Number(jeAprossBroj(a)))
 
   return (
     <Layout naslov={t('skl.primkeTab')}>
@@ -2333,6 +2337,7 @@ export function SkladistePrimke() {
               </div>
               <p className="meta" style={{ marginBottom: 0 }}>
                 {p.broj_otpremnice ? `${t('skl.broj')}: ${p.broj_otpremnice} · ` : ''}
+                {p.apross_broj ? `${t('skl.aprossBr', { n: p.apross_broj })} · ` : ''}
                 {t('skl.stavkiBr', { n: (p.stavke || []).length })}
                 {str.length ? ` · ${t('skl.brStranica', { n: str.length })}` : ''}
                 {uk != null ? ` · ${eur(uk)}` : ''}

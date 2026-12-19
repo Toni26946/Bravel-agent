@@ -319,6 +319,12 @@ def test_storno_primka_ne_ide_u_apross_nego_se_oznaci(monkeypatch):
                                       sifra_skladista=2, primka_id=p.id,
                                       stavke=[PrimkaStavkaIn(sifraArtikla=123, kolicina=-1, cijena=50.4)]), db=db, _=None)
     assert e.value.status_code == 400 and "ručno" in e.value.detail
+    # minus CIJENA uz pozitivnu količinu je isto storno (Apross bi to upisao kao ulaz +1, 14.12.2026.)
+    with pytest.raises(HTTPException) as e2:
+        aross_posalji_primku(PrimkaIn(broj_primke="x-1", sifra_dobavljaca=1, datum="2026-12-07",
+                                      sifra_skladista=2,
+                                      stavke=[PrimkaStavkaIn(sifraArtikla=123, kolicina=1, cijena=-27.72)]), db=db, _=None)
+    assert e2.value.status_code == 400
     with pytest.raises(HTTPException):
         storno_obradjeno(obicna.id, ponisti=False, korisnik=k, db=db)
     out = PrimkaOut.model_validate(storno_obradjeno(p.id, ponisti=False, korisnik=k, db=db))
