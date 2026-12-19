@@ -26,6 +26,9 @@ primary_region = "ams"
   # Prijava preko Googlea (Toni 18.12.2026.): client ID klijenta „Bravel portali" (isti kao Flota OS) —
   # javan podatak, NIJE tajna. Tajna (client secret) se ne koristi.
   GOOGLE_CLIENT_ID = "973447770259-nrgfurcj3lfc2tcr6547eo13s2ttdp6v.apps.googleusercontent.com"
+  # Gume: novi ekran „uz vozilo" vide i djelatnici s modulom Gume (vulkanizer), ne samo voditelj.
+  # Toni odobrio slike 19.12.2026. "0" = natrag na stari ekran za djelatnike.
+  GUME_UZ_VOZILO_SVIMA = "1"
 
 [http_service]
   internal_port = 8080
