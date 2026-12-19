@@ -1,6 +1,7 @@
 // Zajedničke oznake, prijevodi i male komponente.
 import { useEffect, useRef, useState } from 'react'
 import { GOVOR_JEZIK, useT } from './i18n'
+import { api } from './api'
 
 // Tiho automatsko osvježavanje: pozove `ucitaj` svakih `ms` te kad se korisnik
 // vrati u aplikaciju (fokus / vidljiva kartica). `ucitaj` ne mora biti stabilan.
@@ -85,15 +86,55 @@ export const KATEGORIJE = [
   'ČIŠĆENJE I ZBRINJAVANJE MATERIJALA NAKON ZAVRŠETKA', 'INJEKTORI', 'Gume', 'Kuka za vuču prikolice', 'Pranje hladnjaka',
 ]
 
+// Vlastite operacije već korištene na nalozima (npr. GIBNJEVI, WhatsApp #1016) —
+// dohvaćaju se jednom po učitavanju stranice i pamte; nova vlastita se doda odmah.
+let _koristene = null
+let _koristeneObecanje = null
+function ucitajKoristene() {
+  if (_koristene) return Promise.resolve(_koristene)
+  if (!_koristeneObecanje) {
+    _koristeneObecanje = api.kategorijeKoristene()
+      .then((r) => { _koristene = (r && r.kategorije) || []; return _koristene })
+      .catch(() => { _koristeneObecanje = null; return [] })
+  }
+  return _koristeneObecanje
+}
+// Spoj fiksnog popisa i korištenih naziva (bez duplikata po velikim/malim slovima).
+function spojiKategorije(dodatne) {
+  const vidjeno = new Set(KATEGORIJE.map((k) => k.toLowerCase()))
+  const extra = []
+  for (const k of dodatne || []) {
+    const kl = (k || '').trim().toLowerCase()
+    if (kl && !vidjeno.has(kl)) { vidjeno.add(kl); extra.push(k.trim()) }
+  }
+  return [...KATEGORIJE, ...extra]
+}
+
 // Pretraživi odabir kategorije (utipkaj za filtriranje; može i vlastita).
 export function KategorijaPicker({ onOdaberi, placeholder }) {
   const { t } = useT()
   const [q, setQ] = useState('')
   const [fokus, setFokus] = useState(false)
+  const [koristene, setKoristene] = useState(_koristene || [])
+  useEffect(() => {
+    let ziv = true
+    ucitajKoristene().then((l) => { if (ziv) setKoristene(l) })
+    return () => { ziv = false }
+  }, [])
+  const sve = spojiKategorije(koristene)
   const upit = q.trim().toLowerCase()
-  const filt = upit ? KATEGORIJE.filter((k) => k.toLowerCase().includes(upit)) : KATEGORIJE
-  const tocna = KATEGORIJE.some((k) => k.toLowerCase() === upit)
-  const odaberi = (k) => { onOdaberi(k); setQ(''); setFokus(false) }
+  const filt = upit ? sve.filter((k) => k.toLowerCase().includes(upit)) : sve
+  const tocna = sve.some((k) => k.toLowerCase() === upit)
+  const odaberi = (k) => {
+    onOdaberi(k); setQ(''); setFokus(false)
+    // Vlastita operacija se odmah nudi i u idućoj pretrazi (bez osvježavanja stranice).
+    const kl = (k || '').trim().toLowerCase()
+    if (kl && !sve.some((x) => x.toLowerCase() === kl)) {
+      const nova = [...(_koristene || koristene), k.trim()]
+      _koristene = nova
+      setKoristene(nova)
+    }
+  }
   return (
     <div style={{ position: 'relative' }}>
       <div className="polje-mik">
