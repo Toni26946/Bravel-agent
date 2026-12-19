@@ -185,10 +185,14 @@ async function polozajMobitela(pitaj) {
   })
 }
 
-export default function GumeUzVozilo({ pocetniGb = '' }) {
+export default function GumeUzVozilo({ pocetniGb = '', kaoDjelatnik = false }) {
   const { t, jezik } = useT()
   const { korisnik } = useAuth()
-  const puni = ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
+  // `pregled` = voditelj gleda točno ono što vidi djelatnik u dvorištu radione (ništa se ne sprema)
+  const pregled = kaoDjelatnik && korisnik?.uloga === 'voditelj'
+  const puni = !pregled && ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
+  // otkud je položaj/km i oznaku „bez provjere" vidi SAMO voditelj (djelatnicima se to ni ne šalje)
+  const izvor = !pregled && korisnik?.uloga === 'voditelj'
   const [ekran, setEkran] = useState('popis')          // popis | vozilo | spremljeno
   const [popis, setPopis] = useState(null)             // {stanje, vozila, boje}
   const [q, setQ] = useState('')
@@ -223,13 +227,13 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
         const r = await api.gumeSvaVozila()
         setPopis({ stanje: 'sve', ...r })
       } else {
-        setPopis(await api.gumeBlizu(await polozajMobitela(true)))
+        setPopis(await api.gumeBlizu(pregled ? null : await polozajMobitela(true), pregled))
       }
     } catch (e) { setGreska(e.message); setPopis((p) => p || { stanje: 'ok', vozila: [] }) }
   }
   const ucitajSkladiste = () => api.gume({ status: 'skladiste' }).then((d) => setSkladiste(d.gume)).catch(() => setSkladiste([]))
   const ucitajVozilo = async (gb) => {
-    const x = await api.gumeVoziloUz(gb, await polozajMobitela(!puni))
+    const x = await api.gumeVoziloUz(gb, pregled ? null : await polozajMobitela(!puni), pregled)
     setV(x)
     return x
   }
@@ -284,6 +288,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
   }, [skladiste, v, naPoz, trazi])
 
   const spremi = async (vrsta, fn, dodatno = {}) => {
+    if (pregled) { setGreska(t('GumeV.pregledSamo')); return }
     setRadi(true); setGreska('')
     try {
       const pol = await polozajMobitela(!puni)
@@ -309,6 +314,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
   // slika bočnice → AI pročita → guma se upiše u skladište i odmah montira na odabranu poziciju
   const slikaBocnice = async (datoteka) => {
     if (!datoteka) return
+    if (pregled) { setGreska(t('GumeV.pregledSamo')); return }
     setRadi(true); setGreska('')
     try {
       const { foto } = await api.gumaFoto(datoteka)
@@ -347,8 +353,8 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
   const vrstaTxt = (x) => String(x.vrsta || '').toLowerCase()
   const znacka = (x) => (x.za_zamjenu ? <span className="gu-znacka gu-lose">{t('GumeV.zaZamjenu', { n: x.za_zamjenu })}</span>
     : x.uskoro ? <span className="gu-znacka gu-uskoro">{t('GumeV.uskoro', { n: x.uskoro })}</span> : null)
-  const gdjeTxt = (x) => {     // samo voditelj/poslovođa (djelatnik `polozaj` ni ne dobiva)
-    if (!puni) return ''
+  const gdjeTxt = (x) => {     // samo voditelj (djelatnici `polozaj` ni ne dobivaju)
+    if (!izvor) return ''
     const p = x.polozaj
     if (!p) return t('GumeV.gdje.nepoznato')
     if (p.izvor === 'kamion') return t('GumeV.gdje.kamion', { gb: p.kamion })
@@ -397,7 +403,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
           <div className="gu-red-crtez"><VoziloSvg shema={x} gume={x.mm} boje={boje} mini /></div>
           <div className="gu-red-tekst"><b>GB {x.gb}</b> · {vrstaTxt(x)}
             <div className="gu-sitno">{podnaslov(x)}</div>
-            {puni && <div className="gu-sitno">{gdjeTxt(x)}</div>}
+            {izvor && <div className="gu-sitno">{gdjeTxt(x)}</div>}
             {znacka(x) && <div style={{ marginTop: 6 }}>{znacka(x)}</div>}
           </div>
         </button>
@@ -411,7 +417,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
   // ── vozilo + kotač ────────────────────────────────────────────────────────
   const par = v ? (v.kompozicija?.kamion || v.kompozicija?.prikolica) : null
   const kmTxt = v && v.km != null ? t('Gume.kmN', { n: broj(v.km) })
-    + (v.puni && v.km_izvor ? ' · ' + t('GumeV.km.' + v.km_izvor) : '') : ''
+    + (v.izvor && v.km_izvor ? ' · ' + t('GumeV.km.' + v.km_izvor) : '') : ''
   const povPoz = v && odabrana ? v.povijest.filter((x) => x.pozicija === odabrana) : []
   const Povijest = ({ stavke, sPozicijom }) => (
     <ol className="gu-povijest">
@@ -489,6 +495,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
               </select></label>
           </div>
           <button className="btn mali" disabled={radi} onClick={async () => {
+            if (pregled) { setGreska(t('GumeV.pregledSamo')); return }
             setRadi(true); setGreska('')
             try {
               await api.gumeShema(v.gb, { osovine: uredjujem.osovine.join(','), rezerve: uredjujem.rezerve })
@@ -529,7 +536,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
         <div className="gu-trenutna"><div><b>{t('GumeV.prazno')}</b><div className="gu-sitno">{t('GumeV.praznoOpis')}</div></div></div>
       )}
       {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
-      {v.puni && <p className="gu-napomena">{t('GumeV.voditeljNapomena')}</p>}
+      {v.izvor && <p className="gu-napomena">{t('GumeV.voditeljNapomena')}</p>}
 
       <div className="gu-odjeljak">{naPoz ? t('GumeV.zamijeniDodirni') : t('GumeV.montirajDodirni')}</div>
       {skladiste && skladiste.length > 4 && (
@@ -655,7 +662,7 @@ export default function GumeUzVozilo({ pocetniGb = '' }) {
 
   return (
     <div className={'gu gu-e-' + ekran + (odabrana ? ' gu-kotac-otvoren' : '') + (v ? ' gu-ima-vozilo' : '')}>
-      {puni && SIROKO() && <p className="gu-napomena gu-samo-siroko">{t('GumeV.racunaloNapomena')}</p>}
+      {izvor && SIROKO() && <p className="gu-napomena gu-samo-siroko">{t('GumeV.racunaloNapomena')}</p>}
       {ekran === 'popis' && greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
       <div className="gu-raspored">
         {Popis}
@@ -701,6 +708,7 @@ export function GumePostavke() {
         {greska && <div className="greska" onClick={() => setGreska('')}>{greska}</div>}
         <p className="gu-sitno">{t('GumeV.post.opis')}</p>
         {!p.pusteno && <p className="gu-napomena">{t('GumeV.post.nijePusteno')}</p>}
+        <p><a className="btn mali sekund" href="/gume?kao=djelatnik">{t('GumeV.post.pogledajKao')}</a></p>
         <div className="gu-post-red"><Prekidac k="provjera" tekst={t('GumeV.post.provjera')} /></div>
         <div className="gu-post-red"><div>{t('GumeV.post.kamioni')}: <b>{p.prag_kamion_m} m</b></div>
           <input type="range" min="200" max="500" step="50" value={Math.max(200, Math.min(500, p.prag_kamion_m))} disabled={!p.provjera}

@@ -70,6 +70,8 @@ async function zahtjev(putanja, { method = 'GET', body, form, zaglavlja } = {}) 
 }
 
 // Položaj mobitela {lat, lon, tocnost} → zaglavlje X-Polozaj (prazno kad položaja nema)
+// voditelj gleda točno ono što vidi djelatnik (samo čitanje; poslužitelj to dopušta samo voditelju)
+const pregledZag = (da) => (da ? { 'X-Pregled': 'djelatnik' } : {})
 const polZag = (p) => (p && p.lat != null ? { 'X-Polozaj': `${p.lat},${p.lon},${Math.round(p.tocnost || 0)}` } : {})
 
 export const api = {
@@ -221,9 +223,9 @@ export const api = {
   gumePrimke: (q) => zahtjev('/gume/primke' + (q ? '?q=' + encodeURIComponent(q) : '')),
   // 🛞 Gume uz vozilo (18.12.2026.): položaj mobitela ide u zaglavlju (GET) ili u tijelu, nikad u adresi
   gumeNacin: () => zahtjev('/gume/nacin'),
-  gumeBlizu: (pol) => zahtjev('/gume/blizu', { zaglavlja: polZag(pol) }),
+  gumeBlizu: (pol, pregled) => zahtjev('/gume/blizu', { zaglavlja: { ...polZag(pol), ...pregledZag(pregled) } }),
   gumeSvaVozila: (q) => zahtjev('/gume/vozila' + (q ? '?q=' + encodeURIComponent(q) : '')),
-  gumeVoziloUz: (gb, pol) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}`, { zaglavlja: polZag(pol) }),
+  gumeVoziloUz: (gb, pol, pregled) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}`, { zaglavlja: { ...polZag(pol), ...pregledZag(pregled) } }),
   zamijeniGumu: (gb, b) => zahtjev(`/gume/vozilo/${encodeURIComponent(gb)}/zamijeni`, { method: 'POST', body: b }),
   ponistiGume: (radnja) => zahtjev(`/gume/radnja/${encodeURIComponent(radnja)}/ponisti`, { method: 'POST' }),
   gumePostavke: () => zahtjev('/gume/postavke'),

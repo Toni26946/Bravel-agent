@@ -316,3 +316,50 @@ def test_dok_nije_pusteno_djelatniku_sve_kao_prije(gps, monkeypatch):
     d = [x for x in G.detalj(g2["id"], vod, db)["povijest"] if x["vrsta"] == "montaza"][0]
     assert d["bez_provjere"] is True
     assert G.citaj_postavke(vod, db)["pusteno"] is False
+
+
+def test_otkud_je_polozaj_i_oznaku_vidi_samo_voditelj(gps):
+    """Dispečer 19.12.2026.: nijedan djelatnik — ni poslovođa — ne smije vidjeti „iz GPS-a",
+    položaj ni oznaku „bez provjere". To dobiva samo voditelj."""
+    db = _db()
+    posl = _k(db, Uloga.poslovodja, None, ime="Dominik")
+    vod = _k(db, Uloga.voditelj, None, ime="Mario")
+    f = _florijan(db)
+    [g] = G.unos(G.UnosIn(gume=[G.GumaIn(broj="7000 0001")]), vod, db)
+    G.montiraj(g["id"], G.MontirajIn(gb="438", pozicija="1L"), vod, db)      # voditelj, nije uz vozilo → oznaka
+
+    v = G.vozilo("438", vod, db, None)
+    assert v["izvor"] is True and v["km_izvor"] == "gps" and v["povijest"][0]["bez_provjere"] is True
+    assert G.sva_vozila(None, vod, db)["vozila"][0]["polozaj"]["izvor"] == "gps"
+
+    # poslovođa: i dalje vidi sva vozila i smije upisati, ali bez ikakvog traga o položaju
+    p = G.vozilo("438", posl, db, None)
+    assert p["puni"] is True and p["izvor"] is False and p["km"] == 498765
+    for odgovor in (p, G.sva_vozila(None, posl, db), G.detalj(g["id"], posl, db),
+                    G.vozilo("438", f, db, _zag(KOD_KAMIONA)), G.blizu(f, db, _zag(KOD_KAMIONA)), G.detalj(g["id"], f, db)):
+        tekst = str(odgovor).lower()
+        assert all(x not in tekst for x in ("km_izvor", "polozaj", "bez_provjere", "gps", "udaljen", "prag")), tekst[:300]
+
+
+def test_voditelj_pregled_kao_djelatnik(gps):
+    """`X-Pregled: djelatnik` — voditelj dobiva TOČNO ono što djelatnik u dvorištu radione; ostalima se ne gleda."""
+    db = _db()
+    db.add(RegistarVozila(gb="500", kategorija="kamion", vrsta="TEGLJAČ"))      # kamion bez GPS-a → nije na popisu
+    db.commit()
+    vod = _k(db, Uloga.voditelj, None, ime="Mario")
+    f = _florijan(db)
+    kao_f = G.blizu(f, db, _zag(RAD))
+    kao_v = G.blizu(vod, db, None, "djelatnik")
+    assert kao_v == kao_f and kao_v["stanje"] == "ok" and "438" in [x["gb"] for x in kao_v["vozila"]]
+    assert "polozaj" not in str(kao_v) and "km_izvor" not in str(kao_v)
+    v = G.vozilo("438", vod, db, None, "djelatnik")
+    assert v["puni"] is False and v["izvor"] is False and "km_izvor" not in v
+    with pytest.raises(HTTPException) as e:
+        G.vozilo("500", vod, db, None, "djelatnik")            # nije oko radione → kao i djelatniku
+    assert e.value.status_code == 409 and e.value.detail == G.NIJE_NA_POPISU
+    # bez zaglavlja voditelj vidi sve; djelatniku i poslovođi zaglavlje ništa ne mijenja
+    assert G.vozilo("500", vod, db, None)["izvor"] is True
+    assert G.blizu(f, db, None, "djelatnik")["stanje"] == "bez_lokacije"
+    posl = _k(db, Uloga.poslovodja, None, ime="Dominik")
+    assert G.vozilo("500", posl, db, None, "djelatnik")["puni"] is True
+

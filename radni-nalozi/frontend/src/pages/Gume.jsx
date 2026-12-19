@@ -80,11 +80,11 @@ function Status({ g }) {
 // Novi način (ekran „uz vozilo”) zasad dobiva samo voditelj — odlučuje poslužitelj (/gume/nacin);
 // ostalima Gume rade kao prije. U novom načinu voditelj i poslovođa vide sva vozila, a djelatnik
 // montira i skida samo kroz karticu Vozila (na vozilima oko sebe).
-const Nacin = createContext(false)
+const Nacin = createContext({ novo: false, pregled: false })
 function useSveRadnje() {
-  const novo = useContext(Nacin)
+  const { novo, pregled } = useContext(Nacin)
   const { korisnik } = useAuth()
-  return !novo || ['voditelj', 'poslovodja'].includes(korisnik?.uloga)
+  return !novo || (!pregled && ['voditelj', 'poslovodja'].includes(korisnik?.uloga))
 }
 
 export default function Gume() {
@@ -93,6 +93,9 @@ export default function Gume() {
   const [sp, setSp] = useSearchParams()
   const [novo, setNovo] = useState(null)
   const [pogled, setPogled] = useState('')
+  // /gume?kao=djelatnik — voditelj gleda točno ono što vidi djelatnik (ostaje i kad promijeni karticu)
+  const [kao] = useState(sp.get('kao') === 'djelatnik')
+  const pregled = kao && !!novo && korisnik?.uloga === 'voditelj'
   useEffect(() => {
     api.gumeNacin().then((x) => x.novo).catch(() => false).then((n) => {
       setNovo(n); setPogled(n ? 'vozila' : sp.get('gb') ? 'vozilo' : 'popis')
@@ -100,10 +103,10 @@ export default function Gume() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const prebaci = (p) => { setPogled(p); if (p !== 'vozila' && p !== 'vozilo') setSp({}, { replace: true }) }
   if (novo === null) return <Layout naslov={t('Gume.naslov')}><Spinner /></Layout>
-  const tabovi = novo ? ['vozila', 'popis', 'unos', ...(korisnik?.uloga === 'voditelj' ? ['postavke'] : [])]
+  const tabovi = novo ? ['vozila', 'popis', 'unos', ...(korisnik?.uloga === 'voditelj' && !pregled ? ['postavke'] : [])]
     : ['popis', 'unos', 'vozilo']
   return (
-    <Nacin.Provider value={novo}>
+    <Nacin.Provider value={{ novo, pregled }}>
       <Layout naslov={t('Gume.naslov')} siroko={pogled === 'vozila'}>
         <div className="gm-tabovi">
           {tabovi.map((p) => (
@@ -112,7 +115,7 @@ export default function Gume() {
             </button>
           ))}
         </div>
-        {pogled === 'vozila' && <GumeUzVozilo pocetniGb={sp.get('gb') || ''} />}
+        {pogled === 'vozila' && <GumeUzVozilo pocetniGb={sp.get('gb') || ''} kaoDjelatnik={pregled} />}
         {pogled === 'popis' && <Popis />}
         {pogled === 'unos' && <Unos gotovo={() => prebaci('popis')} />}
         {pogled === 'vozilo' && <Vozilo pocetniGb={sp.get('gb') || ''} />}

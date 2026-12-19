@@ -95,6 +95,12 @@ def bez_provjere(k: Korisnik) -> bool:
     return k.uloga in (Uloga.voditelj, Uloga.poslovodja)
 
 
+def vidi_izvor(k: Korisnik) -> bool:
+    """Otkud je položaj i km (GPS, po kamionu…) te oznaku „bez provjere" vidi SAMO voditelj.
+    Djelatnicima — ni vulkanizeru ni poslovođi — to se nigdje ne šalje (Toni 18.12.2026.)."""
+    return k.uloga == Uloga.voditelj
+
+
 # ── položaj mobitela ───────────────────────────────────────────────────────────
 
 def radiona() -> tuple[float, float] | None:
