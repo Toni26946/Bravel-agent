@@ -617,6 +617,30 @@ def _primijeni_maticni_naziv(db: Session, n: Nalog) -> None:
         voz.registracija = reg
 
 
+@router.get("/kategorije")
+def kategorije_koristene(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
+    """Nazivi operacija koje su već korištene na nalozima (WhatsApp #1016).
+
+    Vlastita operacija dodana preko „+ Dodaj …" (npr. GIBNJEVI) inače se u
+    pretrazi više ne nudi jer je popis u sučelju fiksan. Ruta MORA biti prije
+    `/{nalog_id}`. Samo čita; najčešće korištene prve.
+    """
+    if korisnik.uloga == Uloga.vozac:
+        raise HTTPException(status_code=403, detail="Vozači nemaju pristup nalozima")
+    redovi = db.query(Operacija.kategorija).filter(Operacija.kategorija.isnot(None)).all()
+    broj: dict[str, int] = {}
+    naziv: dict[str, str] = {}
+    for (k,) in redovi:
+        k = (k or "").strip()
+        if not k:
+            continue
+        kl = k.lower()
+        broj[kl] = broj.get(kl, 0) + 1
+        naziv.setdefault(kl, k)
+    poredak = sorted(broj, key=lambda kl: (-broj[kl], kl))
+    return {"kategorije": [naziv[kl] for kl in poredak[:500]]}
+
+
 @router.get("/{nalog_id}", response_model=NalogOut)
 def detalj(nalog_id: int, korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)):
     n = _dohvati_ovlasten(db, nalog_id, korisnik)

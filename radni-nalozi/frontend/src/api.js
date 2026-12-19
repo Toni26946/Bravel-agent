@@ -303,6 +303,8 @@ export const api = {
   obrisiFoto: (id, fid) => zahtjev(`/nalozi/${id}/fotografije/${fid}`, { method: 'DELETE' }),
 
   // Operacije i zadaci
+  // Nazivi operacija već korištenih na nalozima (WhatsApp #1016) — nude se u pretrazi
+  kategorijeKoristene: () => zahtjev('/nalozi/kategorije'),
   dodajOperaciju: (id, kategorija, zadaci = []) =>
     zahtjev(`/nalozi/${id}/operacije`, { method: 'POST', body: { kategorija, zadaci } }),
   obrisiOperaciju: (id, opId) => zahtjev(`/nalozi/${id}/operacije/${opId}`, { method: 'DELETE' }),
