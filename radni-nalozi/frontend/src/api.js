@@ -190,6 +190,9 @@ export const api = {
   provjeriZaduzenjaIshod: (b) => zahtjev('/vozila/provjeri-zaduzenja/ishod', { method: 'POST', body: b }),
   // 📱 Pitaj vozača za broj na kojem ima WhatsApp (kartica na Prikapčanju) → Flotin Imenik
   pitajBroj: () => zahtjev('/vozila/pitaj-broj'),
+  // 🚚 „Vozilo je napustilo radionu" — skočni prozor zadnjem radniku operacije (#1017)
+  izlazakObavijesti: () => zahtjev('/flota/izlazak-obavijesti'),
+  izlazakZatvori: (id) => zahtjev(`/flota/izlazak-obavijesti/${id}/zatvori`, { method: 'POST' }),
   pitajBrojUpisi: (b) => zahtjev('/vozila/pitaj-broj', { method: 'POST', body: b }),
   pitajVozacaOdgovori: (b) => zahtjev('/vozila/pitaj-vozaca', { method: 'POST', body: b }),
   servisi: () => zahtjev('/vozila/servisi'),

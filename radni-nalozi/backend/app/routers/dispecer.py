@@ -486,8 +486,30 @@ def z_stanje(token: str, p: UredjajIn, db: Session = Depends(get_db)):
     from ..auto_popuni import popuni_tiho
     popuni_tiho(db)   # otvorio poveznicu bez posla → možda ga čeka nešto iz plana
     rez = _stanje(db, link.radnik)
+    # 🚚 WhatsApp #1017: vozilo na kojem je zadnji radio napustilo je radionu → skočni prozor.
+    try:
+        from .. import izlazak_obavijest
+        rez["izlazak"] = izlazak_obavijest.za_korisnika(db, link.radnik_id)
+    except Exception:  # noqa: BLE001 — prozor ne smije srušiti stranicu mehaničara
+        rez["izlazak"] = []
     db.commit()
     return rez
+
+
+class IzlazakIn(BaseModel):
+    uredjaj: str
+    jezik: str | None = None
+    id: int
+
+
+@router.post("/z/{token}/izlazak-zatvori")
+def z_izlazak_zatvori(token: str, p: IzlazakIn, db: Session = Depends(get_db)):
+    """Mehaničar je zatvorio skočni prozor „vozilo je napustilo radionu" (#1017)."""
+    link = _ucitaj(db, token, p.uredjaj, p.jezik)
+    from .. import izlazak_obavijest
+    izlazak_obavijest.zatvori(db, link.radnik_id, p.id)
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/z/{token}/pocinjem")
@@ -1265,9 +1287,9 @@ function operacija(k,opis){k=(k||'').trim();if(!k||k.toUpperCase()==='RAZNO'||St
 function udalj(m){if(m==null)return'';return m>=1000?(m/1000).toFixed(1).replace('.',',')+' km':Math.round(m)+' m';}
 // --- Jezici: HR / EN / UK (mehaničari su često s ukrajinskog govornog područja) ---
 var I18N={
- hr:{opci:"🏭 RADIONA – opći radovi",opciOdaberi:"Odaberi posao — vrijeme kreće odmah:",natrag:"Natrag",zadatak:"radni zadatak",nemaVise:"Nemaš više zadataka.",javiPoslovodji:"Javi poslovođi.",gotovDanas:"Gotov za danas.",spremljeno1:"Vrijeme je spremljeno. Vidimo se sutra!",zabiljezeno:"Zabilježeno — zadatak <b>nije dovršen</b> (pauza).",spremljeno2:"Vrijeme je spremljeno. Doviđenja!",noviZadatak:"🆕 Stigao novi zadatak!",mjeracRadi:"▶ mjerač radi",uRedu:"još {n} u redu",poc:"Počinjem",got:"Gotovo",dij:"Nemam dijelova",ned:"Nedostupan",nije:"Nije gotovo",nemaPregleda:"Nema otvorenih pregleda.",sveGotovo:"Sve je gotovo. 👍",tvojiPregledi:"Tvoji pregledi:",rok:"Rok:",gotovoKv:"✓ Gotovo",oznaciGotovo:"Označiti kao gotovo — GB {gb}?",nijeZaTebe:"Ova poveznica nije za tebe",greska:"Greška",kojiDio:"Koji dio nedostaje? (upiši naziv)",krajVremena:"Kraj radnog vremena.",jeLiGotov:"Je li zadatak gotov?",gotovIliOstajes:"Jesi gotov za danas ili ostaješ dulje?",ostajem:"Ostajem dulje",ostajemProba:"Ostajem dulje. (proba) Nastavljaš s radom kao inače.",slikaDio:"Slikaj dio",posalji:"Pošalji",odustani:"Odustani",vNaslov:"Upute iz videa",vKoraci:"Koraci",vDijelovi:"Dijelovi",vAlat:"Alat",vMomenti:"Momenti pritezanja",vUpoz:"Pazi:",vPogledaj:"Pogledaj cijeli video"},
- en:{opci:"🏭 WORKSHOP – general work",opciOdaberi:"Choose a job — the timer starts right away:",natrag:"Back",zadatak:"work task",nemaVise:"No more tasks.",javiPoslovodji:"Tell the foreman.",gotovDanas:"Done for today.",spremljeno1:"Your time is saved. See you tomorrow!",zabiljezeno:"Noted — task <b>not finished</b> (paused).",spremljeno2:"Your time is saved. Goodbye!",noviZadatak:"🆕 New task!",mjeracRadi:"▶ timer running",uRedu:"{n} more in queue",poc:"Start",got:"Done",dij:"No parts",ned:"Unavailable",nije:"Not finished",nemaPregleda:"No open inspections.",sveGotovo:"All done. 👍",tvojiPregledi:"Your inspections:",rok:"Due:",gotovoKv:"✓ Done",oznaciGotovo:"Mark as done — GB {gb}?",nijeZaTebe:"This link is not for you",greska:"Error",kojiDio:"Which part is missing? (type the name)",krajVremena:"End of working hours.",jeLiGotov:"Is the task finished?",gotovIliOstajes:"Are you done for today or staying longer?",ostajem:"Staying longer",ostajemProba:"Staying longer. (test) You keep working as usual.",slikaDio:"Photograph part",posalji:"Send",odustani:"Cancel",vNaslov:"Video instructions",vKoraci:"Steps",vDijelovi:"Parts",vAlat:"Tools",vMomenti:"Tightening torques",vUpoz:"Caution:",vPogledaj:"Watch full video"},
- uk:{opci:"🏭 МАЙСТЕРНЯ – загальні роботи",opciOdaberi:"Обери роботу — таймер стартує одразу:",natrag:"Назад",zadatak:"робоче завдання",nemaVise:"Більше немає завдань.",javiPoslovodji:"Повідом майстра.",gotovDanas:"Готово на сьогодні.",spremljeno1:"Час збережено. До завтра!",zabiljezeno:"Записано — завдання <b>не завершено</b> (пауза).",spremljeno2:"Час збережено. До побачення!",noviZadatak:"🆕 Нове завдання!",mjeracRadi:"▶ таймер працює",uRedu:"ще {n} у черзі",poc:"Починаю",got:"Готово",dij:"Немає запчастин",ned:"Недоступний",nije:"Не завершено",nemaPregleda:"Немає відкритих оглядів.",sveGotovo:"Усе готово. 👍",tvojiPregledi:"Твої огляди:",rok:"Термін:",gotovoKv:"✓ Готово",oznaciGotovo:"Позначити як готово — GB {gb}?",nijeZaTebe:"Це посилання не для тебе",greska:"Помилка",kojiDio:"Якої запчастини бракує? (введи назву)",krajVremena:"Кінець робочого часу.",jeLiGotov:"Завдання виконано?",gotovIliOstajes:"Ти завершив на сьогодні чи залишаєшся довше?",ostajem:"Залишаюся довше",ostajemProba:"Залишаюся довше. (тест) Працюєш як завжди.",slikaDio:"Сфотографувати деталь",posalji:"Надіслати",odustani:"Скасувати",vNaslov:"Інструкції з відео",vKoraci:"Кроки",vDijelovi:"Запчастини",vAlat:"Інструмент",vMomenti:"Моменти затягування",vUpoz:"Увага:",vPogledaj:"Дивитися все відео"}
+ hr:{opci:"🏭 RADIONA – opći radovi",opciOdaberi:"Odaberi posao — vrijeme kreće odmah:",natrag:"Natrag",zadatak:"radni zadatak",nemaVise:"Nemaš više zadataka.",javiPoslovodji:"Javi poslovođi.",gotovDanas:"Gotov za danas.",spremljeno1:"Vrijeme je spremljeno. Vidimo se sutra!",zabiljezeno:"Zabilježeno — zadatak <b>nije dovršen</b> (pauza).",spremljeno2:"Vrijeme je spremljeno. Doviđenja!",noviZadatak:"🆕 Stigao novi zadatak!",mjeracRadi:"▶ mjerač radi",uRedu:"još {n} u redu",poc:"Počinjem",got:"Gotovo",dij:"Nemam dijelova",ned:"Nedostupan",nije:"Nije gotovo",nemaPregleda:"Nema otvorenih pregleda.",sveGotovo:"Sve je gotovo. 👍",tvojiPregledi:"Tvoji pregledi:",rok:"Rok:",gotovoKv:"✓ Gotovo",oznaciGotovo:"Označiti kao gotovo — GB {gb}?",nijeZaTebe:"Ova poveznica nije za tebe",greska:"Greška",kojiDio:"Koji dio nedostaje? (upiši naziv)",krajVremena:"Kraj radnog vremena.",jeLiGotov:"Je li zadatak gotov?",gotovIliOstajes:"Jesi gotov za danas ili ostaješ dulje?",ostajem:"Ostajem dulje",ostajemProba:"Ostajem dulje. (proba) Nastavljaš s radom kao inače.",slikaDio:"Slikaj dio",posalji:"Pošalji",odustani:"Odustani",vNaslov:"Upute iz videa",vKoraci:"Koraci",vDijelovi:"Dijelovi",vAlat:"Alat",vMomenti:"Momenti pritezanja",vUpoz:"Pazi:",vPogledaj:"Pogledaj cijeli video",izNaslov:"🚚 Vozilo je napustilo radionu",izTekst:"Vozilo {gb} (nalog {broj}) je ~{d} izvan radione, a nalog je još u radu.",izOps:"Zadnji si radio na: {ops}.",izPitanje:"Je li tvoj posao na tom vozilu završen? Ako jest, označi ga gotovim; ako nije, javi poslovođi.",izOk:"U redu"},
+ en:{opci:"🏭 WORKSHOP – general work",opciOdaberi:"Choose a job — the timer starts right away:",natrag:"Back",zadatak:"work task",nemaVise:"No more tasks.",javiPoslovodji:"Tell the foreman.",gotovDanas:"Done for today.",spremljeno1:"Your time is saved. See you tomorrow!",zabiljezeno:"Noted — task <b>not finished</b> (paused).",spremljeno2:"Your time is saved. Goodbye!",noviZadatak:"🆕 New task!",mjeracRadi:"▶ timer running",uRedu:"{n} more in queue",poc:"Start",got:"Done",dij:"No parts",ned:"Unavailable",nije:"Not finished",nemaPregleda:"No open inspections.",sveGotovo:"All done. 👍",tvojiPregledi:"Your inspections:",rok:"Due:",gotovoKv:"✓ Done",oznaciGotovo:"Mark as done — GB {gb}?",nijeZaTebe:"This link is not for you",greska:"Error",kojiDio:"Which part is missing? (type the name)",krajVremena:"End of working hours.",jeLiGotov:"Is the task finished?",gotovIliOstajes:"Are you done for today or staying longer?",ostajem:"Staying longer",ostajemProba:"Staying longer. (test) You keep working as usual.",slikaDio:"Photograph part",posalji:"Send",odustani:"Cancel",vNaslov:"Video instructions",vKoraci:"Steps",vDijelovi:"Parts",vAlat:"Tools",vMomenti:"Tightening torques",vUpoz:"Caution:",vPogledaj:"Watch full video",izNaslov:"🚚 The vehicle has left the workshop",izTekst:"Vehicle {gb} (work order {broj}) is ~{d} outside the workshop, but the work order is still in progress.",izOps:"You last worked on: {ops}.",izPitanje:"Is your work on this vehicle finished? If it is, mark it done; if not, tell the foreman.",izOk:"OK"},
+ uk:{opci:"🏭 МАЙСТЕРНЯ – загальні роботи",opciOdaberi:"Обери роботу — таймер стартує одразу:",natrag:"Назад",zadatak:"робоче завдання",nemaVise:"Більше немає завдань.",javiPoslovodji:"Повідом майстра.",gotovDanas:"Готово на сьогодні.",spremljeno1:"Час збережено. До завтра!",zabiljezeno:"Записано — завдання <b>не завершено</b> (пауза).",spremljeno2:"Час збережено. До побачення!",noviZadatak:"🆕 Нове завдання!",mjeracRadi:"▶ таймер працює",uRedu:"ще {n} у черзі",poc:"Починаю",got:"Готово",dij:"Немає запчастин",ned:"Недоступний",nije:"Не завершено",nemaPregleda:"Немає відкритих оглядів.",sveGotovo:"Усе готово. 👍",tvojiPregledi:"Твої огляди:",rok:"Термін:",gotovoKv:"✓ Готово",oznaciGotovo:"Позначити як готово — GB {gb}?",nijeZaTebe:"Це посилання не для тебе",greska:"Помилка",kojiDio:"Якої запчастини бракує? (введи назву)",krajVremena:"Кінець робочого часу.",jeLiGotov:"Завдання виконано?",gotovIliOstajes:"Ти завершив на сьогодні чи залишаєшся довше?",ostajem:"Залишаюся довше",ostajemProba:"Залишаюся довше. (тест) Працюєш як завжди.",slikaDio:"Сфотографувати деталь",posalji:"Надіслати",odustani:"Скасувати",vNaslov:"Інструкції з відео",vKoraci:"Кроки",vDijelovi:"Запчастини",vAlat:"Інструмент",vMomenti:"Моменти затягування",vUpoz:"Увага:",vPogledaj:"Дивитися все відео",izNaslov:"🚚 Транспорт виїхав з майстерні",izTekst:"Транспорт {gb} (наряд {broj}) знаходиться ~{d} від майстерні, а наряд ще в роботі.",izOps:"Ти останній працював над: {ops}.",izPitanje:"Твою роботу на цьому транспорті завершено? Якщо так, познач її готовою; якщо ні, повідом майстра.",izOk:"Гаразд"}
 };
 var L=localStorage.getItem('bravel_jezik')||'hr'; if(!I18N[L])L='hr';
 var OPCI_T={
@@ -1396,7 +1418,25 @@ async function gotovoStavka(zid, btn){
   if(status>=400){render({greska:(j.detail||T('greska'))});return;}
   render(j);
 }
-async function ucitaj(){const {status,j}=await api('stanje');if(status===403){render({greska:j.detail||T('nijeZaTebe')});return;}if(status>=400){render({greska:(j.detail||T('greska'))});return;}render(j);prevZid=(j&&j.zadatak_id)||null;var od=dijUcitaj();if(od){if(j&&j.zadatak_id&&j.zadatak_id===od.zid&&!j.pregledar&&!j.nema&&!j.gotov_za_danas&&!j.parkirano)dijelovi(od);else dijObrisi();}}
+// 🚚 #1017: „Vozilo je napustilo radionu" — prozor onome tko je zadnji radio na operaciji.
+function izlazakPrikazi(lista){
+  if(!lista||!lista.length||document.getElementById('izlazak'))return;
+  var o=lista[0];
+  var w=document.createElement('div');w.id='izlazak';
+  w.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9999';
+  w.innerHTML='<div class="kart" style="max-width:440px;width:100%;margin:0"><div class="gb" style="font-size:20px;margin-bottom:8px">'+esc(T('izNaslov'))+'</div>'
+    +'<div style="font-size:17px;line-height:1.4">'+esc(T('izTekst',{gb:o.gb,broj:o.broj,d:udalj(o.udaljenost_m)}))+'</div>'
+    +((o.operacije&&o.operacije.length)?'<div style="font-size:17px;line-height:1.4;margin-top:10px"><b>'+esc(T('izOps',{ops:o.operacije.join(', ')}))+'</b></div>':'')
+    +'<div style="font-size:17px;line-height:1.4;margin:10px 0 14px">'+esc(T('izPitanje'))+'</div>'
+    +'<div class="gumbi"><button class="b-poc" id="izOk">'+esc(T('izOk'))+'</button></div></div>';
+  document.body.appendChild(w);
+  document.getElementById('izOk').onclick=async function(){
+    this.disabled=true;
+    try{await api('izlazak-zatvori',{id:o.id});}catch(_){}
+    w.remove();izlazakPrikazi(lista.slice(1));
+  };
+}
+async function ucitaj(){const {status,j}=await api('stanje');if(status===403){render({greska:j.detail||T('nijeZaTebe')});return;}if(status>=400){render({greska:(j.detail||T('greska'))});return;}render(j);izlazakPrikazi(j&&j.izlazak);prevZid=(j&&j.zadatak_id)||null;var od=dijUcitaj();if(od){if(j&&j.zadatak_id&&j.zadatak_id===od.zid&&!j.pregledar&&!j.nema&&!j.gotov_za_danas&&!j.parkirano)dijelovi(od);else dijObrisi();}}
 async function akc(a){if(busy)return;busy=true;const prije=prevZid;const {status,j}=await api(a);busy=false;if(status===403){render({greska:j.detail});return;}if(status>=400){render({greska:(j.detail||T('greska'))});return;}if(j&&j.zadatak_id&&prije&&j.zadatak_id!==prije)j._novi=true;render(j);prevZid=(j&&j.zadatak_id)||null;}
 var _dijFotke=[];
 // Smanji sliku u pregledniku prije slanja (dulji rub do 1600 px, JPEG ~0.82) —

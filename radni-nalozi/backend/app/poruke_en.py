@@ -248,6 +248,7 @@ EN: dict[str, str] = {
     "AI čitanje nije dostupno.": "AI reading is not available.",
     "Datoteka je prevelika (najviše 20 MB).": "The file is too large (max 20 MB).",
     "Dio nije pronađen.": "Part not found.",
+    "Obavijest nije pronađena": "Notification not found",
     "Odaberi dva dijela.": "Choose two parts.",
     "U datoteci nisu pronađeni stupci kataloški broj/šifra i cijena.": "No catalogue number/code and price columns were found in the file.",
     "Upiši dobavljača.": "Enter the supplier.",

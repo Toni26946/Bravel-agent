@@ -924,6 +924,12 @@ def obradi_pozicije(pozicije: dict) -> int:
                     f"Je li vozilo završeno?",
                     url=f"/nalozi/{n.id}",
                 )
+                # WhatsApp #1017: skočni prozor i onima koji su zadnji radili na operacijama naloga.
+                try:
+                    from . import izlazak_obavijest
+                    izlazak_obavijest.dodaj(db, n, gb, int(d))
+                except Exception as e:  # noqa: BLE001 — prozor ne smije srušiti nadzor
+                    log.warning("Izlazak — skočni prozor nije zapisan: %s", e)
                 n.izvan_radione_javljeno = True
                 promjena = True
                 poslano += 1

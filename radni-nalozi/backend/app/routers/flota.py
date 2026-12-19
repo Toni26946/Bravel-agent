@@ -1,8 +1,10 @@
 """Dijagnostika Flota OS (GPS) nadzora — je li živ i što vidi (samo voditelj)."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 
-from .. import flota
-from ..auth import zahtijevaj_uloge
+from .. import flota, izlazak_obavijest
+from ..auth import trenutni_korisnik, zahtijevaj_uloge
+from ..database import get_db
 from ..models import Korisnik, Uloga
 
 router = APIRouter(prefix="/flota", tags=["flota"])
@@ -40,3 +42,17 @@ async def provjeri_sada(_: Korisnik = Depends(_samo_voditelj)) -> dict:
         if pozicije:
             poslano = flota.obradi_pozicije(pozicije)
     return {"poslano": poslano, "status": flota.status()}
+
+
+# 🚚 WhatsApp #1017: „Vozilo je napustilo radionu" — skočni prozor onome tko je zadnji radio
+# na operacijama naloga (pokazuje se pri sljedećem otvaranju aplikacije, dok ga ne zatvori).
+@router.get("/izlazak-obavijesti")
+def izlazak_obavijesti(korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
+    return {"obavijesti": izlazak_obavijest.za_korisnika(db, korisnik.id)}
+
+
+@router.post("/izlazak-obavijesti/{oid}/zatvori")
+def izlazak_zatvori(oid: int, korisnik: Korisnik = Depends(trenutni_korisnik), db: Session = Depends(get_db)) -> dict:
+    if not izlazak_obavijest.zatvori(db, korisnik.id, oid):
+        raise HTTPException(status_code=404, detail="Obavijest nije pronađena")
+    return {"ok": True}
