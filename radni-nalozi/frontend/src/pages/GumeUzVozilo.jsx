@@ -438,7 +438,8 @@ export default function GumeUzVozilo({ pocetniGb = '', kaoDjelatnik = false }) {
       <div className="gu-vozilo-gl">
         <button className="gu-natrag" onClick={naPopis} aria-label={t('GumeV.natrag')}>‹</button>
         <div className="gu-vozilo-naslov"><h2>GB {v.gb} <span>{String(v.vrsta || '').toLowerCase()}</span></h2>
-          <div className="gu-sitno">{[v.vozilo, v.reg, kmTxt].filter(Boolean).join(' · ')}</div></div>
+          <div className="gu-sitno">{[v.vozilo, v.reg].filter(Boolean).join(' · ')}</div>
+          {kmTxt && <div className="gu-sitno">{kmTxt}</div>}</div>
         {v.michelin && !DEMO && <MichelinOznaka m={v.michelin} />}
       </div>
       {par && (
