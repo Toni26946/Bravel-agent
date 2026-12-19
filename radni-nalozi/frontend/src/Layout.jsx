@@ -4,6 +4,7 @@ import { useAuth } from './auth'
 import { api } from './api'
 import { useT } from './i18n'
 import { jeSamoEvidencija, MODULI } from './moduli'
+import IzlazakObavijest from './IzlazakObavijest'
 
 // DEMO build (prodaja): „Tko što radi” i Imenik čitaju Flota OS, a demo nema nijednu vanjsku vezu — tih kartica u demu nema.
 const DEMO = import.meta.env.MODE === 'demo'
@@ -380,6 +381,7 @@ export default function Layout({ naslov, nazad, children, akcija, siroko = false
         })}
       </nav>
       {navOtvoren && <div className="nav-backdrop" onClick={toggleNav} />}
+      {korisnik && !DEMO && <IzlazakObavijest />}
       <main className={'sadrzaj' + (typeof nazad === 'function' ? ''
         : S_TABLICOM.includes(lok.pathname) ? ' siroko tablica'
         : (siroko || S_POPISOM.includes(lok.pathname)) ? ' siroko' : '')}>{children}</main>
