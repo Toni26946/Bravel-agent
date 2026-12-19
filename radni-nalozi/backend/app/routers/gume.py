@@ -128,7 +128,7 @@ def _out(g: Guma) -> dict:
 
 
 def _dog_out(d: GumaDogadaj, puni: bool = False) -> dict:
-    """`puni` = voditelj/poslovođa: vidi i otkud je km te je li upis bio bez provjere blizine.
+    """`puni` = SAMO voditelj (GP.vidi_izvor): vidi i otkud je km te je li upis bio bez provjere blizine.
     Djelatnik ta dva podatka ne dobiva (ne smije znati da se išta provjerava)."""
     out = {"id": d.id, "vrsta": d.vrsta, "gb": d.gb, "pozicija": d.pozicija, "km": d.km,
            "dubina_mm": d.dubina_mm, "napomena": d.napomena, "autor": d.autor,
@@ -335,14 +335,27 @@ def detalj(guma_id: int, k: Korisnik = Depends(_ovlast), db: Session = Depends(g
     g = _guma(db, guma_id)
     dog = (db.query(GumaDogadaj).filter(GumaDogadaj.guma_id == g.id)
            .order_by(GumaDogadaj.kreiran.desc(), GumaDogadaj.id.desc()).all())
-    puni = GP.bez_provjere(k)
-    return {**_out(g), "povijest": [_dog_out(d, puni) for d in dog]}
+    return {**_out(g), "povijest": [_dog_out(d, GP.vidi_izvor(k)) for d in dog]}
 
 
 # ── vozilo: shema s trenutnim gumama ──────────────────────────────────────────
 
 def _zaglavlje(v) -> str | None:
     return v if isinstance(v, str) else None   # izravni pozivi (testovi) nemaju zaglavlje
+
+
+def _pregled(k: Korisnik, v) -> bool:
+    """Voditelj može pogledati TOČNO ono što vidi djelatnik koji stoji u dvorištu radione
+    (zaglavlje `X-Pregled: djelatnik`). Samo čitanje — popis i ekran vozila; upisi ga ne gledaju."""
+    v = _zaglavlje(v)
+    return bool(v) and v.strip().lower() == "djelatnik" and k.uloga == Uloga.voditelj
+
+
+def _mobitel(x_polozaj, pregled: bool):
+    if pregled:
+        r = GP.radiona()
+        return (r[0], r[1], 8.0) if r else None
+    return GP.mobitel_iz_zaglavlja(_zaglavlje(x_polozaj))
 
 
 def _boje(post: dict) -> dict:
@@ -357,14 +370,16 @@ def _stanje_sare(mm: float | None, post: dict) -> str:
 
 @router.get("/vozilo/{gb}")
 def vozilo(gb: str, k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db),
-           x_polozaj: str | None = Header(default=None)):
+           x_polozaj: str | None = Header(default=None), x_pregled: str | None = Header(default=None)):
     s = shema_vozila(db, gb)
     post = GP.postavke(db)
-    puni = GP.bez_provjere(k)
+    pregled = _pregled(k, x_pregled)
+    puni = GP.bez_provjere(k) and not pregled
+    izvor = GP.vidi_izvor(k) and not pregled
     r = _registar(db, gb)
     if post["provjera"] and not puni and GP.novo_za(k):
         # Djelatnik: ekran vozila postoji samo dok je uz vozilo (isto pravilo kao popis).
-        mob = GP.mobitel_iz_zaglavlja(_zaglavlje(x_polozaj))
+        mob = _mobitel(x_polozaj, pregled)
         if r is None or not GP.uz_vozilo(db, r, mob, post):
             raise HTTPException(status_code=409, detail=BEZ_LOKACIJE if mob is None else NIJE_NA_POPISU)
     na = db.query(Guma).filter(Guma.status == "vozilo", Guma.gb == s["gb"]).all()
@@ -391,11 +406,12 @@ def vozilo(gb: str, k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db
     s["prikljucno"] = GP.je_prikljucno(r)
     brojevi = dict(db.query(Guma.id, Guma.broj).join(GumaDogadaj, GumaDogadaj.guma_id == Guma.id)
                    .filter(GumaDogadaj.gb == s["gb"]).all())
-    s["povijest"] = [{**_dog_out(d, puni), "broj": brojevi.get(d.guma_id)}
+    s["povijest"] = [{**_dog_out(d, izvor), "broj": brojevi.get(d.guma_id)}
                      for d in (db.query(GumaDogadaj).filter(GumaDogadaj.gb == s["gb"])
                                .order_by(GumaDogadaj.id.desc()).limit(40).all())]
     s["puni"] = puni
-    if not puni:
+    s["izvor"] = izvor          # smije li vidjeti otkud je km/položaj i oznaku „bez provjere" (samo voditelj)
+    if not izvor:
         s.pop("km_izvor", None)
     return s
 
@@ -404,7 +420,7 @@ def vozilo(gb: str, k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db
 
 def _kartice(db: Session, vozila: list[tuple[RegistarVozila, dict | None]], post: dict, puni: bool) -> list[dict]:
     """Kartice vozila za popis: shema + dubina šare po poziciji + koliko guma je za zamjenu.
-    `puni` (voditelj/poslovođa) dodaje otkud je položaj i km; djelatnik to NE dobiva."""
+    `puni` (SAMO voditelj) dodaje otkud je položaj i km; djelatnici to NE dobivaju."""
     if not vozila:
         return []
     gbovi = [r.gb for r, _ in vozila]
@@ -438,13 +454,14 @@ def _kartice(db: Session, vozila: list[tuple[RegistarVozila, dict | None]], post
 
 @router.get("/blizu")
 def blizu(k: Korisnik = Depends(_ovlast), db: Session = Depends(get_db),
-          x_polozaj: str | None = Header(default=None)):
+          x_polozaj: str | None = Header(default=None), x_pregled: str | None = Header(default=None)):
     """Vozila oko mobitela, najbliže prvo — BEZ udaljenosti. Daleka vozila se ne vraćaju.
     stanje: ok | bez_lokacije (mobitel nije dao položaj) | ucitavanje (položaji vozila još nisu stigli)."""
     post = GP.postavke(db)
+    pregled = _pregled(k, x_pregled)
     if not post["provjera"] or not GP.novo_za(k):      # provjera ugašena → svi biraju s cijelog popisa
-        return {"stanje": "sve", "vozila": _sva(db, post, GP.bez_provjere(k), None), "boje": _boje(post)}
-    mob = GP.mobitel_iz_zaglavlja(_zaglavlje(x_polozaj))
+        return {"stanje": "sve", "vozila": _sva(db, post, GP.vidi_izvor(k) and not pregled, None), "boje": _boje(post)}
+    mob = _mobitel(x_polozaj, pregled)
     if mob is None:
         return {"stanje": "bez_lokacije", "vozila": [], "boje": _boje(post)}
     lista = GP.u_blizini(db, mob, post)
@@ -462,7 +479,7 @@ def sva_vozila(q: str | None = None, k: Korisnik = Depends(_ovlast), db: Session
     puni = GP.bez_provjere(k)
     if post["provjera"] and not puni and GP.novo_za(k):
         raise HTTPException(status_code=403, detail="Nemate pristup evidenciji guma")
-    return {"vozila": _sva(db, post, puni, q), "boje": _boje(post)}
+    return {"vozila": _sva(db, post, GP.vidi_izvor(k), q), "boje": _boje(post)}
 
 
 @router.get("/nacin")
